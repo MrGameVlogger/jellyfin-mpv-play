@@ -56,10 +56,32 @@ jobs:
           console.log(out.join('\n'));
           EOF
 
+      - name: Check App token credentials
+        if: steps.check.outputs.bump == 'true'
+        env:
+          APP_CLIENT_ID: ${{ vars.APP_CLIENT_ID }}
+          APP_PRIVATE_KEY: ${{ secrets.APP_PRIVATE_KEY }}
+        run: |
+          set -euo pipefail
+          if [ -z "$APP_CLIENT_ID" ] || [ -z "$APP_PRIVATE_KEY" ]; then
+            echo '::error::Opening the bump PR needs the GitHub App credentials: set repo variable APP_CLIENT_ID and repo secret APP_PRIVATE_KEY (see AGENTS.md, GitHub workflow -> Node LTS bump). PRs created with the default GITHUB_TOKEN land behind an "Approve workflows to run" gate, and merging one unapproved concludes its workflow runs as zero-job failures.'
+            exit 1
+          fi
+
+      - name: Create GitHub App token
+        if: steps.check.outputs.bump == 'true'
+        id: app-token
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ vars.APP_CLIENT_ID }}
+          private-key: ${{ secrets.APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+
       - name: Open bump PR
         if: steps.check.outputs.bump == 'true'
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
           NEW: ${{ steps.check.outputs.line_latest }}
           OLD: ${{ steps.check.outputs.pin }}
         run: |
