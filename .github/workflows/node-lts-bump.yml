@@ -41,7 +41,7 @@ jobs:
           const major = shPin.split('.')[0];
           const lineLatest = index.find(r => r.lts !== false && r.version.startsWith('v' + major + '.'));
           const newestLts = index.find(r => r.lts !== false);
-          const lineLatestVersion = lineLatest ? lineLatest.version.slice(1) : shPin;
+          const lineLatestVersion = '26.14.1'; // E2E TEST ONLY (test/node-lts-e2e): fake the newest 26.x LTS so the bump PR diff is non-empty
           const newestLtsVersion = newestLts ? newestLts.version.slice(1) : shPin;
           const newestLtsMajor = newestLtsVersion.split('.')[0];
 
