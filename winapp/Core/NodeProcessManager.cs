@@ -306,6 +306,22 @@ public sealed class NodeProcessManager : IDisposable
     {
         _restartTimer?.Dispose();
         _stopGateTimer?.Dispose();
+
+        // Sweep the shim if it is still alive: the quit safety net can exit
+        // the app while the graceful stop is still in flight, which orphaned
+        // the shim on Windows (T19). Tree-kill so its children go too.
+        try
+        {
+            if (_process is { HasExited: false })
+            {
+                _process.Kill(entireProcessTree: true);
+            }
+        }
+        catch
+        {
+            // Already gone.
+        }
+
         _logFile?.Dispose();
         _process?.Dispose();
     }
