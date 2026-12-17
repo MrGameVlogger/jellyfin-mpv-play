@@ -2291,8 +2291,13 @@ function connectToMpvIpc(gen) {
             return;
         }
 
-        // Wait for socket file to exist before attempting connection
-        if (!fs.existsSync(CONFIG.ipcSocketPath)) {
+        // Wait for socket file to exist before attempting connection.
+        // On Windows the IPC endpoint is a named pipe (\\.\pipe\...), which has
+        // no filesystem entry: existsSync is always false there and this loop
+        // would exhaust its attempts and kill a healthy MPV (found on the
+        // Windows test machine). The connect-error retry below covers
+        // "mpv not up yet" on every platform.
+        if (process.platform !== 'win32' && !fs.existsSync(CONFIG.ipcSocketPath)) {
             if (connectionAttempts < maxAttempts) {
                 setTimeout(attemptConnection, retryDelay);
             } else {
