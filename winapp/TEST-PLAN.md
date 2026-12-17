@@ -24,12 +24,12 @@ Two audiences:
 
 ## Step format
 
-| Field | Meaning |
-|---|---|
-| Type | AUTO: fully verifiable from the shell. SEMI: UI action, proof is in the logs. MANUAL: needs human eyes. |
-| Action | What to do. Commands are PowerShell unless stated. |
-| Expected | The pass condition. |
-| Evidence | Command that prints the proof. Paste its output into the report. |
+| Field    | Meaning                                                                                                 |
+| -------- | ------------------------------------------------------------------------------------------------------- |
+| Type     | AUTO: fully verifiable from the shell. SEMI: UI action, proof is in the logs. MANUAL: needs human eyes. |
+| Action   | What to do. Commands are PowerShell unless stated.                                                      |
+| Expected | The pass condition.                                                                                     |
+| Evidence | Command that prints the proof. Paste its output into the report.                                        |
 
 ## Report format
 
@@ -69,51 +69,64 @@ Result is PASS, FAIL, or SKIP (with the reason).
 
 ### A. Install and first run
 
-| ID | Type | Action | Expected | Evidence |
-|----|------|--------|----------|----------|
-| T01 | AUTO | Unzip the tray build, run `JellyfinMpvPlay.exe`. | Process stays alive 10s, no error dialog. | `Get-Process JellyfinMpvPlay, node -ErrorAction SilentlyContinue \| Select Name, Id` |
-| T02 | SEMI | Launch `JellyfinMpvPlay.exe` a second time. | Message box "Jellyfin MPV Play is already running. Check the system tray." Exactly one process remains. | T01 command again |
-| T03 | SEMI | On a machine with no config, launch the app. | Setup wizard opens. No `node.exe` child runs yet (the shim starts only after the wizard saves). | T01 command |
-| T04 | SEMI | In the wizard, press Continue with an empty server URL on step 2. | Field turns red and gets focus; the wizard does not advance. | screenshot |
-| T05 | SEMI | Complete steps 2 and 3 with real credentials, press Test Connection. | Status reads `Connected` in green. | screenshot |
-| T06 | AUTO | Finish the wizard (Start). | `config.js` exists, `password` starts with `enc:`, `node.exe` is running, a log file appeared. | `Select-String -Path "$env:APPDATA\JellyfinMpvPlay\config.js" -Pattern "password: 'enc:"` and `Get-Process node` and `Get-ChildItem "$env:APPDATA\JellyfinMpvPlay\data\*.log"` |
+| ID  | Type | Action                                                               | Expected                                                                                                | Evidence                                                                                                                                                                       |
+| --- | ---- | -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| T01 | AUTO | Unzip the tray build, run `JellyfinMpvPlay.exe`.                     | Process stays alive 10s, no error dialog.                                                               | `Get-Process JellyfinMpvPlay, node -ErrorAction SilentlyContinue \| Select Name, Id`                                                                                           |
+| T02 | SEMI | Launch `JellyfinMpvPlay.exe` a second time.                          | Message box "Jellyfin MPV Play is already running. Check the system tray." Exactly one process remains. | T01 command again                                                                                                                                                              |
+| T03 | SEMI | On a machine with no config, launch the app.                         | Setup wizard opens. No `node.exe` child runs yet (the shim starts only after the wizard saves).         | T01 command                                                                                                                                                                    |
+| T04 | SEMI | In the wizard, press Continue with an empty server URL on step 2.    | Field turns red and gets focus; the wizard does not advance.                                            | screenshot                                                                                                                                                                     |
+| T05 | SEMI | Complete steps 2 and 3 with real credentials, press Test Connection. | Status reads `Connected` in green.                                                                      | screenshot                                                                                                                                                                     |
+| T06 | AUTO | Finish the wizard (Start).                                           | `config.js` exists, `password` starts with `enc:`, `node.exe` is running, a log file appeared.          | `Select-String -Path "$env:APPDATA\JellyfinMpvPlay\config.js" -Pattern "password: 'enc:"` and `Get-Process node` and `Get-ChildItem "$env:APPDATA\JellyfinMpvPlay\data\*.log"` |
 
 ### B. Playback and the tray
 
-| ID | Type | Action | Expected | Evidence |
-|----|------|--------|----------|----------|
-| T07 | SEMI | From jellyfin-web, cast (Play on) an episode to the app. | mpv opens and plays. Tray tooltip and the menu header show `Series - SxEp - Name`. | log excerpt containing `Episode detected:` |
-| T08 | SEMI | Tray menu: Pause, then Resume. | Icon shows pause while paused; label reads `Paused - <title>`; Resume works. | log excerpt with `Playback paused` and `Playback resumed` |
-| T09 | SEMI | Tray menu: Stop. | mpv closes, menu returns to `Not playing`, icon shows connected. | `Get-Process mpv -ErrorAction SilentlyContinue` is empty |
-| T10 | SEMI | Let an episode play to the end (or seek to 10 seconds before the end). | Next episode starts; label updates. | log excerpt with `Starting next episode:` |
-| T11 | AUTO | While mpv is playing, check the control pipe. | The mpv IPC pipe exists. | `Get-ChildItem \\.\pipe\ \| Where-Object Name -like '*mpv*'` |
+| ID  | Type | Action                                                                 | Expected                                                                           | Evidence                                                     |
+| --- | ---- | ---------------------------------------------------------------------- | ---------------------------------------------------------------------------------- | ------------------------------------------------------------ |
+| T07 | SEMI | From jellyfin-web, cast (Play on) an episode to the app.               | mpv opens and plays. Tray tooltip and the menu header show `Series - SxEp - Name`. | log excerpt containing `Episode detected:`                   |
+| T08 | SEMI | Tray menu: Pause, then Resume.                                         | Icon shows pause while paused; label reads `Paused - <title>`; Resume works.       | log excerpt with `Playback paused` and `Playback resumed`    |
+| T09 | SEMI | Tray menu: Stop.                                                       | mpv closes, menu returns to `Not playing`, icon shows connected.                   | `Get-Process mpv -ErrorAction SilentlyContinue` is empty     |
+| T10 | SEMI | Let an episode play to the end (or seek to 10 seconds before the end). | Next episode starts; label updates.                                                | log excerpt with `Starting next episode:`                    |
+| T11 | AUTO | While mpv is playing, check the control pipe.                          | The mpv IPC pipe exists.                                                           | `Get-ChildItem \\.\pipe\ \| Where-Object Name -like '*mpv*'` |
 
 ### C. Config and settings
 
-| ID | Type | Action | Expected | Evidence |
-|----|------|--------|----------|----------|
-| T12 | AUTO | Read the password line from `config.js`, open Settings, change only Device Name, Save, read the password line again. | The two `password: '...'` values are byte-identical (the stored token is re-emitted, not re-encrypted). | `Select-String ... -Pattern "password:"` before and after |
-| T13 | SEMI | Open Settings. | Password field is populated (decrypted for display), API Key empty if unset. | screenshot |
-| T14 | SEMI | Settings: create or pick a second config (e.g. `config.work.js`), Save. | The shim restarts against the other config. | `(Get-CimInstance Win32_Process -Filter "Name='node.exe'").CommandLine` shows the selected config path |
-| T15 | SEMI | Log viewer: trigger a connection error (stop the server briefly), reopen the log viewer. | Error lines are red, connections green, playback lines orange. Export writes a `.log` file. | exported file |
+| ID  | Type | Action                                                                                                               | Expected                                                                                                | Evidence                                                                                               |
+| --- | ---- | -------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| T12 | AUTO | Read the password line from `config.js`, open Settings, change only Device Name, Save, read the password line again. | The two `password: '...'` values are byte-identical (the stored token is re-emitted, not re-encrypted). | `Select-String ... -Pattern "password:"` before and after                                              |
+| T13 | SEMI | Open Settings.                                                                                                       | Password field is populated (decrypted for display), API Key empty if unset.                            | screenshot                                                                                             |
+| T14 | SEMI | Settings: create or pick a second config (e.g. `config.work.js`), Save.                                              | The shim restarts against the other config.                                                             | `(Get-CimInstance Win32_Process -Filter "Name='node.exe'").CommandLine` shows the selected config path |
+| T15 | SEMI | Log viewer: trigger a connection error (stop the server briefly), reopen the log viewer.                             | Error lines are red, connections green, playback lines orange. Export writes a `.log` file.             | exported file                                                                                          |
 
 ### D. Resilience
 
-| ID | Type | Action | Expected | Evidence |
-|----|------|--------|----------|----------|
-| T16 | AUTO | Kill `node.exe` (the shim) once while the app runs. | The app restarts it within a few seconds and logs the attempt. | log excerpt with `Process exited unexpectedly (code:` and `Restarting in` |
-| T17 | SEMI | Kill `node.exe` five times in a row. | Attempts log `attempt 1/5` to `attempt 5/5` with delays 2, 4, 8, 16, 30 seconds, then a crash dialog offering to open the log file. | log excerpt with `Max restart attempts reached` |
-| T18 | SEMI | Stop the Jellyfin server mid-playback, wait 30s, start it again. | The app recovers without user action and toasts `Connected`. | log excerpt with `WebSocket connection established` after the gap |
-| T19 | SEMI | Quit from the tray while playing (confirm dialog). | After quit: no `JellyfinMpvPlay.exe`, `node.exe`, or `mpv.exe` left; the session disappears from jellyfin-web. | T01 command, empty output |
+| ID  | Type | Action                                                                             | Expected                                                                                                                                                                                                                                     | Evidence                                                                  |
+| --- | ---- | ---------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| T16 | AUTO | Kill `node.exe` (the shim) once while the app runs.                                | The app restarts it within a few seconds and logs the attempt.                                                                                                                                                                               | log excerpt with `Process exited unexpectedly (code:` and `Restarting in` |
+| T17 | SEMI | Kill `node.exe` five times in a row, each kill landing before the shim reconnects. | Attempts log `attempt 1/5` to `attempt 5/5` with delays 2, 4, 8, 16, 30 seconds. After attempt 5/5 one final restart is still scheduled; the crash dialog appears when that one dies too (six crashes total), offering to open the log file. | log excerpt with `Max restart attempts reached`                           |
+| T18 | SEMI | Stop the Jellyfin server mid-playback, wait 30s, start it again.                   | The app recovers without user action and toasts `Connected`.                                                                                                                                                                                 | log excerpt with `WebSocket connection established` after the gap         |
+| T19 | SEMI | Quit from the tray while playing (confirm dialog).                                 | After quit: no `JellyfinMpvPlay.exe`, `node.exe`, or `mpv.exe` left; the session disappears from jellyfin-web.                                                                                                                               | T01 command, empty output                                                 |
 
 ### E. Integration
 
-| ID | Type | Action | Expected | Evidence |
-|----|------|--------|----------|----------|
-| T20 | AUTO | Enable Start with Windows in Settings or the tray menu. | `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` gains `JellyfinMpvPlay`. Disable removes it. | `Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' \| Select JellyfinMpvPlay` |
-| T21 | SEMI | Run the Inno Setup installer, launch from the Start Menu, then uninstall. | Install and launch work. Uninstall removes the app but leaves `%APPDATA%\JellyfinMpvPlay` intact. | `Test-Path "$env:APPDATA\JellyfinMpvPlay\config.js"` after uninstall is `True` |
-| T22 | AUTO | Run the Fernet interop test on the Windows machine (needs a .NET 10+ SDK). | All three subtests pass on Windows too. | `node --test tests/fernet-interop.test.mjs` |
-| T23 | MANUAL | General fit and finish: wizard spacing at 100%, 150%, 200% DPI; dark mode About logo; tray tooltip length with long titles. | No clipped controls, dark logo in dark mode, tooltip truncates instead of throwing. | screenshots |
+| ID  | Type   | Action                                                                                                                      | Expected                                                                                          | Evidence                                                                                           |
+| --- | ------ | --------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| T20 | AUTO   | Enable Start with Windows in Settings or the tray menu.                                                                     | `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` gains `JellyfinMpvPlay`. Disable removes it. | `Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' \| Select JellyfinMpvPlay` |
+| T21 | SEMI   | Run the Inno Setup installer, launch from the Start Menu, then uninstall.                                                   | Install and launch work. Uninstall removes the app but leaves `%APPDATA%\JellyfinMpvPlay` intact. | `Test-Path "$env:APPDATA\JellyfinMpvPlay\config.js"` after uninstall is `True`                     |
+| T22 | AUTO   | Run the Fernet interop test on the Windows machine (needs a .NET 10+ SDK).                                                  | All three subtests pass on Windows too.                                                           | `node --test tests/fernet-interop.test.mjs`                                                        |
+| T23 | MANUAL | General fit and finish: wizard spacing at 100%, 150%, 200% DPI; dark mode About logo; tray tooltip length with long titles. | No clipped controls, dark logo in dark mode, tooltip truncates instead of throwing.               | screenshots                                                                                        |
+
+## API notes for test tooling
+
+Verified against a live Jellyfin 12.x server while driving playback without the
+web UI (round 2 of the Windows test loop):
+
+- `POST /Sessions/{id}/Playing` binds `playCommand` and `itemIds` from the
+  **query string** (`?playCommand=PlayNow&itemIds=<guid>`). A JSON body is
+  ignored: the shim logs `itemIds: []` for body-based requests.
+- Remote `Seek` never forwards a position (raw body, query param, and
+  `PlaystateRequest` JSON all arrive as `Command=Seek` with no position). The
+  shim correctly ignores positionless seeks. Test end-of-file behavior by
+  playing a short item or waiting, not by seeking.
 
 ## Helper script
 
