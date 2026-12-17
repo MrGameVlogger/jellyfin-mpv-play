@@ -562,6 +562,13 @@ Use patterns like:
 - Start with Windows writes the HKCU `Run` key. A named mutex makes the second launch exit with a message (deliberate deviation: macOS/Linux allow double-launch).
 - `winapp/build.ps1` assembles the bundle (Node pin from `.node-version`, SHA-verified like the other platforms); `winapp/installer.iss` is the per-user Inno Setup installer. `winapp/tools/make-icons.mjs` (macOS-only maintainer tool) regenerates `winapp/Assets` from the repo SVGs.
 - Windows testing runs through `winapp/TEST-PLAN.md` (step IDs T01-T23) with `winapp/tests/smoke.ps1` collecting evidence. A scheduled automation in the maintainer's OpenCode session watches PR reports from the Windows machine and reacts; the test loop protocol is in the plan.
+- Windows rendering gotchas (found in the test rounds, verified on Windows 11):
+  - WinForms `ToolStrip` ignores `ThemeMode` entirely; the tray menu needs an explicit renderer (`winapp/Tray/DarkMenuRenderer.cs`). The base renderer paints hover/selection from the OS accent regardless of any color table.
+  - Win11 WPF theme parts paint checked fills from the OS accent and `SystemColors` overrides leak into borders; re-templating check box/radio (`winapp/App.xaml`) was the only reliable fix.
+  - GDI+ ClearType text on transparent bitmaps renders ghosted, and GDI `TextRenderer` smears icon fonts at small sizes. Vector-draw menu glyphs at 4x and downscale.
+  - Native ToolStrip check glyphs clip at display scaling. Show state as `Image`, keep `Checked` set for UIA, and suppress the native glyph in `OnRenderItemCheck`.
+  - Shell-executing `config.js` runs it in Windows Script Host. Use `ShellOpen.TextFile` (notepad) for config and log files.
+  - PID liveness lies after force-kills (Windows reuses PIDs). The shim's instance lock trusts a heartbeat (`shim.js`, touched every 5s, stale after 25s) in addition to the PID.
 
 ### Windows CLI (`windows/`)
 
