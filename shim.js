@@ -2513,7 +2513,19 @@ function killMpv() {
     }
     if (mpvProcess) {
         log('info', 'mpv', '⏹️ Forcing previous MPV shutdown...');
-        mpvProcess.kill();
+        if (process.platform === 'win32') {
+            // Kill the tree: on Windows the spawned "mpv" can resolve
+            // through mpv.com (PATHEXT orders .COM before .EXE) or a
+            // wrapper, and killing only the recorded PID left the real
+            // player orphaned (found on the Windows test machine).
+            try {
+                require('child_process').spawnSync('taskkill', ['/pid', String(mpvProcess.pid), '/T', '/F']);
+            } catch (e) {
+                try { mpvProcess.kill(); } catch (e2) {}
+            }
+        } else {
+            mpvProcess.kill();
+        }
         mpvProcess = null;
     }
     if (progressInterval) {
