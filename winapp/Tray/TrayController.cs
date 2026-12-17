@@ -72,17 +72,16 @@ public sealed class TrayController : IDisposable
             var check = new Bitmap(16, 16, PixelFormat.Format32bppArgb);
             using (Graphics g = Graphics.FromImage(check))
             {
-                g.SmoothingMode = SmoothingMode.AntiAlias;
-                g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
-                // Segoe MDL2 checkmark glyph: the Windows-native mark, instead
-                // of a hand-placed polyline.
+                // Segoe MDL2 checkmark glyph: the Windows-native mark. GDI
+                // TextRenderer keeps it opaque on a transparent bitmap, while
+                // GDI+ ClearType text on ARGB rendered invisible.
                 using var font = new Font("Segoe MDL2 Assets", 9f);
-                var layout = new RectangleF(0, 0, 16, 16);
-                using var format = (StringFormat)StringFormat.GenericTypographic.Clone();
-                format.Alignment = StringAlignment.Center;
-                format.LineAlignment = StringAlignment.Center;
-                using var brush = new SolidBrush(stroke);
-                g.DrawString("\uE73E", font, brush, layout, format);
+                var layout = new Rectangle(0, 0, 16, 16);
+                System.Windows.Forms.TextRenderer.DrawText(
+                    g, "\uE73E", font, layout, stroke,
+                    System.Windows.Forms.TextFormatFlags.HorizontalCenter
+                        | System.Windows.Forms.TextFormatFlags.VerticalCenter
+                        | System.Windows.Forms.TextFormatFlags.NoPadding);
             }
             return check;
         }
