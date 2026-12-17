@@ -336,6 +336,10 @@ Added to `npm test` (static checks, same style as the existing suites):
 
 ## Manual test checklist (Windows 11)
 
+The runnable form of this checklist lives in `winapp/TEST-PLAN.md` (step IDs T01-T23,
+evidence commands, report format). `winapp/tests/smoke.ps1` automates the
+evidence collection for the AUTO steps.
+
 1. Unzip the tray bundle, run `JellyfinMpvPlay.exe`. The setup wizard appears.
 2. Complete the wizard including Test Connection. The shim starts, the tray icon turns green, a `Connected` toast appears.
 3. From the jellyfin-web Play on menu, play an episode. The icon turns orange, the tooltip and menu label show `Series - SxEp - Name`.

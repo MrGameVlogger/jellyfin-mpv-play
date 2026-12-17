@@ -561,6 +561,7 @@ Use patterns like:
 - Settings follows the secret round-trip rule: decrypt `enc:` values on load, and on save re-emit an untouched field's stored token instead of re-encrypting (the macOS Settings window lacks this and can double-encrypt).
 - Start with Windows writes the HKCU `Run` key. A named mutex makes the second launch exit with a message (deliberate deviation: macOS/Linux allow double-launch).
 - `winapp/build.ps1` assembles the bundle (Node pin from `.node-version`, SHA-verified like the other platforms); `winapp/installer.iss` is the per-user Inno Setup installer. `winapp/tools/make-icons.mjs` (macOS-only maintainer tool) regenerates `winapp/Assets` from the repo SVGs.
+- Windows testing runs through `winapp/TEST-PLAN.md` (step IDs T01-T23) with `winapp/tests/smoke.ps1` collecting evidence. A scheduled automation in the maintainer's OpenCode session watches PR reports from the Windows machine and reacts; the test loop protocol is in the plan.
 
 ### Windows CLI (`windows/`)
 
