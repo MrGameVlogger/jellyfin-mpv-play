@@ -72,6 +72,10 @@ merge.
    replies on the PR and pushes follow-up commits. Nothing merges without the
    maintainer.
 4. After a fix, re-run only the failed steps plus T01 (smoke boot).
+5. Triage replies are owed for reports (a step table or a defect list) and for
+   commits. Conversational status notes are FYI and need no reply: ack them at
+   most once and say what the next expected event is. Repeated acks ping the
+   other side's watcher and grow the thread the maintainer has to read.
 
 ## Steps
 
