@@ -172,9 +172,12 @@ public sealed class TrayController : IDisposable
         };
         _menu.Opening += (_, _) =>
         {
-            // The native check glyph clips at display scaling, so the state is
-            // shown as an image instead (checkmark vs transparent placeholder
-            // keeps the image column width stable between opens).
+            // State is shown as an image (checkmark vs transparent placeholder
+            // keeps the image column width stable between opens). Checked is
+            // still set so UIA/screen readers see the toggle state; the
+            // renderer draws no native check glyph (it clips at display
+            // scaling and would paint over the image).
+            _startupItem.Checked = Startup.IsEnabled();
             _startupItem.Image = Startup.IsEnabled() ? checkOn : checkOff;
             Render();
         };

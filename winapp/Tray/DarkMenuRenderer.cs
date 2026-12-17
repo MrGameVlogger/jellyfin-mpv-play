@@ -42,6 +42,13 @@ internal sealed class DarkMenuRenderer : ToolStripProfessionalRenderer
         base.OnRenderItemText(e);
     }
 
+    protected override void OnRenderItemCheck(ToolStripItemImageRenderEventArgs e)
+    {
+        // The item's Image already conveys the checked state; the native check
+        // glyph clips at display scaling and would paint over it. Checked is
+        // still set on the item, so UIA/screen readers keep the toggle state.
+    }
+
     protected override void OnRenderSeparator(ToolStripSeparatorRenderEventArgs e)
     {
         int y = e.Item.Height / 2;
