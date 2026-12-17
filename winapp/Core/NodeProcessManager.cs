@@ -161,6 +161,13 @@ public sealed class NodeProcessManager : IDisposable
         _restartTimer?.Dispose();
         _restartTimer = null;
 
+        // End playback over the mpv control pipe before stopping the shim. The
+        // shim's own cleanup can be cut short when the app force-kills it (the
+        // quit safety net) or when its process tree does not cover the spawned
+        // player, which left orphaned mpv processes on Windows (T19). Sending
+        // quit is harmless when nothing is playing.
+        SendMpvCommand("{\"command\": [\"quit\"]}");
+
         Process? process = _process;
         if (process == null)
         {
