@@ -38,12 +38,23 @@ public partial class LogViewerWindow : Window
     /// <summary>Appends one line. Runs on the dispatcher thread.</summary>
     public void Append(string line)
     {
-        Color color = Colors.Black;
+        // ThemeMode=System turns the box dark in dark mode, where the default
+        // near-black text was black-on-black. Default text follows the theme,
+        // and marker colors are lifted in luminance to stay readable on dark.
+        bool dark = Core.Theme.IsDark;
+        Color Lift(Color light) => dark
+            ? Color.FromRgb(
+                (byte)Math.Min(255, light.R + 90),
+                (byte)Math.Min(255, light.G + 90),
+                (byte)Math.Min(255, light.B + 90))
+            : light;
+
+        Color color = dark ? Color.FromRgb(0xE0, 0xE0, 0xE0) : Colors.Black;
         foreach ((string[] markers, Color candidate) in LineColors)
         {
             if (markers.Any(m => line.Contains(m)))
             {
-                color = candidate;
+                color = Lift(candidate);
                 break;
             }
         }

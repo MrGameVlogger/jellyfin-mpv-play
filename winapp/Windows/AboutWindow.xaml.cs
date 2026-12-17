@@ -28,19 +28,7 @@ public partial class AboutWindow : Window
     }
 
     /// <summary>Re-picks the logo per Windows theme, like the macOS About window.</summary>
-    private static bool IsDarkTheme()
-    {
-        try
-        {
-            using RegistryKey? key = Registry.CurrentUser.OpenSubKey(
-                @"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
-            return key?.GetValue("AppsUseLightTheme") is int value && value == 0;
-        }
-        catch
-        {
-            return false;
-        }
-    }
+    private static bool IsDarkTheme() => Theme.IsDark;
 
     private static void OpenUrl(string url)
     {
