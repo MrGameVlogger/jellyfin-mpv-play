@@ -125,7 +125,7 @@ public partial class SetupWizardWindow : Window
 
         Add("serverUrl", $"'{ConfigParser.EscapeConfigValue(NormalizeServerUrl(ServerUrlBox.Text))}'");
         Add("username", $"'{ConfigParser.EscapeConfigValue(UsernameBox.Text.Trim())}'");
-        Add("password", $"'{ConfigParser.EscapeConfigValue("enc:" + Fernet.Encrypt(PasswordInput.Password))}'");
+        Add("password", $"'{ConfigParser.EscapeConfigValue(Fernet.Encrypt(PasswordInput.Password))}'");
 
         string mpvPath = MpvPathBox.Text.Trim();
         Add("mpvPath", $"'{ConfigParser.EscapeConfigValue(mpvPath.Length == 0 ? ConfigParser.DefaultMpvPath : mpvPath)}'");

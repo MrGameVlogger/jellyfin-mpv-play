@@ -74,7 +74,7 @@ public static class Fernet
 
         try
         {
-            byte[] token = FromBase64Url(value[EncPrefix.Length..]);
+            byte[] token = FromBase64Url(NormalizeToken(value)[EncPrefix.Length..]);
             if (token.Length < 57 || token[0] != 0x80)
             {
                 return null;
@@ -103,14 +103,36 @@ public static class Fernet
             byte[] plaintext = decryptor.TransformFinalBlock(ciphertext, 0, ciphertext.Length);
             return Encoding.UTF8.GetString(plaintext);
         }
-        catch (CryptographicException)
+        catch (Exception ex) when (ex is CryptographicException or FormatException)
         {
+            // Wrong key, tampered token, or a malformed body (e.g. a doubled
+            // enc: prefix written by an early winapp build). The contract is
+            // null on any failure — never throw into a UI load path.
             return null;
         }
     }
 
     /// <summary>Decrypts an enc: value; anything else (including undecryptable tokens) is returned unchanged.</summary>
     public static string DecryptOrKeep(string value) => TryDecrypt(value) ?? value;
+
+    /// <summary>
+    /// Collapses a token whose enc: prefix was written twice by an early
+    /// winapp build back to exactly one prefix. Plain values pass through, so
+    /// this is safe to apply to any stored field.
+    /// </summary>
+    public static string NormalizeToken(string value)
+    {
+        if (!value.StartsWith(EncPrefix, StringComparison.Ordinal))
+        {
+            return value;
+        }
+        string body = value[EncPrefix.Length..];
+        while (body.StartsWith(EncPrefix, StringComparison.Ordinal))
+        {
+            body = body[EncPrefix.Length..];
+        }
+        return EncPrefix + body;
+    }
 
     private static byte[] DeriveKey() =>
         Rfc2898DeriveBytes.Pbkdf2(

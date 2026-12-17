@@ -45,6 +45,10 @@ const TICKS_PER_SECOND = 10000000;
 // are returned as-is (backward compatible with plain text).
 function decryptConfigValue(value) {
     if (!value || typeof value !== 'string' || !value.startsWith('enc:')) return value;
+    // Heal tokens whose prefix was written twice by an early winapp build:
+    // keep exactly one enc: marker before the fernet token body.
+    let body = value.slice(4);
+    while (body.startsWith('enc:')) body = body.slice(4);
     try {
         const fernet = require('fernet');
         const os = require('os');
@@ -53,7 +57,7 @@ function decryptConfigValue(value) {
         const b64 = rawKey.toString('base64url');
         const fernetKey = b64 + '='.repeat((4 - b64.length % 4) % 4);
         const secret = new fernet.Secret(fernetKey);
-        const token = new fernet.Token({ secret, token: value.slice(4), ttl: 0 });
+        const token = new fernet.Token({ secret, token: body, ttl: 0 });
         return token.decode();
     } catch {
         return value;

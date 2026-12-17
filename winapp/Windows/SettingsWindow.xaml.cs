@@ -286,13 +286,13 @@ public partial class SettingsWindow : Window
     {
         if (fieldValue.Length == 0)
         {
-            return stored.Length > 0 ? $"'{ConfigParser.EscapeConfigValue(stored)}'" : "''";
+            return stored.Length > 0 ? $"'{ConfigParser.EscapeConfigValue(Fernet.NormalizeToken(stored))}'" : "''";
         }
         if (fieldValue == loadedPlain && stored.Length > 0)
         {
-            return $"'{ConfigParser.EscapeConfigValue(stored)}'";
+            return $"'{ConfigParser.EscapeConfigValue(Fernet.NormalizeToken(stored))}'";
         }
-        return $"'{ConfigParser.EscapeConfigValue("enc:" + Fernet.Encrypt(fieldValue))}'";
+        return $"'{ConfigParser.EscapeConfigValue(Fernet.Encrypt(fieldValue))}'";
     }
 
     private static string NormalizeServerUrl(string url)
