@@ -118,7 +118,7 @@ public sealed class NodeProcessManager : IDisposable
         _process = new Process { StartInfo = psi, EnableRaisingEvents = true };
         _process.OutputDataReceived += (_, e) => { if (e.Data != null) Post(() => ParseLine(e.Data)); };
         _process.ErrorDataReceived += (_, e) => { if (e.Data != null) Post(() => ParseLine(StderrPrefix + e.Data)); };
-        _process.Exited += (_, _) => Post(HandleExit);
+        _process.Exited += (sender, _) => Post(() => HandleExit(sender as Process));
 
         try
         {
@@ -164,7 +164,7 @@ public sealed class NodeProcessManager : IDisposable
         Process? process = _process;
         if (process == null)
         {
-            Post(HandleExit);
+            Post(() => HandleExit(process));
             return;
         }
 
@@ -172,13 +172,13 @@ public sealed class NodeProcessManager : IDisposable
         {
             if (process.HasExited)
             {
-                Post(HandleExit);
+                Post(() => HandleExit(process));
                 return;
             }
         }
         catch
         {
-            Post(HandleExit);
+            Post(() => HandleExit(process));
             return;
         }
 
@@ -206,19 +206,18 @@ public sealed class NodeProcessManager : IDisposable
                 }
             }
             // The Exited event normally handles cleanup; this covers races.
-            Post(() =>
-            {
-                if (!_exitHandled)
-                {
-                    HandleExit();
-                }
-            });
+            Post(() => HandleExit(process));
         });
     }
 
-    private void HandleExit()
+    private void HandleExit(Process? proc)
     {
-        if (_exitHandled)
+        // proc != _process means this is a late event from a previous run:
+        // Start() replaces _process, and a settings-save restart used to trip
+        // that race and log a false "exited unexpectedly" (code -1, from
+        // reading ExitCode of the new live process), spending a restart
+        // attempt on nothing.
+        if (_exitHandled || proc != _process)
         {
             return;
         }
@@ -227,7 +226,7 @@ public sealed class NodeProcessManager : IDisposable
         int code;
         try
         {
-            code = _process?.ExitCode ?? -1;
+            code = proc?.ExitCode ?? -1;
         }
         catch
         {
