@@ -66,10 +66,11 @@ public sealed class TrayController : IDisposable
 
         _menu = new System.Windows.Forms.ContextMenuStrip();
         // A checked item (Start with Windows) draws its checkmark in the image
-        // margin, where it overlapped the label with the default layout. A
-        // dedicated check margin keeps the glyph clear of the text, and no menu
-        // item uses images so the image gutter can go.
-        _menu.ShowImageMargin = false;
+        // margin, where it overlapped the label with the default layout. Both
+        // margins are reserved now: the check column holds the glyph and the
+        // image column (empty here) gives the text its offset; collapsing the
+        // image column left the glyph clipped and behind the label.
+        _menu.ShowImageMargin = true;
         _menu.ShowCheckMargin = true;
         _stateItem = new System.Windows.Forms.ToolStripMenuItem("Not playing") { Enabled = false };
         _pauseItem = new System.Windows.Forms.ToolStripMenuItem("Pause");
