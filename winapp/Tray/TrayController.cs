@@ -116,6 +116,20 @@ public sealed class TrayController : IDisposable
         _menu.Items.Add(new System.Windows.Forms.ToolStripSeparator());
         _menu.Items.Add(new System.Windows.Forms.ToolStripMenuItem("Quit Jellyfin MPV Play", null, (_, _) => _quit()));
 
+        // WinForms ToolStrip menus are owner-drawn: they follow neither
+        // ThemeMode nor the Windows app theme. Swap in the dark renderer and
+        // item text colors when the system runs dark, so the menu matches the
+        // windows (and the theme-colored check glyph is not gray-on-gray).
+        if (Core.Theme.IsDark)
+        {
+            System.Windows.Forms.ToolStripManager.Renderer =
+                new System.Windows.Forms.ToolStripProfessionalRenderer(new DarkMenuColorTable());
+            foreach (System.Windows.Forms.ToolStripItem item in _menu.Items)
+            {
+                item.ForeColor = Color.FromArgb(0xE0, 0xE0, 0xE0);
+            }
+        }
+
         _pauseItem.Click += (_, _) => _node.TogglePause();
         _stopItem.Click += (_, _) =>
         {
