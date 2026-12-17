@@ -59,11 +59,20 @@ public partial class LogViewerWindow : Window
             }
         }
 
-        var paragraph = new Paragraph(new Run($"[{DateTime.Now:HH:mm:ss}] {line}"))
+        var paragraph = new Paragraph
         {
             Margin = new Thickness(0),
-            Foreground = new SolidColorBrush(color),
         };
+        // Dimmed timestamp, colored message: at 13px monospace the line reads
+        // as one row without the stamp competing with the content.
+        paragraph.Inlines.Add(new Run($"[{DateTime.Now:HH:mm:ss}] ")
+        {
+            Foreground = new SolidColorBrush(dark ? Color.FromRgb(0x9A, 0x9A, 0x9A) : Color.FromRgb(0x80, 0x80, 0x80)),
+        });
+        paragraph.Inlines.Add(new Run(line)
+        {
+            Foreground = new SolidColorBrush(color),
+        });
         LogBox.Document.Blocks.Add(paragraph);
         _lines.Enqueue(paragraph);
 

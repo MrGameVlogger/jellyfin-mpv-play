@@ -4,6 +4,16 @@
         Title="Settings"
         Width="560" Height="740"
         WindowStartupLocation="CenterScreen">
+    <Window.Resources>
+        <!-- Brand accent (#CC6600, matching Help) and a uniform spacing rhythm:
+             sections sit 16px apart, headers 6px above their fields. -->
+        <Style x:Key="SectionHeader" TargetType="TextBlock">
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="Foreground" Value="#CC6600"/>
+            <Setter Property="Margin" Value="0,16,0,6"/>
+        </Style>
+    </Window.Resources>
     <Grid Margin="16">
         <Grid.RowDefinitions>
             <RowDefinition Height="*"/>
@@ -13,14 +23,14 @@
         <ScrollViewer Grid.Row="0" VerticalScrollBarVisibility="Auto">
             <StackPanel Margin="0,0,16,0">
 
-                <TextBlock Text="Config File" FontWeight="SemiBold" Margin="0,0,0,4"/>
+                <TextBlock Text="Config File" Style="{StaticResource SectionHeader}" Margin="0,0,0,6"/>
                 <DockPanel Margin="0,0,0,8">
                     <Button Content="Refresh" DockPanel.Dock="Right" Width="80" Click="OnRefreshConfigs"/>
                     <TextBlock Text="Active config:" VerticalAlignment="Center" Margin="0,0,8,0"/>
                     <ComboBox x:Name="ConfigCombo" SelectionChanged="OnConfigSelected"/>
                 </DockPanel>
 
-                <TextBlock Text="Connection" FontWeight="SemiBold" Margin="0,8,0,4"/>
+                <TextBlock Text="Connection" Style="{StaticResource SectionHeader}"/>
                 <TextBlock Text="Server URL:"/>
                 <TextBox x:Name="ServerUrlBox"
                          ToolTip="Jellyfin server URL, including the port (e.g. http://192.168.1.100:8096)"/>
@@ -35,7 +45,7 @@
                         <TextBox x:Name="PasswordText" Visibility="Collapsed"/>
                     </Grid>
                 </DockPanel>
-                <TextBlock Text="API Key:" Margin="0,4,0,0"/>
+                <TextBlock Text="API Key:"/>
                 <DockPanel>
                     <CheckBox x:Name="ShowApiKeyCheck" Content="Show" DockPanel.Dock="Right"
                               VerticalAlignment="Center" Checked="OnShowApiKey" Unchecked="OnShowApiKey"/>
@@ -47,11 +57,11 @@
                     </Grid>
                 </DockPanel>
                 <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
-                    <Button Content="Test Connection" Width="120" Click="OnTestConnection"/>
+                    <Button Content="Test Connection" MinWidth="120" Click="OnTestConnection"/>
                     <TextBlock x:Name="TestStatusText" VerticalAlignment="Center" Margin="12,0,0,0"/>
                 </StackPanel>
 
-                <TextBlock Text="Playback" FontWeight="SemiBold" Margin="0,16,0,4"/>
+                <TextBlock Text="Playback" Style="{StaticResource SectionHeader}"/>
                 <TextBlock Text="MPV Path:"/>
                 <DockPanel>
                     <Button Content="Choose…" DockPanel.Dock="Right" Width="80" Click="OnChooseMpv"/>
@@ -70,7 +80,7 @@
                 <TextBox x:Name="MpvFlagsBox"
                          ToolTip="Comma-separated extra mpv arguments (e.g. --hwdec=auto, --vo=gpu-next)"/>
 
-                <TextBlock Text="Options" FontWeight="SemiBold" Margin="0,16,0,4"/>
+                <TextBlock Text="Options" Style="{StaticResource SectionHeader}"/>
                 <Grid>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*"/>
@@ -92,7 +102,7 @@
                     </StackPanel>
                 </Grid>
 
-                <TextBlock Text="General" FontWeight="SemiBold" Margin="0,16,0,4"/>
+                <TextBlock Text="General" Style="{StaticResource SectionHeader}"/>
                 <CheckBox x:Name="StartupCheck" Content="Start with Windows" Margin="0,2,0,8"/>
 
             </StackPanel>
@@ -100,7 +110,8 @@
 
         <StackPanel Grid.Row="1" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,0,0">
             <Button Content="Cancel" Width="90" Margin="0,0,8,0" IsCancel="True" Click="OnCancel"/>
-            <Button Content="Save" Width="90" IsDefault="True" Click="OnSave"/>
+            <Button Content="Save" Width="90" IsDefault="True" Click="OnSave"
+                    Background="#CC6600" Foreground="White" BorderBrush="#B35A00"/>
         </StackPanel>
     </Grid>
 </Window>

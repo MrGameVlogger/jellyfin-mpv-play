@@ -11,7 +11,7 @@
 
         <RichTextBox x:Name="LogBox" Grid.Row="0"
                      IsReadOnly="True" IsUndoEnabled="False"
-                     FontFamily="Consolas" FontSize="12"
+                     FontFamily="Consolas" FontSize="13"
                      VerticalScrollBarVisibility="Auto"
                      BorderThickness="1"/>
 

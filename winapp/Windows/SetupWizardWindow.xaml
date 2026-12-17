@@ -16,7 +16,7 @@
             <Image x:Name="HeaderIcon" Width="48" Height="48" DockPanel.Dock="Left" Margin="0,0,12,0"/>
             <StackPanel VerticalAlignment="Center">
                 <TextBlock x:Name="StepText" FontSize="12" Foreground="Gray"/>
-                <TextBlock x:Name="HeaderTitle" FontSize="18" FontWeight="SemiBold"/>
+                <TextBlock x:Name="HeaderTitle" FontSize="18" FontWeight="SemiBold" Foreground="#CC6600"/>
                 <TextBlock x:Name="HeaderSubtitle" FontSize="12" Foreground="Gray"/>
             </StackPanel>
         </DockPanel>
@@ -24,10 +24,10 @@
         <!-- Steps -->
         <Grid Grid.Row="1">
             <StackPanel x:Name="Step0">
-                <TextBlock Text="Play from Jellyfin web UI" Margin="0,4,0,4"/>
-                <TextBlock Text="Auto-play next episode" Margin="0,4,0,4"/>
-                <TextBlock Text="Resume where you left off" Margin="0,4,0,4"/>
-                <TextBlock Text="Tray controls" Margin="0,4,0,4"/>
+                <TextBlock Text="Play from Jellyfin web UI" Margin="0,6,0,6"/>
+                <TextBlock Text="Auto-play next episode" Margin="0,6,0,6"/>
+                <TextBlock Text="Resume where you left off" Margin="0,6,0,6"/>
+                <TextBlock Text="Tray controls" Margin="0,6,0,6"/>
             </StackPanel>
 
             <StackPanel x:Name="Step1" Visibility="Collapsed">
@@ -43,7 +43,7 @@
                 <TextBlock Text="Password:"/>
                 <PasswordBox x:Name="PasswordInput"/>
                 <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
-                    <Button Content="Test Connection" Width="120" Click="OnTestConnection"/>
+                    <Button Content="Test Connection" MinWidth="120" Click="OnTestConnection"/>
                     <TextBlock x:Name="TestStatusText" VerticalAlignment="Center" Margin="12,0,0,0"/>
                 </StackPanel>
             </StackPanel>
@@ -63,10 +63,10 @@
             </StackPanel>
 
             <StackPanel x:Name="Step4" Visibility="Collapsed">
-                <TextBlock Text="The app runs from your system tray" Margin="0,4,0,4"/>
-                <TextBlock Text="Open Jellyfin in your browser and use 'Play on' to start watching" Margin="0,4,0,4"/>
-                <TextBlock Text="Use Settings from the tray menu to update these later" Margin="0,4,0,4"/>
-                <TextBlock Text="Check the Help menu for tips and troubleshooting" Margin="0,4,0,4"/>
+                <TextBlock Text="The app runs from your system tray" Margin="0,6,0,6"/>
+                <TextBlock Text="Open Jellyfin in your browser and use 'Play on' to start watching" Margin="0,6,0,6"/>
+                <TextBlock Text="Use Settings from the tray menu to update these later" Margin="0,6,0,6"/>
+                <TextBlock Text="Check the Help menu for tips and troubleshooting" Margin="0,6,0,6"/>
             </StackPanel>
         </Grid>
 
@@ -75,7 +75,8 @@
             <Button x:Name="SkipButton" Content="Skip Setup" Width="100" DockPanel.Dock="Left" Click="OnSkip"/>
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                 <Button x:Name="BackButton" Content="Back" Width="90" Margin="0,0,8,0" Click="OnBack"/>
-                <Button x:Name="NextButton" Content="Get Started" Width="110" IsDefault="True" Click="OnNext"/>
+                <Button x:Name="NextButton" Content="Get Started" MinWidth="110" IsDefault="True" Click="OnNext"
+                          Background="#CC6600" Foreground="White" BorderBrush="#B35A00"/>
             </StackPanel>
         </DockPanel>
     </Grid>
