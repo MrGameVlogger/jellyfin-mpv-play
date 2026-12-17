@@ -57,7 +57,12 @@ if (-not (Test-Path $NodeZip)) {
     # Verify against the published checksums, like macapp/build.sh does.
     $Shasums = Join-Path $CacheDir "SHASUMS256.txt"
     Invoke-WebRequest -Uri "https://nodejs.org/dist/v$NodeVersion/SHASUMS256.txt" -OutFile $Shasums
-    $Expected = (Select-String -Path $Shasums -Pattern "node-v$NodeVersion-win-x64.zip" | ForEach-Object { ($_ -split "\s+")[0] }).Trim()
+    # Select-String objects stringify as file:line:content; use .Line for the raw line.
+    $Match = Select-String -Path $Shasums -Pattern "node-v$NodeVersion-win-x64\.zip" | Select-Object -First 1
+    if (-not $Match) {
+        throw "node-v$NodeVersion-win-x64.zip not listed in SHASUMS256.txt"
+    }
+    $Expected = ($Match.Line -split "\s+")[0].Trim()
     $Actual = (Get-FileHash -Algorithm SHA256 $NodeZip).Hash.ToLower()
     if ($Actual -ne $Expected.ToLower()) {
         throw "SHA256 mismatch for $NodeZip (expected $Expected, got $Actual)."
