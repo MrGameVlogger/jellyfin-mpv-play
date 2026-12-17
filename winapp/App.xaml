@@ -18,5 +18,78 @@
             <Setter Property="Padding" Value="0,2,0,0"/>
             <Setter Property="Margin" Value="0"/>
         </Style>
+        <!-- Check box and radio button are re-templated: the Win11 theme parts
+             paint their checked fill from the OS accent (a bright blue flood
+             that hid the label) while highlight-keyed borders leaked the
+             accent override as an outline. These templates use only the app
+             theme brushes (set by Theme.ApplySystemColorOverrides) plus the
+             brand accent. -->
+        <Style TargetType="CheckBox">
+            <Setter Property="Foreground" Value="{DynamicResource ThemeTextBrush}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="CheckBox">
+                        <StackPanel Orientation="Horizontal" Background="Transparent">
+                            <Border x:Name="Box" Width="15" Height="15" CornerRadius="3"
+                                    VerticalAlignment="Center"
+                                    Background="{DynamicResource ThemeFaceBrush}"
+                                    BorderBrush="{DynamicResource ThemeControlBorderBrush}"
+                                    BorderThickness="1.5">
+                                <Path x:Name="Tick" Data="M 2.5,7.5 L 6,11 L 12,3.5"
+                                      Stroke="White" StrokeThickness="2"
+                                      StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                      Visibility="Collapsed" Margin="0,1,0,0"/>
+                            </Border>
+                            <ContentPresenter VerticalAlignment="Center" Margin="6,0,0,0"/>
+                        </StackPanel>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Box" Property="Background" Value="#CC6600"/>
+                                <Setter TargetName="Box" Property="BorderBrush" Value="#CC6600"/>
+                                <Setter TargetName="Tick" Property="Visibility" Value="Visible"/>
+                            </Trigger>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Box" Property="BorderBrush" Value="#CC6600"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Opacity" Value="0.5"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style TargetType="RadioButton">
+            <Setter Property="Foreground" Value="{DynamicResource ThemeTextBrush}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <StackPanel Orientation="Horizontal" Background="Transparent">
+                            <Grid Width="15" Height="15" VerticalAlignment="Center">
+                                <Ellipse x:Name="Ring" Width="15" Height="15"
+                                         Fill="{DynamicResource ThemeFaceBrush}"
+                                         Stroke="{DynamicResource ThemeControlBorderBrush}"
+                                         StrokeThickness="1.5"/>
+                                <Ellipse x:Name="Dot" Width="7" Height="7" Fill="#CC6600"
+                                         Visibility="Collapsed"/>
+                            </Grid>
+                            <ContentPresenter VerticalAlignment="Center" Margin="6,0,0,0"/>
+                        </StackPanel>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Ring" Property="Stroke" Value="#CC6600"/>
+                                <Setter TargetName="Dot" Property="Visibility" Value="Visible"/>
+                            </Trigger>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Ring" Property="Stroke" Value="#CC6600"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Opacity" Value="0.5"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
     </Application.Resources>
 </Application>

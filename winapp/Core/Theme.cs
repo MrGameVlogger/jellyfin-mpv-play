@@ -43,6 +43,13 @@ public static class Theme
         resources[SystemColors.HighlightBrushKey] = new SolidColorBrush(Color.FromRgb(0xCC, 0x66, 0x00));
         resources[SystemColors.HighlightTextBrushKey] = Brushes.White;
 
+        // App-theme brushes consumed by the re-templated check box / radio
+        // button in App.xaml (needed in both light and dark mode).
+        bool dark = IsDark;
+        resources["ThemeFaceBrush"] = new SolidColorBrush(dark ? Color.FromRgb(0x2D, 0x2D, 0x2D) : Colors.White);
+        resources["ThemeControlBorderBrush"] = new SolidColorBrush(dark ? Color.FromRgb(0x5A, 0x5A, 0x5A) : Color.FromRgb(0x70, 0x70, 0x70));
+        resources["ThemeTextBrush"] = new SolidColorBrush(dark ? Color.FromRgb(0xE0, 0xE0, 0xE0) : Color.FromRgb(0x1A, 0x1A, 0x1A));
+
         if (!IsDark)
         {
             return;
