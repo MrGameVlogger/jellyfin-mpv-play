@@ -25,6 +25,8 @@ public partial class App : Application
     {
         base.OnStartup(e);
 
+        Theme.ApplySystemColorOverrides();
+
         _mutex = new Mutex(true, MutexName, out bool createdNew);
         _ownsMutex = createdNew;
         if (!createdNew)

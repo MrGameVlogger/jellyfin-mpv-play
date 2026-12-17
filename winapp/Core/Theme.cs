@@ -1,10 +1,13 @@
+using System.Windows;
+using System.Windows.Media;
 using Microsoft.Win32;
 
 namespace JellyfinMpvPlay.Core;
 
 /// <summary>
 /// Reads the Windows app theme (Settings > Personalization > Colors), the same
-/// detection macapp uses to re-pick its About logo.
+/// detection macapp uses to re-pick its About logo, and pins the system-color
+/// resources the UI should not take from the OS palette.
 /// </summary>
 public static class Theme
 {
@@ -24,5 +27,35 @@ public static class Theme
                 return false;
             }
         }
+    }
+
+    /// <summary>
+    /// Selection highlights (list items, combo box dropdowns, text selection,
+    /// checked and focus states) use the brand accent instead of the Windows
+    /// system accent. In dark mode the control-face system colors are pinned
+    /// too: check box and radio button parts still paint from them and would
+    /// otherwise keep their light system colors on a dark background.
+    /// </summary>
+    public static void ApplySystemColorOverrides()
+    {
+        ResourceDictionary resources = Application.Current.Resources;
+
+        resources[SystemColors.HighlightBrushKey] = new SolidColorBrush(Color.FromRgb(0xCC, 0x66, 0x00));
+        resources[SystemColors.HighlightTextBrushKey] = Brushes.White;
+
+        if (!IsDark)
+        {
+            return;
+        }
+
+        resources[SystemColors.ControlBrushKey] = new SolidColorBrush(Color.FromRgb(0x2D, 0x2D, 0x2D));
+        resources[SystemColors.ControlTextBrushKey] = new SolidColorBrush(Color.FromRgb(0xE0, 0xE0, 0xE0));
+        resources[SystemColors.ControlLightBrushKey] = new SolidColorBrush(Color.FromRgb(0x45, 0x45, 0x45));
+        resources[SystemColors.ControlLightLightBrushKey] = new SolidColorBrush(Color.FromRgb(0x4F, 0x4F, 0x4F));
+        resources[SystemColors.ControlDarkBrushKey] = new SolidColorBrush(Color.FromRgb(0x23, 0x23, 0x23));
+        resources[SystemColors.ControlDarkDarkBrushKey] = new SolidColorBrush(Color.FromRgb(0x16, 0x16, 0x16));
+        resources[SystemColors.WindowBrushKey] = new SolidColorBrush(Color.FromRgb(0x1E, 0x1E, 0x1E));
+        resources[SystemColors.WindowTextBrushKey] = new SolidColorBrush(Color.FromRgb(0xE0, 0xE0, 0xE0));
+        resources[SystemColors.GrayTextBrushKey] = new SolidColorBrush(Color.FromRgb(0x7A, 0x7A, 0x7A));
     }
 }
