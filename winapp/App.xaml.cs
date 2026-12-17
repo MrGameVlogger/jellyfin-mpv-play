@@ -211,7 +211,7 @@ public partial class App : Application
         {
             try
             {
-                Process.Start(new ProcessStartInfo { FileName = logPath, UseShellExecute = true });
+                ShellOpen.TextFile(logPath);
             }
             catch
             {

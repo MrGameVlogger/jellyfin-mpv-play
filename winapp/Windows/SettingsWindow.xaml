@@ -11,7 +11,7 @@
         </Grid.RowDefinitions>
 
         <ScrollViewer Grid.Row="0" VerticalScrollBarVisibility="Auto">
-            <StackPanel>
+            <StackPanel Margin="0,0,10,0">
 
                 <TextBlock Text="Config File" FontWeight="SemiBold" Margin="0,0,0,4"/>
                 <DockPanel Margin="0,0,0,8">

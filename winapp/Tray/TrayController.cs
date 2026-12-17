@@ -209,7 +209,7 @@ public sealed class TrayController : IDisposable
         }
         try
         {
-            Process.Start(new ProcessStartInfo { FileName = path, UseShellExecute = true });
+            ShellOpen.TextFile(path);
         }
         catch
         {

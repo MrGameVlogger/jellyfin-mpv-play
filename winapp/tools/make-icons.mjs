@@ -10,6 +10,11 @@
 //
 // Uses qlmanage to rasterize SVG and sips to rescale, both ship with macOS.
 // The ICO container embeds PNG blobs directly (supported since Windows Vista).
+//
+// NOTE: qlmanage renders on an opaque white canvas. Run
+// winapp/tools/fix-icon-alpha.ps1 afterwards to flood-fill the white backdrop
+// back to transparent (the artwork itself has no background), otherwise the
+// icons ship with a white box around the logo.
 
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';

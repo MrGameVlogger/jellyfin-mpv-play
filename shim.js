@@ -753,7 +753,10 @@ function loadToken() {
         if (fs.existsSync(TOKEN_FILE)) {
             const stats = fs.statSync(TOKEN_FILE);
             const mode = stats.mode & 0o777;
-            if (mode !== 0o600) {
+            // Windows reports no POSIX modes (stat shows 0666 for any writable
+            // file), so this check misfires on every start there and forces a
+            // re-auth. NTFS ACLs already scope the file to the user profile.
+            if (process.platform !== 'win32' && mode !== 0o600) {
                 log('warn', 'auth', '⚠️ Token file has insecure permissions, re-authenticating');
                 return false;
             }
