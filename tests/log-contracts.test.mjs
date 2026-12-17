@@ -82,3 +82,37 @@ test('new log lines do not conflict with existing contracts', () => {
     }
   }
 });
+
+test('all platform apps parse the log line contracts', () => {
+  // The strings are frozen: macapp, linuxapp, and winapp each parse the same
+  // stdout contract from the shim. If shim.js emits a new state line, all three
+  // parsers and this test must be updated together.
+  const parsers = [
+    'macapp/Sources/NodeProcessManager.swift',
+    'linuxapp/src/node_manager.py',
+    'winapp/Core/NodeProcessManager.cs'
+  ];
+
+  const contracts = [
+    'WebSocket connection established',
+    'Episode detected:',
+    'Starting episode:',
+    'Starting next episode:',
+    'Starting previous episode:',
+    'File loaded by MPV',
+    'Playback paused',
+    'Playback resumed',
+    'No more episodes',
+    'Closing application',
+    'MPV closed',
+    'Process terminated',
+    'STDERR: '
+  ];
+
+  for (const parser of parsers) {
+    const source = fs.readFileSync(parser, 'utf8');
+    for (const pattern of contracts) {
+      assert(source.includes(pattern), `${parser} is missing contract pattern: "${pattern}"`);
+    }
+  }
+});

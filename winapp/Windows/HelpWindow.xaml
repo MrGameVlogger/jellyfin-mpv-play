@@ -1,0 +1,85 @@
+<Window x:Class="JellyfinMpvPlay.Windows.HelpWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Help"
+        Height="520" Width="560" MinHeight="300" MinWidth="400">
+    <Window.Resources>
+        <Style TargetType="TextBlock" x:Key="SectionHeader">
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Foreground" Value="#CC6600"/>
+            <Setter Property="Margin" Value="0,16,0,4"/>
+        </Style>
+        <Style TargetType="TextBlock" x:Key="Body">
+            <Setter Property="TextWrapping" Value="Wrap"/>
+            <Setter Property="Margin" Value="0,0,0,2"/>
+        </Style>
+        <Style TargetType="TextBlock" x:Key="Row">
+            <Setter Property="TextWrapping" Value="Wrap"/>
+            <Setter Property="Margin" Value="0,2,0,0"/>
+        </Style>
+        <Style TargetType="TextBlock" x:Key="Muted">
+            <Setter Property="TextWrapping" Value="Wrap"/>
+            <Setter Property="Foreground" Value="Gray"/>
+            <Setter Property="Margin" Value="0,0,0,4"/>
+        </Style>
+    </Window.Resources>
+    <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="16">
+        <StackPanel>
+            <TextBlock Text="Getting Started" Style="{StaticResource SectionHeader}"/>
+            <TextBlock Text="1. Open the Jellyfin web interface in your browser." Style="{StaticResource Body}"/>
+            <TextBlock Text="2. Find your media (movie, episode, or music)." Style="{StaticResource Body}"/>
+            <TextBlock Text="3. Click the cast icon (Play on)." Style="{StaticResource Body}"/>
+            <TextBlock Text="4. Select 'Jellyfin MPV Play' from the device list." Style="{StaticResource Body}"/>
+            <TextBlock Text="5. MPV opens with your media." Style="{StaticResource Body}"/>
+            <TextBlock Text="The tray icon shows connection status and now-playing info."
+                       Style="{StaticResource Muted}"/>
+
+            <TextBlock Text="Tray Menu Controls" Style="{StaticResource SectionHeader}"/>
+            <TextBlock Text="Click the tray icon to access these controls:" Style="{StaticResource Body}"/>
+            <TextBlock Text="Pause / Resume: pause or resume playback" Style="{StaticResource Row}"/>
+            <TextBlock Text="Stop: stop playback and close MPV" Style="{StaticResource Row}"/>
+            <TextBlock Text="Copy Now Playing: copy the current title to the clipboard" Style="{StaticResource Row}"/>
+            <TextBlock Text="Show Logs: open the log viewer window" Style="{StaticResource Row}"/>
+            <TextBlock Text="Copy Log to Clipboard: copy the full log to the clipboard" Style="{StaticResource Row}"/>
+            <TextBlock Text="Settings: open the settings window" Style="{StaticResource Row}"/>
+            <TextBlock Text="About: show about information" Style="{StaticResource Row}"/>
+            <TextBlock Text="Restart: restart the connection to Jellyfin" Style="{StaticResource Row}"/>
+            <TextBlock Text="Quit: quit Jellyfin MPV Play" Style="{StaticResource Row}"/>
+
+            <TextBlock Text="Keyboard Shortcuts (in MPV)" Style="{StaticResource SectionHeader}"/>
+            <TextBlock Text="&gt;: next episode" Style="{StaticResource Row}"/>
+            <TextBlock Text="&lt;: previous episode" Style="{StaticResource Row}"/>
+            <TextBlock Text="S: skip intro / outro" Style="{StaticResource Row}"/>
+            <TextBlock Text="Media Next: next episode (media key)" Style="{StaticResource Row}"/>
+            <TextBlock Text="Media Previous: previous episode (media key)" Style="{StaticResource Row}"/>
+
+            <TextBlock Text="Smart Resume" Style="{StaticResource SectionHeader}"/>
+            <TextBlock Text="Jellyfin MPV Play remembers where you left off. Play the same item again and it resumes automatically."
+                       Style="{StaticResource Body}"/>
+            <TextBlock Text="Use 'Play from beginning' in Jellyfin to start fresh instead."
+                       Style="{StaticResource Muted}"/>
+
+            <TextBlock Text="Troubleshooting" Style="{StaticResource SectionHeader}"/>
+            <TextBlock Text="MPV doesn't open:" Style="{StaticResource Row}"/>
+            <TextBlock Text="Check that MPV Path in Settings points to mpv.exe, or install mpv so it is on your PATH."
+                       Style="{StaticResource Muted}"/>
+            <TextBlock Text="Device doesn't appear in Jellyfin:" Style="{StaticResource Row}"/>
+            <TextBlock Text="Verify the server URL and credentials in Settings, then choose Restart from the tray menu."
+                       Style="{StaticResource Muted}"/>
+            <TextBlock Text="Black screen or no video:" Style="{StaticResource Row}"/>
+            <TextBlock Text="Try adding --hwdec=auto to MPV Flags in Settings, or update your graphics drivers."
+                       Style="{StaticResource Muted}"/>
+            <TextBlock Text="Shortcuts not working:" Style="{StaticResource Row}"/>
+            <TextBlock Text="Click the MPV window first so it has keyboard focus."
+                       Style="{StaticResource Muted}"/>
+
+            <TextBlock Text="More Info" Style="{StaticResource SectionHeader}"/>
+            <StackPanel Orientation="Horizontal">
+                <Button Content="GitHub" Width="90" Margin="0,0,8,0" Click="OnGitHub"/>
+                <Button Content="Upstream" Width="90" Margin="0,0,8,0" Click="OnUpstream"/>
+                <Button Content="mpv.io" Width="90" Margin="0,0,8,0" Click="OnMpv"/>
+                <Button Content="jellyfin.org" Width="90" Click="OnJellyfin"/>
+            </StackPanel>
+        </StackPanel>
+    </ScrollViewer>
+</Window>

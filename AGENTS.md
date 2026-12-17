@@ -53,7 +53,7 @@ Load these skills when the task matches — don't wait to be asked:
 
 ## What this is
 
-Node.js shim (`shim.js`) that connects to Jellyfin via WebSocket, receives play commands, and controls MPV via Unix socket IPC. Two native UIs wrap it: a macOS menubar app (`macapp/`, Swift) and a Linux system tray app (`linuxapp/`, Python/GTK3). Windows and headless Linux users run `shim.js` directly via launcher scripts.
+Node.js shim (`shim.js`) that connects to Jellyfin via WebSocket, receives play commands, and controls MPV via Unix socket IPC. Three native UIs wrap it: a macOS menubar app (`macapp/`, Swift), a Linux system tray app (`linuxapp/`, Python/GTK3), and a Windows tray app (`winapp/`, C#/WPF). Headless Linux users run `shim.js` directly via launcher scripts.
 
 ## Commands
 
@@ -63,6 +63,8 @@ cd macapp && ./build.sh      # compile Swift, bundle Node.js 26 LTS, deploy to /
 cd macapp && CI=true ./build.sh  # build without deploying to /Applications
 cd linuxapp && ./build.sh x86_64 --package   # build Linux tray app bundle (use arm64 for ARM)
 cd linuxapp && ./build.sh                      # build without packaging
+winapp/build.ps1             # build Windows tray app bundle (PowerShell; -Package to zip, -Installer for Inno Setup)
+dotnet build winapp/JellyfinMpvPlay.csproj  # compile-check the Windows app from any OS
 ```
 
 No lint or typecheck steps exist. Tests run via `npm test`.
@@ -83,12 +85,17 @@ No lint or typecheck steps exist. Tests run via `npm test`.
 | `macapp/Info.plist` | App version — auto-synced by CI from `package.json`; don't edit manually |
 | `linuxapp/src/*.py` | Native Linux system tray app (10 files, Python/GTK3) |
 | `linuxapp/build.sh` | Build script: bundles Node.js + shim + Python, creates launcher + installer |
+| `winapp/` | Native Windows tray app (C#/WPF); `winapp/DESIGN.md` is the full spec |
+| `winapp/Core/NodeProcessManager.cs` | Shim child process + log-line contract parser (Windows port of `NodeProcessManager.swift`) |
+| `winapp/Core/Fernet.cs` | Fernet config-secret encryption; interop pinned by `tests/fernet-interop.test.mjs` |
+| `winapp/build.ps1` | Build script: bundles Node.js + .NET publish, `-Package` zips, `-Installer` runs Inno Setup |
 | `linuxapp/jellyfin-mpv-play.desktop` | Desktop entry for application menus |
 | `linuxapp/headless/launch.sh` | Smart launcher: detects headless config, manages systemd service |
 | `linuxapp/headless/jellyfin-mpv-play.desktop` | Desktop entry with actions (Headless, InstallService, UninstallService) |
 | `linuxapp/headless/jellyfin-mpv-play.service` | Systemd user service for headless mode |
-| `windows/launch.bat` | Windows launcher with `--headless` flag support |
+| `windows/launch.bat` | Windows CLI/headless launcher with `--headless` flag support |
 | `.github/workflows/build.yml` | CI: tag-triggered, builds 3 platforms, creates GitHub Release |
+| `.github/workflows/test.yml` | CI: `npm test` on Linux + Windows compile-check and Fernet interop on PRs |
 | `.github/workflows/node-lts-bump.yml` | Weekly check of the bundled Node.js pin against the latest LTS; opens a bump PR (same major) or an evaluation issue (new LTS major) |
 | `.editorconfig` | 4-space indent for JS/Swift, 2-space for YAML, CRLF for .bat |
 
@@ -478,7 +485,7 @@ All state is module-level variables. No state machine or stores — just mutable
 
 **⚠️ CRITICAL**: The macOS app parses stdout line-by-line. Every log line pattern must be:
 1. Added to this document's "Log line contracts" table
-2. Checked against `NodeProcessManager.swift:processLogLine` to ensure Swift code handles it
+2. Handled in all three parsers: `macapp/Sources/NodeProcessManager.swift:processLogLine`, `linuxapp/src/node_manager.py`, and `winapp/Core/NodeProcessManager.cs` (the "all platform apps parse the log line contracts" test fails until all three contain the string)
 3. Never changed after release (would silently break the macOS app)
 
 Use patterns like:
@@ -543,7 +550,19 @@ Use patterns like:
 - MPV args are minimal — user's `~/.config/mpv/mpv.conf` handles vo, hwdec, ao, cache, etc.
 - Bundle carries its own `libatomic.so.1` in `lib/` (Node.js 25+ Linux binaries link against it; minimal distros may lack it) — `launch.sh` prepends it to `LD_LIBRARY_PATH`, CI fetches a pinned `libatomic1` `.deb` (SHA256-verified) at bundle time. `tests/quality.test.mjs` enforces both halves.
 
-### Windows (`windows/`)
+### Windows tray app (`winapp/`)
+
+- C# on .NET 10, WPF windows, WinForms `NotifyIcon` for the tray. Zero NuGet dependencies. `EnableWindowsTargeting` in the csproj means `dotnet build winapp/JellyfinMpvPlay.csproj` compile-checks from macOS/Linux too.
+- App data dir: `%APPDATA%\JellyfinMpvPlay` (config.js user data, `settings.json` selects the active config, `data/` shim state). `shim.js`/`package.json`/`config.example.js` are overwritten from the bundle on every start (macOS pattern); the shim finds deps via `NODE_PATH` pointing at the bundle's `node_modules`.
+- Tray strings, menu structure, and the log-line contract are identical to macOS/Linux. `tests/log-contracts.test.mjs` pins the contract strings in all three parsers (`winapp/Core/NodeProcessManager.cs`, `macapp/Sources/NodeProcessManager.swift`, `linuxapp/src/node_manager.py`).
+- The app talks to mpv over the named pipe `\\.\pipe\mpv-ipc` directly (pause/stop). The .NET pipe client wants the bare name, so `winapp` strips the `\\.\pipe\` prefix from `ipcSocketPath`.
+- Graceful shim stop: attach to the child's hidden console and send `CTRL_C_EVENT` (node turns it into SIGINT, the shim runs `shutdown()`), then hard-kill after 5s. Do not swap this for `Process.Kill()`: the shim's stop report to Jellyfin and position save need the graceful path.
+- Fernet key material uses `Dns.GetHostName()`, never `Environment.MachineName` (they differ on macOS and the token would not decrypt). `tests/fernet-interop.test.mjs` round-trips both directions against the `fernet` npm package.
+- Settings follows the secret round-trip rule: decrypt `enc:` values on load, and on save re-emit an untouched field's stored token instead of re-encrypting (the macOS Settings window lacks this and can double-encrypt).
+- Start with Windows writes the HKCU `Run` key. A named mutex makes the second launch exit with a message (deliberate deviation: macOS/Linux allow double-launch).
+- `winapp/build.ps1` assembles the bundle (Node pin from `.node-version`, SHA-verified like the other platforms); `winapp/installer.iss` is the per-user Inno Setup installer. `winapp/tools/make-icons.mjs` (macOS-only maintainer tool) regenerates `winapp/Assets` from the repo SVGs.
+
+### Windows CLI (`windows/`)
 
 - `launch.bat` supports `--headless` flag and auto-detection from config.js via node (`require(config).headless`) — never text matching, comments in the config can't false-positive
 - IPC socket path defaults to named pipe `\\.\pipe\mpv-ipc`
@@ -622,9 +641,10 @@ Both `uncaughtException` and `unhandledRejection` handlers call `shutdown()` to 
 
 **Automated tests** (`npm test`):
 
-- `tests/log-contracts.test.mjs` — verifies macOS app contract patterns exist in shim.js, error patterns present, log function signature, no conflicts between new and existing log lines
-- `tests/config.test.mjs` — verifies config.example.js is valid JavaScript, all required options present, CONFIG object has all expected properties, all options documented
+- `tests/log-contracts.test.mjs` — verifies macOS app contract patterns exist in shim.js, error patterns present, log function signature, no conflicts between new and existing log lines, and that all three platform parsers (macOS, Linux, Windows) contain every contract string
+- `tests/config.test.mjs` — verifies config.example.js is valid JavaScript, all required options present, CONFIG object has all expected properties, all options documented, and that the macOS Preferences panel and Windows Settings window manage every documented key (incl. `apiKey` and `wsPresenceSocket`)
 - `tests/quality.test.mjs` — verifies no duplicate keyboard shortcuts, all PlaystateCommand/GeneralCommand types handled, no hardcoded secrets, version consistency, SupportedCommands enum names
+- `tests/fernet-interop.test.mjs` — round-trips Fernet config secrets between the C# `Fernet.cs` and the `fernet` npm package the shim uses (both directions plus a tamper check). Skips without a .NET 10+ SDK; CI's Windows job runs it unskipped
 
 **Manual testing** with a real Jellyfin server:
 

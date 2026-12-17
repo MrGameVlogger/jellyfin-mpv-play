@@ -223,6 +223,32 @@ jobs:
           name: windows-bundle
           path: ${{ env.BUNDLE }}
 
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Fernet interop test (C# vs shim token format)
+        shell: pwsh
+        run: node --test tests/fernet-interop.test.mjs
+
+      - name: Install Inno Setup
+        shell: pwsh
+        run: choco install innosetup -y --no-progress
+
+      - name: Build tray app bundle and installer
+        shell: pwsh
+        run: |
+          winapp/build.ps1 -Package -Installer
+
+      - name: Upload tray artifacts
+        uses: actions/upload-artifact@v7
+        with:
+          name: windows-tray-bundle
+          path: |
+            build/JellyfinMPVPlay-Windows-Tray-v*.zip
+            build/JellyfinMPVPlay-Windows-Tray-Setup-v*.exe
+
   build-macos:
     needs: [get-version, generate-notes]
     runs-on: macos-latest
@@ -298,7 +324,7 @@ jobs:
           VERSION: ${{ needs.get-version.outputs.version }}
         run: |
           mkdir -p release-files
-          find artifacts -type f \( -name '*.tar.gz' -o -name '*.zip' \) -exec cp {} release-files/ \;
+          find artifacts -type f \( -name '*.tar.gz' -o -name '*.zip' -o -name '*.exe' \) -exec cp {} release-files/ \;
           echo "Release files:"
           ls -lh release-files/
 
@@ -315,7 +341,7 @@ jobs:
           fi
 
           # Prepend Downloads table
-          DOWNLOADS="### Downloads\n| Platform | File |\n|----------|------|\n| macOS | \`JellyfinMPVPlay-macOS-v${VERSION}.zip\` |\n| Linux (tray app, x86_64) | \`JellyfinMPVPlay-Linux-Tray-x86_64-v${VERSION}.tar.gz\` |\n| Linux (tray app, arm64) | \`JellyfinMPVPlay-Linux-Tray-arm64-v${VERSION}.tar.gz\` |\n| Linux (headless) | \`JellyfinMPVPlay-Linux-Headless-v${VERSION}.tar.gz\` |\n| Windows | \`JellyfinMPVPlay-Windows-v${VERSION}.zip\` |\n"
+          DOWNLOADS="### Downloads\n| Platform | File |\n|----------|------|\n| macOS | \`JellyfinMPVPlay-macOS-v${VERSION}.zip\` |\n| Linux (tray app, x86_64) | \`JellyfinMPVPlay-Linux-Tray-x86_64-v${VERSION}.tar.gz\` |\n| Linux (tray app, arm64) | \`JellyfinMPVPlay-Linux-Tray-arm64-v${VERSION}.tar.gz\` |\n| Linux (headless) | \`JellyfinMPVPlay-Linux-Headless-v${VERSION}.tar.gz\` |\n| Windows (tray app) | \`JellyfinMPVPlay-Windows-Tray-v${VERSION}.zip\` |\n| Windows (tray app, installer) | \`JellyfinMPVPlay-Windows-Tray-Setup-v${VERSION}.exe\` |\n| Windows (CLI) | \`JellyfinMPVPlay-Windows-v${VERSION}.zip\` |\n"
           echo -e "$DOWNLOADS" > /tmp/downloads.md
           cat notes.md >> /tmp/downloads.md
           mv /tmp/downloads.md notes.md
@@ -330,7 +356,9 @@ jobs:
             echo ""
             echo "**Linux (headless):** Extract, edit \`config.js\`, run \`./launch.sh\`."
             echo ""
-            echo "**Windows:** Extract, edit \`config.js\`, run \`launch.bat\`."
+            echo "**Windows (tray app):** Extract, run \`JellyfinMpvPlay.exe\`. The setup wizard will guide you. The installer variant adds Start Menu shortcuts."
+          echo ""
+          echo "**Windows (CLI):** Extract, edit \`config.js\`, run \`launch.bat\`."
             echo ""
             echo "All bundles include their own Node.js runtime. Only [MPV Player](https://mpv.io/installation/) is required."
             echo ""

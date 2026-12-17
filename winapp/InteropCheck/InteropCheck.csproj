@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <!-- Plain net10.0: Fernet.cs has no Windows dependencies, so the interop
+         test can also run on macOS and Linux dev machines. -->
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <RootNamespace>JellyfinMpvPlay.InteropCheck</RootNamespace>
+    <AssemblyName>InteropCheck</AssemblyName>
+    <!-- Dev machines may only have a newer runtime than the net10.0 target. -->
+    <RollForward>Major</RollForward>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="..\Core\Fernet.cs" Link="Core\Fernet.cs" />
+  </ItemGroup>
+
+</Project>
