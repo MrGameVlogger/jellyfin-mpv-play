@@ -128,6 +128,20 @@ web UI (round 2 of the Windows test loop):
   shim correctly ignores positionless seeks. Test end-of-file behavior by
   playing a short item or waiting, not by seeking.
 
+## UIA automation notes
+
+For automating the click-driven steps with Windows UI Automation (round 4
+proved all of T02/T04/T15/T19 this way):
+
+- The classic Save As dialog enumerates nested under its owner window, not as a
+  root child.
+- `InvokePattern.Invoke` on a menu item blocks while the handler's modal dialog
+  is open (and times out). Use a mouse click at the item's rect center instead.
+- Tray icons are `NotifyItemIcon` buttons named after the tooltip. Filter on the
+  AutomationId: an mpv window titled "Jellyfin - ..." steals name matches.
+- `GetClickablePoint` can fail on dialogs; the `BoundingRectangle` center is
+  reliable. UIA rects are physical pixels, so account for display scaling.
+
 ## Helper script
 
 `winapp\tests\smoke.ps1` automates the evidence collection for the AUTO steps
