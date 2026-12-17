@@ -3921,13 +3921,23 @@ async function main() {
     const allowDuplicates = args.includes('--allow-duplicates');
     const configBase = path.basename(configFile, path.extname(configFile));
     const lockFile = path.join(dataDir, `${configBase}.lock`);
+    // A lock is only trusted while its owner keeps touching it (the heartbeat
+    // written below). PID liveness alone lies: after a force-kill the OS can
+    // hand the dead instance's PID to an unrelated process (observed with
+    // conhost), which raised a false duplicate-instance dialog.
+    const LOCK_HEARTBEAT_MS = 5000;
+    const LOCK_STALE_MS = 25000;
     try {
         if (fs.existsSync(lockFile)) {
             const lockData = JSON.parse(fs.readFileSync(lockFile, 'utf8'));
             // Check if the process is still running
             try {
                 process.kill(lockData.pid, 0); // Signal 0 checks if process exists
-                if (allowDuplicates) {
+                const lockAge = Date.now() - fs.statSync(lockFile).mtimeMs;
+                if (lockAge > LOCK_STALE_MS) {
+                    // A live PID but a silent lock: stale, or a reused PID.
+                    fs.unlinkSync(lockFile);
+                } else if (allowDuplicates) {
                     log('info', 'main', `ℹ️ Another instance is running (PID: ${lockData.pid}), --allow-duplicates specified`);
                 } else {
                     const message = `Another instance is already running.\n\nConfig: ${configFile}\nPID: ${lockData.pid}\nStarted: ${lockData.started}\n\nWhat would you like to do?`;
@@ -3957,6 +3967,13 @@ async function main() {
     } catch (e) {
         // Ignore lock file errors
     }
+
+    // Heartbeat the lock while we live so a restarted instance can trust it
+    // even after the OS reuses our PID. unref() keeps the process exitable.
+    const lockHeartbeat = setInterval(() => {
+        try { fs.utimesSync(lockFile, new Date(), new Date()); } catch (e) {}
+    }, LOCK_HEARTBEAT_MS);
+    if (lockHeartbeat.unref) lockHeartbeat.unref();
 	
     const hasToken = loadToken();
     
