@@ -73,8 +73,16 @@ public sealed class TrayController : IDisposable
             using (Graphics g = Graphics.FromImage(check))
             {
                 g.SmoothingMode = SmoothingMode.AntiAlias;
-                using var pen = new Pen(stroke, 2.2f) { StartCap = LineCap.Round, EndCap = LineCap.Round };
-                g.DrawLines(pen, new[] { new PointF(3.5f, 8.5f), new PointF(6.5f, 11.5f), new PointF(12.5f, 4.5f) });
+                g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
+                // Segoe MDL2 checkmark glyph: the Windows-native mark, instead
+                // of a hand-placed polyline.
+                using var font = new Font("Segoe MDL2 Assets", 9f);
+                var layout = new RectangleF(0, 0, 16, 16);
+                using var format = (StringFormat)StringFormat.GenericTypographic.Clone();
+                format.Alignment = StringAlignment.Center;
+                format.LineAlignment = StringAlignment.Center;
+                using var brush = new SolidBrush(stroke);
+                g.DrawString("\uE73E", font, brush, layout, format);
             }
             return check;
         }
@@ -122,8 +130,7 @@ public sealed class TrayController : IDisposable
         // windows (and the theme-colored check glyph is not gray-on-gray).
         if (Core.Theme.IsDark)
         {
-            System.Windows.Forms.ToolStripManager.Renderer =
-                new System.Windows.Forms.ToolStripProfessionalRenderer(new DarkMenuColorTable());
+            System.Windows.Forms.ToolStripManager.Renderer = new DarkMenuRenderer();
             foreach (System.Windows.Forms.ToolStripItem item in _menu.Items)
             {
                 item.ForeColor = Color.FromArgb(0xE0, 0xE0, 0xE0);

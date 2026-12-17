@@ -35,10 +35,12 @@
                                     Background="{DynamicResource ThemeFaceBrush}"
                                     BorderBrush="{DynamicResource ThemeControlBorderBrush}"
                                     BorderThickness="1.5">
-                                <Path x:Name="Tick" Data="M 2.5,7.5 L 6,11 L 12,3.5"
-                                      Stroke="White" StrokeThickness="2"
-                                      StrokeStartLineCap="Round" StrokeEndLineCap="Round"
-                                      Visibility="Collapsed" Margin="0,1,0,0"/>
+                                <!-- Segoe MDL2 checkmark glyph: the Windows-native mark,
+                                     instead of a hand-placed polyline. -->
+                                <TextBlock x:Name="Tick" Text="&#xE73E;" FontFamily="Segoe MDL2 Assets"
+                                           FontSize="10" Foreground="White"
+                                           HorizontalAlignment="Center" VerticalAlignment="Center"
+                                           Visibility="Collapsed"/>
                             </Border>
                             <ContentPresenter VerticalAlignment="Center" Margin="6,0,0,0"/>
                         </StackPanel>
