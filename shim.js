@@ -2190,7 +2190,11 @@ async function playMedia(itemId, startTicks) {
                 log('info', 'mpv', `🛑 MPV closed (code ${code}, signal: ${signal})`);
             }
             
-            if (code === 1) {
+            // A kill from killMpv() nulls mpvProcess first, so the block below
+            // only fires for genuinely unexpected exits. The forced taskkill
+            // exit code is 1, which used to log a false crash report for every
+            // intentional stop.
+            if (code === 1 && mpvProcess !== null) {
                 log('error', 'mpv', '⚠️ MPV closed with error. Possible causes:');
                 log('error', 'mpv', '   - Command line argument issue');
                 log('error', 'mpv', '   - Cannot create window');
