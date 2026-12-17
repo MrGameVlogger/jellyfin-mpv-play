@@ -54,6 +54,14 @@ Build: <zip or setup.exe name>  Machine: <winver>  Date:
 
 Result is PASS, FAIL, or SKIP (with the reason).
 
+## Screenshot evidence
+
+Visual checks (T23 and anything else worth seeing) commit their captures under
+`winapp/screenshots/<scaling>/` (one folder per DPI) with a README describing
+each shot, and the report links the paths. The folder is test evidence, not
+shipped product: it is stripped from the branch in the final cleanup before
+merge.
+
 ## Fix loop protocol (for agents)
 
 1. Report first, even when you also fix. A fix without a report is lost context.
