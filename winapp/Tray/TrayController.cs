@@ -69,19 +69,28 @@ public sealed class TrayController : IDisposable
         // without the native check glyph, which clips at display scaling.
         Bitmap BuildMenuCheck(Color stroke)
         {
+            // Drawn at 4x and downscaled: a 16px GDI raster came out mushed at
+            // display scaling, while a high-res round-capped polyline scales
+            // down cleanly at any DPI.
+            const int Size = 64;
+            using var big = new Bitmap(Size, Size, PixelFormat.Format32bppArgb);
+            using (Graphics g = Graphics.FromImage(big))
+            {
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                using var pen = new Pen(stroke, 8f)
+                {
+                    StartCap = LineCap.Round,
+                    EndCap = LineCap.Round,
+                    LineJoin = LineJoin.Round,
+                };
+                g.DrawLines(pen, new[] { new PointF(14f, 35f), new PointF(27f, 48f), new PointF(51f, 19f) });
+            }
             var check = new Bitmap(16, 16, PixelFormat.Format32bppArgb);
             using (Graphics g = Graphics.FromImage(check))
             {
-                // Segoe MDL2 checkmark glyph: the Windows-native mark. GDI
-                // TextRenderer keeps it opaque on a transparent bitmap, while
-                // GDI+ ClearType text on ARGB rendered invisible.
-                using var font = new Font("Segoe MDL2 Assets", 9f);
-                var layout = new Rectangle(0, 0, 16, 16);
-                System.Windows.Forms.TextRenderer.DrawText(
-                    g, "\uE73E", font, layout, stroke,
-                    System.Windows.Forms.TextFormatFlags.HorizontalCenter
-                        | System.Windows.Forms.TextFormatFlags.VerticalCenter
-                        | System.Windows.Forms.TextFormatFlags.NoPadding);
+                g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+                g.DrawImage(big, 0, 0, 16, 16);
             }
             return check;
         }
