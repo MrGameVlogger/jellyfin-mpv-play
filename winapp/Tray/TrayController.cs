@@ -64,6 +64,24 @@ public sealed class TrayController : IDisposable
         _iconCheck = BuildIcon(Color.FromArgb(0x34, 0xC7, 0x59), Glyph.Check);
         _iconOffline = BuildIcon(Color.FromArgb(0x8E, 0x8E, 0x93), Glyph.Ring);
 
+        // Menu check glyph in theme colors (bare mark, no disc like BuildIcon
+        // draws). The Opening handler swaps checkOn/checkOff so the state shows
+        // without the native check glyph, which clips at display scaling.
+        Bitmap BuildMenuCheck(Color stroke)
+        {
+            var check = new Bitmap(16, 16, PixelFormat.Format32bppArgb);
+            using (Graphics g = Graphics.FromImage(check))
+            {
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                using var pen = new Pen(stroke, 2.2f) { StartCap = LineCap.Round, EndCap = LineCap.Round };
+                g.DrawLines(pen, new[] { new PointF(3.5f, 8.5f), new PointF(6.5f, 11.5f), new PointF(12.5f, 4.5f) });
+            }
+            return check;
+        }
+        Color checkStroke = Core.Theme.IsDark ? Color.FromArgb(0xE0, 0xE0, 0xE0) : Color.FromArgb(0x1A, 0x1A, 0x1A);
+        Bitmap checkOn = BuildMenuCheck(checkStroke);
+        Bitmap checkOff = new Bitmap(16, 16, PixelFormat.Format32bppArgb);
+
         _menu = new System.Windows.Forms.ContextMenuStrip();
         // A checked item (Start with Windows) draws its checkmark in the image
         // margin, where it overlapped the label with the default layout. Both
@@ -125,7 +143,10 @@ public sealed class TrayController : IDisposable
         };
         _menu.Opening += (_, _) =>
         {
-            _startupItem.Checked = Startup.IsEnabled();
+            // The native check glyph clips at display scaling, so the state is
+            // shown as an image instead (checkmark vs transparent placeholder
+            // keeps the image column width stable between opens).
+            _startupItem.Image = Startup.IsEnabled() ? checkOn : checkOff;
             Render();
         };
 
