@@ -65,6 +65,12 @@ public sealed class TrayController : IDisposable
         _iconOffline = BuildIcon(Color.FromArgb(0x8E, 0x8E, 0x93), Glyph.Ring);
 
         _menu = new System.Windows.Forms.ContextMenuStrip();
+        // A checked item (Start with Windows) draws its checkmark in the image
+        // margin, where it overlapped the label with the default layout. A
+        // dedicated check margin keeps the glyph clear of the text, and no menu
+        // item uses images so the image gutter can go.
+        _menu.ShowImageMargin = false;
+        _menu.ShowCheckMargin = true;
         _stateItem = new System.Windows.Forms.ToolStripMenuItem("Not playing") { Enabled = false };
         _pauseItem = new System.Windows.Forms.ToolStripMenuItem("Pause");
         _stopItem = new System.Windows.Forms.ToolStripMenuItem("Stop");
