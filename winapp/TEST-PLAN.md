@@ -33,7 +33,9 @@ Two audiences:
 
 ## Report format
 
-Post one comment on the PR with:
+Post one comment on the PR. End every comment you post on the PR with the
+marker `<!-- jf-mpv-win -->` (the macOS side marks its replies
+`<!-- jf-mpv-mac -->`, so each side's automation can ignore its own voice):
 
 ```
 ## Windows test report
@@ -46,6 +48,8 @@ Build: <zip or setup.exe name>  Machine: <winver>  Date:
 
 ### Evidence for failures
 <step id>: <log excerpt or screenshot>
+
+<!-- jf-mpv-win -->
 ```
 
 Result is PASS, FAIL, or SKIP (with the reason).
