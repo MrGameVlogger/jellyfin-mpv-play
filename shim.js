@@ -5619,8 +5619,13 @@ async function main() {
                     ) {
                         try {
                             process.kill(parentPid, 0);
-                        } catch {
-                            orphaned = true;
+                        } catch (parentError) {
+                            // Only "no such process" proves the parent is
+                            // gone. EPERM means it exists but is unsignalable
+                            // - the safe direction is "alive" (today's
+                            // behavior).
+                            if (parentError && parentError.code === 'ESRCH')
+                                orphaned = true;
                         }
                     }
                     const message = orphaned
@@ -5715,6 +5720,7 @@ async function main() {
                     lockFile,
                     JSON.stringify({
                         pid: process.pid,
+                        parentPid: process.ppid,
                         config: configFile,
                         started: lockStarted,
                     }),
