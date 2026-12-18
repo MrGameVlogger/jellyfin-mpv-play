@@ -337,12 +337,21 @@ class PreferencesWindowController: NSWindowController {
 
     /// Secret round-trip rule: an unchanged or empty field returns nil, so the
     /// stored line survives the save byte-for-byte (and the field's value never
-    /// flows to disk re-encrypted). A changed value encrypts fresh.
-    private func secretLine(_ key: String, _ fieldValue: String, _ loadedPlain: String, _ stored: String) -> String? {
+    /// flows to disk re-encrypted). A changed value encrypts fresh; a failed
+    /// encryption throws so the save aborts rather than writing an empty or
+    /// garbage secret in its place.
+    private enum SecretEncryptError: Error {
+        case failed
+    }
+
+    private func secretLine(_ key: String, _ fieldValue: String, _ loadedPlain: String, _ stored: String) throws -> String? {
         if fieldValue.isEmpty || (fieldValue == loadedPlain && !stored.isEmpty) {
             return nil
         }
-        return "    \(key): '\(ConfigParser.escapeConfigValue(ConfigParser.encryptValue(fieldValue)))',"
+        guard let encrypted = ConfigParser.encryptValue(fieldValue) else {
+            throw SecretEncryptError.failed
+        }
+        return "    \(key): '\(ConfigParser.escapeConfigValue(encrypted))',"
     }
 
     private func sectionLabel(_ text: String) -> NSTextField {
@@ -507,25 +516,41 @@ class PreferencesWindowController: NSWindowController {
 
         // Secret round-trip rule: an unchanged or empty secret is excluded from
         // this write entirely, so buildConfig preserves its stored line from the
-        // existing file byte-for-byte. A changed value encrypts fresh.
-        if let passwordLine = secretLine("password", passwordValue, loadedPasswordPlain, storedPassword) {
-            managedKeys.append("password")
-            lines.append(passwordLine)
-        } else if storedPassword.isEmpty {
-            // Passwordless account with nothing stored: write an explicit empty
-            // value rather than dropping the key.
-            managedKeys.append("password")
-            lines.append("    password: '',")
-        }
+        // existing file byte-for-byte. A changed value encrypts fresh. A failed
+        // encryption aborts the save before anything is written: an empty or
+        // garbage secret must never replace the typed one.
+        do {
+            if let passwordLine = try secretLine("password", passwordValue, loadedPasswordPlain, storedPassword) {
+                managedKeys.append("password")
+                lines.append(passwordLine)
+            } else if storedPassword.isEmpty {
+                // Passwordless account with nothing stored: write an explicit empty
+                // value rather than dropping the key.
+                managedKeys.append("password")
+                lines.append("    password: '',")
+            }
 
-        lines.append("    mpvPath: '\(ConfigParser.escapeConfigValue(mpvPathField.stringValue))',")
-        lines.append("    deviceName: '\(ConfigParser.escapeConfigValue(deviceNameField.stringValue))',")
-        lines.append("    deviceId: '\(ConfigParser.escapeConfigValue(deviceIdField.stringValue))',")
+            lines.append("    mpvPath: '\(ConfigParser.escapeConfigValue(mpvPathField.stringValue))',")
+            lines.append("    deviceName: '\(ConfigParser.escapeConfigValue(deviceNameField.stringValue))',")
+            lines.append("    deviceId: '\(ConfigParser.escapeConfigValue(deviceIdField.stringValue))',")
 
-        let apiKey = apiKeyField.stringValue.trimmingCharacters(in: .whitespaces)
-        if let apiKeyLine = secretLine("apiKey", apiKey, loadedApiKeyPlain, storedApiKey) {
-            managedKeys.append("apiKey")
-            lines.append(apiKeyLine)
+            let apiKey = apiKeyField.stringValue.trimmingCharacters(in: .whitespaces)
+            if let apiKeyLine = try secretLine("apiKey", apiKey, loadedApiKeyPlain, storedApiKey) {
+                managedKeys.append("apiKey")
+                lines.append(apiKeyLine)
+            }
+        } catch {
+            let alert = NSAlert()
+            alert.messageText = "Failed to encrypt a secret"
+            alert.informativeText = "Nothing was written. Try saving again."
+            alert.alertStyle = .warning
+            alert.addButton(withTitle: "OK")
+            if let window = window {
+                alert.beginSheetModal(for: window)
+            } else {
+                alert.runModal()
+            }
+            return
         }
 
         let ipcPath = ipcSocketPathField.stringValue.trimmingCharacters(in: .whitespaces)

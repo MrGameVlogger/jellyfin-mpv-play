@@ -8,9 +8,9 @@ using JellyfinMpvPlay.Core;
 //
 // The key derives from the live machine identity, exactly like the app.
 
-if (args.Length != 2 && !(args.Length == 1 && args[0] == "extract"))
+if (args.Length != 2 && !(args.Length == 1 && args[0] is "extract" or "strip" or "escape"))
 {
-    Console.Error.WriteLine("usage: InteropCheck encrypt|decrypt <value> | InteropCheck extract");
+    Console.Error.WriteLine("usage: InteropCheck encrypt|decrypt <value> | InteropCheck extract|strip|escape");
     return 2;
 }
 
@@ -23,6 +23,16 @@ switch (args[0])
         // Behavioral check for the config parser: reads config text on stdin,
         // prints the value of key "v" (tests/config-parsers.test.mjs).
         Console.Out.Write(JellyfinMpvPlay.Core.ConfigParser.ExtractValue(Console.In.ReadToEnd(), "v"));
+        return 0;
+    case "strip":
+        // Behavioral check for the config parser: prints StripComments of
+        // stdin (tests/config-parsers.test.mjs).
+        Console.Out.Write(JellyfinMpvPlay.Core.ConfigParser.StripComments(Console.In.ReadToEnd()));
+        return 0;
+    case "escape":
+        // Behavioral check for the config parser: prints EscapeConfigValue of
+        // stdin (tests/config-parsers.test.mjs).
+        Console.Out.Write(JellyfinMpvPlay.Core.ConfigParser.EscapeConfigValue(Console.In.ReadToEnd()));
         return 0;
     case "decrypt":
         string? plain = Fernet.TryDecrypt(args[1]);

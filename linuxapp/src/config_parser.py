@@ -161,8 +161,9 @@ def default_mpv_path():
 def strip_comments(text: str) -> str:
     """Removes // comments while preserving URLs and quoted values.
 
-    Quote-aware: a value like 'a // b' must survive (the old regex truncated
-    at any whitespace-preceded //)."""
+    Quote-aware: a value like 'a // b' must survive. A // only opens a
+    comment outside quotes and when preceded by whitespace or at line
+    start, so unquoted URLs like https://example.com survive too."""
     lines = text.split("\n")
     result = []
     for line in lines:
@@ -186,7 +187,12 @@ def strip_comments(text: str) -> str:
                 out.append(ch)
                 i += 1
                 continue
-            if ch == "/" and i + 1 < len(line) and line[i + 1] == "/":
+            if (
+                ch == "/"
+                and i + 1 < len(line)
+                and line[i + 1] == "/"
+                and (i == 0 or line[i - 1].isspace())
+            ):
                 break
             out.append(ch)
             i += 1
@@ -195,7 +201,8 @@ def strip_comments(text: str) -> str:
 
 
 def extract_value(text: str, key: str) -> str:
-    """Extracts a config value by key. Handles strings, arrays, booleans, numbers."""
+    """Extracts a config value by key. Handles strings, arrays, booleans,
+    numbers, and bare URLs."""
     stripped = strip_comments(text)
     anchor = r"(?<![A-Za-z0-9_])" + re.escape(key) + r":"
     m = re.search(anchor + r"\s*(.*)", stripped)
@@ -206,13 +213,16 @@ def extract_value(text: str, key: str) -> str:
     # String array
     arr_m = re.match(r"\[(.*?)\]", rest)
     if arr_m:
-        items = re.findall(r"['\"]([^'\"]*)['\"]", arr_m.group(1))
+        items = [
+            _unescape_config_value(mm.group(2))
+            for mm in _QUOTED_ITEM_RE.finditer(arr_m.group(1))
+        ]
         return '", "'.join(items)
 
     # Quoted string
-    str_m = re.match(r"""['"]((?:[^'"\\]|\\.)*)['"]""", rest)
+    str_m = _QUOTED_ITEM_RE.match(rest)
     if str_m:
-        return _unescape_config_value(str_m.group(1))
+        return _unescape_config_value(str_m.group(2))
 
     # Boolean
     if rest.startswith("true"):
@@ -225,20 +235,39 @@ def extract_value(text: str, key: str) -> str:
     if num_m:
         return num_m.group(1)
 
+    # Bare URL (hand-edited configs write these unquoted; the comment
+    # stripper preserves them, so extraction must too).
+    url_m = re.match(r"[A-Za-z][A-Za-z0-9+.-]*://\S*", rest)
+    if url_m:
+        return url_m.group(0).rstrip(",")
+
     return ""
 
 
+# Quoted string body: an opening quote, any run of escape pairs or non-backslash
+# chars (a raw " is legal inside '...' and vice versa), closed by the SAME quote.
+_QUOTED_ITEM_RE = re.compile(r"""(['"])((?:\\.|[^\\])*?)\1""")
+
+
+# Decoded escape sequences; anything else (\x) keeps its backslash verbatim.
+_UNESCAPE_MAP = {"n": "\n", "r": "\r", "t": "\t", "'": "'", '"': '"', "\\": "\\"}
+
+
 def _unescape_config_value(s: str) -> str:
-    # Handle escaped characters. Use NUL placeholder so \\n doesn't double-decode.
-    s = s.replace("\\x00", "\x00")
-    s = s.replace("\\n", "\n")
-    s = s.replace("\\r", "\r")
-    s = s.replace("\\t", "\t")
-    s = s.replace("\\'", "'")
-    s = s.replace('\\"', '"')
-    s = s.replace("\\\\", "\\")
-    s = s.replace("\x00", "\\x00")
-    return s
+    # Single left-to-right scan. The old replace order decoded \n before \\,
+    # so an escaped backslash followed by n (a literal \n in the value) came
+    # back as a newline. Unknown escapes (\x) pass through with their backslash.
+    out = []
+    i = 0
+    while i < len(s):
+        ch = s[i]
+        if ch == "\\" and i + 1 < len(s) and s[i + 1] in _UNESCAPE_MAP:
+            out.append(_UNESCAPE_MAP[s[i + 1]])
+            i += 2
+            continue
+        out.append(ch)
+        i += 1
+    return "".join(out)
 
 
 def escape_config_value(s: str) -> str:
