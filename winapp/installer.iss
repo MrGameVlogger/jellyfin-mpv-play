@@ -51,3 +51,26 @@ Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: 
 
 [Run]
 Filename: "{app}\JellyfinMpvPlay.exe"; Description: "Launch {#AppName}"; Flags: nowait postinstall skipifsilent
+
+[Code]
+// The uninsdeletevalue entries above are right for a true uninstall but fire
+// on Inno's UPGRADE path too (the previous version's uninstaller runs during
+// the upgrade), silently clearing the user's Start with Windows preference
+// (#517). Capture the value before install and restore it after: an upgrade
+// preserves the preference (re-pointed at this install's exe), a fresh
+// install has nothing to capture and invents nothing.
+var
+  HadRunValue: Boolean;
+
+function InitializeSetup(): Boolean;
+begin
+  HadRunValue := RegValueExists(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Run', 'JellyfinMpvPlay');
+  Result := True;
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+begin
+  if (CurStep = ssPostInstall) and HadRunValue then
+    RegWriteStringValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Run', 'JellyfinMpvPlay',
+      '"' + ExpandConstant('{app}\JellyfinMpvPlay.exe') + '"');
+end;
