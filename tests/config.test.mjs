@@ -252,6 +252,21 @@ test('settings windows implement the secret round-trip rule', () => {
         mac.includes('storedPassword'),
         'macOS settings must keep the stored secret for re-emission',
     );
+    // Shape pins on a comment-stripped, whitespace-stripped view: the rule is
+    // the BRANCH that keeps the stored token on an empty or unchanged field.
+    // Identifier pins alone pass with the branch inverted (mutation-proven).
+    const shape = (s) =>
+        s
+            .replace(/\/\*[\s\S]*?\*\//g, ' ')
+            .replace(/\/\/[^\n]*/g, ' ')
+            .replace(/#[^\n]*/g, ' ')
+            .replace(/\s+/g, '');
+    assert(
+        shape(mac).includes(
+            'iffieldValue.isEmpty||(fieldValue==loadedPlain&&!stored.isEmpty){returnnil}',
+        ),
+        'macOS secretLine must return nil (keep the stored line) on empty or unchanged field',
+    );
 
     const linux = fs.readFileSync('linuxapp/src/preferences.py', 'utf8');
     assert(
@@ -262,6 +277,16 @@ test('settings windows implement the secret round-trip rule', () => {
         linux.includes('_stored_password'),
         'Linux settings must keep the stored secret for re-emission',
     );
+    assert(
+        shape(linux).includes(
+            'elifself._stored_password:managed.discard("password")',
+        ),
+        'Linux settings must exclude the password line (keep the stored one) when unchanged',
+    );
+    assert(
+        shape(linux).includes(`password:''`),
+        'Linux settings must write an explicit empty password when there is nothing stored (passwordless account)',
+    );
 
     const win = fs.readFileSync(
         'winapp/Windows/SettingsWindow.xaml.cs',
@@ -270,5 +295,11 @@ test('settings windows implement the secret round-trip rule', () => {
     assert(
         win.includes('NormalizeToken') || win.includes('_passwordStored'),
         'Windows settings must keep the stored secret for re-emission',
+    );
+    assert(
+        /if\(fieldValue\.Length==0\)\{returnstored\.Length>0\?[^?}]{0,160}Fernet\.NormalizeToken\(stored\)/.test(
+            shape(win),
+        ),
+        'Windows SecretValue must re-emit the stored token (not erase or re-encrypt it) on an empty field',
     );
 });

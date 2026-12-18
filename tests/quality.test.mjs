@@ -525,11 +525,21 @@ test('regression guards for verified mpv and Jellyfin semantics', () => {
         'the lock heartbeat must early-return on !ownsLock (a non-owner must never touch the owner lock)',
     );
     // An aborted Play must re-anchor reporting to the still-playing previous
-    // item instead of leaving a dead session (audit F-5).
+    // item instead of leaving a dead session (audit F-5). Pinned as a shape on
+    // a comment-stripped view: a comment carrying the literal satisfied the
+    // old regex (mutation-proven), so the call must live inside the closure.
+    const tightNoComment = tight(
+        shim.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/\/\/[^\n]*/g, ' '),
+    );
     assert(
-        /abortToPrevious\(\);/.test(shim) &&
-            /reportPlaybackStart\(previousItemId\)/.test(shim),
-        'loadNewQueue aborts must re-anchor reporting to the previous item',
+        (tightNoComment.match(/abortToPrevious\(\);/g) || []).length >= 3,
+        'loadNewQueue aborts must route through abortToPrevious (call-count floor: fetch failure, not-found, non-playable)',
+    );
+    assert(
+        /constabortToPrevious=\(\)=>\{[\s\S]{0,800}?reportPlaybackStart\(previousItemId\);/.test(
+            tightNoComment,
+        ),
+        'loadNewQueue aborts must re-anchor reporting to the previous item (reportPlaybackStart(previousItemId) inside the closure)',
     );
 
     // "Quit and Mark Unwatched" must DELETE user data AFTER the stop report —
