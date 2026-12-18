@@ -127,16 +127,18 @@ public static class ConfigParser
     }
 
     /// <summary>Formats one item for the comma-separated settings field.
-    /// Items containing a separator, a quote, or edge spaces are wrapped in
-    /// single quotes (escaped like a JS string) so the field round-trips.</summary>
+    /// Any item containing the separator (,), a quote (' or "), a control
+    /// character, or edge spaces is wrapped in single quotes and
+    /// backslash-escaped (EscapeConfigValue) so SplitConfigArray returns the
+    /// original item. Bare output is reserved for items the splitter cannot
+    /// misread: a quote anywhere in a bare item opens quoting mid-item and
+    /// merges or shreds its neighbors. The old "#496: a quote in the middle
+    /// stays bare" contract was asymmetric with the splitter and corrupted
+    /// quotes; quotes now force the wrapped form.</summary>
     public static string QuoteForField(string value)
     {
-        // Bare is ambiguous only for commas, edge spaces, and text that LOOKS
-        // like wrapped quotes (the splitter would unquote it). A quote in the
-        // middle of an item extracts bare (#496 contract) and round-trips as-is.
-        string trimmed = value.Trim();
-        bool looksWrapped = value.Length >= 2 && value[0] == value[^1] && (value[0] == '\'' || value[0] == '"');
-        if (value.Contains(',') || value != trimmed || looksWrapped)
+        if (value.Contains(',') || value.Contains('\'') || value.Contains('"')
+            || value != value.Trim() || value.IndexOfAny(new[] { '\n', '\r', '\t' }) >= 0)
         {
             return "'" + EscapeConfigValue(value) + "'";
         }
@@ -146,16 +148,27 @@ public static class ConfigParser
     /// <summary>Splits the comma-separated field back into items (inverse of
     /// the extract join). Commas inside quotes never split; one layer of
     /// matching edge quotes is unescaped and removed; bare items are kept as
-    /// typed. A flag may contain spaces.</summary>
+    /// typed. Inside quotes a backslash escape pair (the extractor regex's
+    /// \\.) is consumed as a unit, exactly like the extractor's quoted-item
+    /// regex, so an escaped quote cannot close the item. A flag may contain
+    /// spaces.</summary>
     public static List<string> SplitConfigArray(string text)
     {
         var tokens = new List<string>();
         var cur = new System.Text.StringBuilder();
         char? quote = null;
-        foreach (char ch in text)
+        for (int i = 0; i < text.Length; i++)
         {
+            char ch = text[i];
             if (quote != null)
             {
+                if (ch == '\\' && i + 1 < text.Length)
+                {
+                    cur.Append(ch);
+                    cur.Append(text[i + 1]);
+                    i++;
+                    continue;
+                }
                 if (ch == quote) quote = null;
                 cur.Append(ch);
                 continue;

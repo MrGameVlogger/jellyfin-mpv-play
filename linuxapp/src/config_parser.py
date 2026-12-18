@@ -203,22 +203,21 @@ def strip_comments(text: str) -> str:
 def quote_for_field(value: str) -> str:
     """Formats one item for the comma-separated settings field.
 
-    Items containing a separator, a quote, or edge spaces are wrapped in
-    single quotes (escaped like a JS string) so the field round-trips -
-    a flat join of ['a, b', 'c'] used to display as 'a, b, c' and every
-    writer then split it into three flags.
+    Any item containing the separator (,), a quote (' or "), a control
+    character, or edge spaces is wrapped in single quotes and
+    backslash-escaped (escape_config_value) so split_config_array returns
+    the original item. Bare output is reserved for items the splitter
+    cannot misread: a quote anywhere in a bare item opens quoting
+    mid-item and merges or shreds its neighbors. The old "#496: a quote
+    in the middle stays bare" contract was asymmetric with the splitter
+    and corrupted quotes; quotes now force the wrapped form.
     """
-    # Bare is ambiguous only for commas, edge spaces, and text that LOOKS
-    # like wrapped quotes (the splitter would unquote it). A quote in the
-    # middle of an item extracts bare (#496 contract) and round-trips as-is.
     if (
         "," in value
+        or "'" in value
+        or '"' in value
         or value != value.strip()
-        or (
-            len(value) >= 2
-            and value[0] == value[-1]
-            and value[0] in "'\""
-        )
+        or any(c in value for c in "\n\r\t")
     ):
         return "'" + escape_config_value(value) + "'"
     return value
@@ -228,6 +227,9 @@ def split_config_array(text: str):
     """Splits the comma-separated field back into items (inverse of the
     extract join). Commas inside quotes never split; one layer of matching
     edge quotes is unescaped and removed; bare items are kept as typed.
+    Inside quotes a backslash escape pair (the extractor regex's \\.) is
+    consumed as a unit, exactly like the extractor's quoted-item regex, so
+    an escaped quote cannot close the item.
     """
     tokens = []
     cur = []
@@ -236,6 +238,11 @@ def split_config_array(text: str):
     while i < len(text):
         ch = text[i]
         if quote is not None:
+            if ch == "\\" and i + 1 < len(text):
+                cur.append(ch)
+                cur.append(text[i + 1])
+                i += 2
+                continue
             if ch == quote:
                 quote = None
             cur.append(ch)

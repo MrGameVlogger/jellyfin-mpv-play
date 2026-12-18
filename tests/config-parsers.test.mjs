@@ -60,14 +60,17 @@ import sys, types
 src = open('linuxapp/src/config_parser.py', encoding='utf-8').read()
 mod = types.ModuleType('cp'); exec(compile(src, 'cp', 'exec'), mod.__dict__)
 mode = sys.argv[1] if len(sys.argv) > 1 else 'extract'
+# Bytes, never text-mode stdin: on Windows the locale codec mojibaked
+# non-ASCII input before it ever reached the parser (#508 residual).
+data = sys.stdin.buffer.read().decode('utf-8')
 if mode == 'extract':
-    out = mod.extract_value(sys.stdin.read(), 'v')
+    out = mod.extract_value(data, 'v')
 elif mode == 'strip':
-    out = mod.strip_comments(sys.stdin.read())
+    out = mod.strip_comments(data)
 elif mode == 'escape':
-    out = mod.escape_config_value(sys.stdin.read())
+    out = mod.escape_config_value(data)
 elif mode == 'split':
-    out = '\\n'.join(mod.split_config_array(sys.stdin.read()))
+    out = '\\n'.join(mod.split_config_array(data))
 else:
     out = ''
 # Bytes, never text-mode stdout: on Windows text mode translates \\n to
@@ -182,8 +185,16 @@ const ROUNDTRIP_CASES = [
         'pa"ss',
         'a raw " inside single quotes round-trips (pre-fix writers emit it raw)',
     ],
-    ["v: ['a\\'b'],", "a'b", 'array items with escaped quotes extract whole'],
-    ["v: ['a\"b'],", 'a"b', 'array items with a raw " extract whole'],
+    [
+        "v: ['a\\'b'],",
+        "'a\\'b'",
+        'array items with escaped quotes extract whole, in the wrapped field form (split returns the original item)',
+    ],
+    [
+        "v: ['a\"b'],",
+        "'a\"b'",
+        'array items with a raw " extract whole, in the wrapped field form (#507: bare quotes corrupted neighbors)',
+    ],
     [
         "v: ['--hwdec=auto', '--vo=gpu-next'],",
         '--hwdec=auto, --vo=gpu-next',
@@ -245,6 +256,11 @@ const SPLIT_CASES = [
     ],
     ["' x ', y", ' x \ny', 'edge spaces survive inside quotes'],
     ["a'b", "a'b", 'a bare item with a quote is kept as typed'],
+    [
+        "'It\\'s, ok', --x",
+        "It's, ok\n--x",
+        "the old writer's escaped field form decodes via unescape (backward compat: \\ pairs must not close the item)",
+    ],
 ];
 
 // A value whose text contains the two-character sequences \t and \n: escaping
@@ -325,6 +341,110 @@ test(
     { skip: !swiftExe },
     () => {
         assertRoundTrips(
+            (mode, input) => runSwift(input, mode),
+            'macapp/Sources/ConfigParser.swift',
+        );
+    },
+);
+
+// ---- #507: the quote-aware field round-trip must be SYMMETRIC ----
+
+// The #507 verification review proved the writer's field round-trip corrupts
+// arrays whose items contain quotes: quote_for_field left them bare while the
+// splitter opened quoting on any quote and did not consume backslash escape
+// pairs (the extractor's quoted-item regex does). Each case runs the full
+// cycle through the public API: extract -> split -> the settings writer's
+// render (every item single-quoted + escapeConfigValue) -> extract -> split.
+const CYCLE_CASES = [
+    // [config text, expected items joined by \n]
+    [
+        "v: ['a\\'b','c'],",
+        "a'b\nc",
+        `['a\\'b','c'] must stay two items (it merged into one: "a'b, c")`,
+    ],
+    [
+        "v: ['a\"b','c'],",
+        'a"b\nc',
+        `['a"b','c'] must stay two items (it merged into one: 'a"b, c')`,
+    ],
+    [
+        "v: ['--title=Foo \"Bar Baz','--x'],",
+        '--title=Foo "Bar Baz\n--x',
+        'a raw " inside a flag must not merge its neighbor (Foo "Bar Baz merged with --x)',
+    ],
+    [
+        "v: [\"--title=It's, ok\",'--x'],",
+        "--title=It's, ok\n--x",
+        `["--title=It's, ok"] must not shred (it split into "'--title=It\\'s" and "ok', --x")`,
+    ],
+    [
+        "v: ['It\\'s','--x'],",
+        "It's\n--x",
+        'an old-writer apostrophe item must survive a load-save cycle (it merged on the first new save)',
+    ],
+    [
+        "v: ['--title=It\\'s a Movie','--script-opts=ytdl=no'],",
+        "--title=It's a Movie\n--script-opts=ytdl=no",
+        "realistic --title=It's style flags must round-trip through save",
+    ],
+];
+
+function assertSaveCycles(run, label) {
+    // Aggregate failures so a mutation shows every red case's named message.
+    const failures = [];
+    const check = (actual, expected, why) => {
+        if (actual !== expected) {
+            failures.push(
+                `${label}: ${why}\n  actual:   ${JSON.stringify(actual)}\n  expected: ${JSON.stringify(expected)}`,
+            );
+        }
+    };
+    for (const [configText, expectedItems, why] of CYCLE_CASES) {
+        const field = run('extract', configText);
+        check(run('split', field), expectedItems, why);
+        // The settings writers re-render every split item as a single-quoted,
+        // escaped literal; the saved config must reload to the same field and
+        // the same items (a second save must not amplify the corruption).
+        const rendered = run('split', field)
+            .split('\n')
+            .map((item) => "'" + run('escape', item) + "'");
+        const saved = `v: [${rendered.join(', ')}],`;
+        const refield = run('extract', saved);
+        check(refield, field, why + ' [field stable after save]');
+        check(run('split', refield), expectedItems, why + ' [save cycle]');
+    }
+    if (failures.length > 0) {
+        assert.fail(failures.join('\n'));
+    }
+}
+
+test(
+    'python parser keeps quoted flags intact through extract -> split -> save',
+    { skip: !python },
+    () => {
+        assertSaveCycles(
+            (mode, input) => runPython(input, mode),
+            'linuxapp/src/config_parser.py',
+        );
+    },
+);
+
+test(
+    'C# parser keeps quoted flags intact through extract -> split -> save',
+    { skip: !dotnetDll },
+    () => {
+        assertSaveCycles(
+            (mode, input) => runCSharp(input, mode),
+            'winapp/Core/ConfigParser.cs',
+        );
+    },
+);
+
+test(
+    'Swift parser keeps quoted flags intact through extract -> split -> save',
+    { skip: !swiftExe },
+    () => {
+        assertSaveCycles(
             (mode, input) => runSwift(input, mode),
             'macapp/Sources/ConfigParser.swift',
         );
@@ -457,38 +577,76 @@ function functionSlice(src, from, to) {
 }
 
 test('all three settings writers split the field with the shared splitter', () => {
-    // The writers must use the parser modules' quote-aware splitter (the
-    // inverse of the extractor's join) - the old inline splits (and the
-    // whitespace fallback) shredded flags containing commas or spaces
-    // (issue #505 items 1-2). Source shape: each writer references its
-    // platform's splitter and no writer keeps a whitespace split of the field.
-    for (const [file, call] of [
-        ['linuxapp/src/preferences.py', 'split_config_array('],
-        ['winapp/Windows/SettingsWindow.xaml.cs', 'SplitConfigArray('],
+    // The writers must call the parser modules' quote-aware splitter (the
+    // inverse of the extractor's join) and render every item single-quoted
+    // and escaped - the old inline splits (and the whitespace fallback)
+    // shredded flags containing commas or spaces (issue #505 items 1-2).
+    // Comments are stripped before matching, so a naive rewrite to a plain
+    // comma/whitespace split cannot pass just by leaving the splitter's name
+    // in a comment: the call with the field text as its argument must be real
+    // code, and no OTHER split-family call may appear anywhere in the flags
+    // slice (that catches every whitespace-split variant whatever it is
+    // spelled - #505 item 2). Failures aggregate so a mutation shows every
+    // red file's named message.
+    const failures = [];
+    const specs = [
+        // [file, slice from, slice to, splitter call, item render]
+        [
+            'linuxapp/src/preferences.py',
+            'def _parse_mpv_flags(',
+            'lines.append(f"    fullscreen:',
+            'split_config_array(text)',
+            `f"'{escape_config_value(flag)}'"`,
+            /(?<![_A-Za-z])split\(/,
+        ],
+        [
+            'winapp/Windows/SettingsWindow.xaml.cs',
+            'private static string MpvFlagsLiteral(',
+            null,
+            'ConfigParser.SplitConfigArray(raw)',
+            `$"'{ConfigParser.EscapeConfigValue(p)}'"`,
+            /(?<![_A-Za-z])[Ss]plit\(/,
+        ],
         [
             'macapp/Sources/PreferencesWindowController.swift',
-            'splitConfigArray(',
+            'let mpvFlags = mpvFlagsField.stringValue',
+            'lines.append("    fullscreen:',
+            'ConfigParser.splitConfigArray(mpvFlags)',
+            `"'\\(ConfigParser.escapeConfigValue($0))'"`,
+            /(?<![_A-Za-z])[Ss]plit\(|separatedBy/,
         ],
-    ]) {
+    ];
+    for (const [file, from, to, call, render, noSplit] of specs) {
         const src = fs.readFileSync(file, 'utf8');
-        assert(
-            src.includes(call),
-            `${file} must split the mpvFlags field with the shared splitter (${call})`,
-        );
+        const start = src.indexOf(from);
+        const end = to ? src.indexOf(to, start + from.length) : src.length;
+        if (!(start >= 0 && end > start)) {
+            failures.push(
+                `${file} must keep the flags handling (${from} ... ${to})`,
+            );
+            continue;
+        }
+        const slice = normalizedCode(src.slice(start, end));
+        for (const [ok, message] of [
+            [
+                slice.includes(call),
+                `${file} must split the mpvFlags field with the shared splitter (${call})`,
+            ],
+            [
+                slice.includes(render),
+                `${file} must render each flag as a quoted, escaped literal (${render})`,
+            ],
+            [
+                !noSplit.test(slice),
+                `${file} must not split the mpvFlags field on commas or whitespace outside the shared splitter (#505 items 1-2)`,
+            ],
+        ]) {
+            if (!ok) failures.push(message);
+        }
     }
-    const win = fs.readFileSync(
-        'winapp/Windows/SettingsWindow.xaml.cs',
-        'utf8',
-    );
-    const mac = fs.readFileSync(
-        'macapp/Sources/PreferencesWindowController.swift',
-        'utf8',
-    );
-    assert(
-        !win.includes('raw.Split(') &&
-            !mac.includes('components(separatedBy: .whitespaces)'),
-        'no settings writer may whitespace-split the mpvFlags field (#505 item 2)',
-    );
+    if (failures.length > 0) {
+        assert.fail(failures.join('\n'));
+    }
 });
 
 test('all three strip implementations keep the guard shape', () => {

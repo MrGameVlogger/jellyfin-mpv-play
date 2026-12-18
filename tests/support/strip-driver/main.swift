@@ -6,15 +6,21 @@ import Foundation
 // prints decryptValue of stdin (or "<nil>").
 let data = FileHandle.standardInput.readDataToEndOfFile()
 let text = String(data: data, encoding: .utf8) ?? ""
+// Bytes, never text-mode print: on Windows the text layer can translate LF
+// to CRLF and the joined items compared one byte off (mirror of the Python
+// runner's stdout fix).
+func emit(_ s: String) {
+    try? FileHandle.standardOutput.write(contentsOf: Array(s.utf8))
+}
 if CommandLine.arguments.contains("split") {
-    print(ConfigParser.splitConfigArray(text).joined(separator: "\n"), terminator: "")
+    emit(ConfigParser.splitConfigArray(text).joined(separator: "\n"))
 } else if CommandLine.arguments.contains("decrypt") {
     let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-    print(ConfigParser.decryptValue(trimmed) ?? "<nil>", terminator: "")
+    emit(ConfigParser.decryptValue(trimmed) ?? "<nil>")
 } else if CommandLine.arguments.contains("strip") {
-    print(ConfigParser.stripComments(from: text), terminator: "")
+    emit(ConfigParser.stripComments(from: text))
 } else if CommandLine.arguments.contains("escape") {
-    print(ConfigParser.escapeConfigValue(text), terminator: "")
+    emit(ConfigParser.escapeConfigValue(text))
 } else {
-    print(ConfigParser.extractValue(from: text, key: "v"), terminator: "")
+    emit(ConfigParser.extractValue(from: text, key: "v"))
 }
