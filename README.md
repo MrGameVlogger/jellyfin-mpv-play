@@ -67,36 +67,41 @@ All bundles include their own Node.js runtime. Only [MPV Player](https://mpv.io/
 ### macOS
 
 1. **Install MPV** via Homebrew:
-   ```bash
-   brew install mpv
-   ```
+
+    ```bash
+    brew install mpv
+    ```
 
 2. **Download** the latest release from [Releases](https://github.com/MrGameVlogger/jellyfin-mpv-play/releases), or build from source:
-   ```bash
-   git clone https://github.com/MrGameVlogger/jellyfin-mpv-play.git
-   cd jellyfin-mpv-play
-   npm install
-   cd macapp
-   ./build.sh
-   ```
-   The build compiles the Swift app, downloads Node.js 26 LTS, and bundles everything into a self-contained `.app` (~175MB) deployed to `/Applications`.
+
+    ```bash
+    git clone https://github.com/MrGameVlogger/jellyfin-mpv-play.git
+    cd jellyfin-mpv-play
+    npm install
+    cd macapp
+    ./build.sh
+    ```
+
+    The build compiles the Swift app, downloads Node.js 26 LTS, and bundles everything into a self-contained `.app` (~175MB) deployed to `/Applications`.
 
 3. **Remove quarantine** (required for downloaded apps):
-   ```bash
-   xattr -cr "/Applications/Jellyfin MPV Play.app"
-   ```
-   macOS marks downloaded apps with a quarantine flag. Without removing it, you'll get a "damaged or can't be opened" error.
+
+    ```bash
+    xattr -cr "/Applications/Jellyfin MPV Play.app"
+    ```
+
+    macOS marks downloaded apps with a quarantine flag. Without removing it, you'll get a "damaged or can't be opened" error.
 
 4. **Launch** — if you built from source, the app is already deployed to `/Applications`. Otherwise drag `Jellyfin MPV Play.app` there, then right-click → Open (first launch only, to bypass Gatekeeper)
 
 5. **Set up** — the app walks you through a setup wizard on first launch:
-   - Welcome overview
-   - Enter your Jellyfin server URL
-   - Enter your username and password (with a Test Connection button)
-   - Confirm MPV path and device settings
-   - Done!
+    - Welcome overview
+    - Enter your Jellyfin server URL
+    - Enter your username and password (with a Test Connection button)
+    - Confirm MPV path and device settings
+    - Done!
 
-   > Config is saved to `~/Library/Application Support/JellyfinMpvPlay/config.js`. You can edit it manually or from the Settings menu.
+    > Config is saved to `~/Library/Application Support/JellyfinMpvPlay/config.js`. You can edit it manually or from the Settings menu.
 
 ### Windows
 
@@ -113,47 +118,52 @@ All bundles include their own Node.js runtime. Only [MPV Player](https://mpv.io/
 Click the tray icon for playback controls, Settings, logs, and Help. Settings edits `config.js` for you (passwords are stored encrypted).
 
 **Prefer the CLI?** The `JellyfinMPVPlay-Windows-v*.zip` bundle is the headless variant: extract it, double-click `launch.bat` once to create `config.js`, edit it with your server details:
-   ```javascript
-   module.exports = {
-       serverUrl: 'http://192.168.1.100:8096',
-       username: 'your_username',
-       password: 'your_password',
-       mpvPath: 'mpv',  // or full path like 'C:\\Program Files\\mpv\\mpv.exe'
-       deviceName: 'My-PC',
-       deviceId: 'my-pc'
-   };
-   ```
+
+```javascript
+module.exports = {
+    serverUrl: 'http://192.168.1.100:8096',
+    username: 'your_username',
+    password: 'your_password',
+    mpvPath: 'mpv', // or full path like 'C:\\Program Files\\mpv\\mpv.exe'
+    deviceName: 'My-PC',
+    deviceId: 'my-pc',
+};
+```
+
 Then run `launch.bat`. Use `launch.bat --headless` for background operation.
 
 ### Linux
 
 1. **Install MPV and dependencies:**
-   ```bash
-   # Ubuntu/Debian
-   sudo apt install mpv python3-gi python3-gi-cairo python3-cryptography gir1.2-gtk-3.0 gir1.2-ayatanaappindicator3-0.1 libnotify4
-   # Fedora
-   sudo dnf install mpv python3-gobject python3-cryptography gtk3 libayatana-appindicator-gtk3 libnotify
-   # Arch
-   sudo pacman -S mpv python-gobject python-cryptography gtk3 libayatana-appindicator libnotify
-   # openSUSE
-   sudo zypper install mpv python3-gobject-Gdk python3-cryptography gtk3 libayatana-appindicator3-1 libnotify4
-   ```
+
+    ```bash
+    # Ubuntu/Debian
+    sudo apt install mpv python3-gi python3-gi-cairo python3-cryptography gir1.2-gtk-3.0 gir1.2-ayatanaappindicator3-0.1 libnotify4
+    # Fedora
+    sudo dnf install mpv python3-gobject python3-cryptography gtk3 libayatana-appindicator-gtk3 libnotify
+    # Arch
+    sudo pacman -S mpv python-gobject python-cryptography gtk3 libayatana-appindicator libnotify
+    # openSUSE
+    sudo zypper install mpv python3-gobject-Gdk python3-cryptography gtk3 libayatana-appindicator3-1 libnotify4
+    ```
 
 2. **Download** the latest `JellyfinMPVPlay-Linux-Tray-*.tar.gz` from [Releases](https://github.com/MrGameVlogger/jellyfin-mpv-play/releases)
 
 3. **Install the tray app** (recommended):
-   ```bash
-   tar -xzf JellyfinMPVPlay-Linux-Tray-*.tar.gz
-   cd JellyfinMPVPlay-Linux-Tray-*
-   ./install.sh
-   ```
-   This copies the app to `~/.local/share/jellyfin-mpv-play-tray`, adds a launcher to `~/.local/bin`, and registers it with your application menu. Launch from your app menu or run `jellyfin-mpv-play-tray` from a terminal.
 
-   > **GNOME users:** install the [AppIndicator extension](https://extensions.gnome.org/extension/615/appindicator-support/) to see the tray icon. KDE and XFCE work out of the box.
+    ```bash
+    tar -xzf JellyfinMPVPlay-Linux-Tray-*.tar.gz
+    cd JellyfinMPVPlay-Linux-Tray-*
+    ./install.sh
+    ```
+
+    This copies the app to `~/.local/share/jellyfin-mpv-play-tray`, adds a launcher to `~/.local/bin`, and registers it with your application menu. Launch from your app menu or run `jellyfin-mpv-play-tray` from a terminal.
+
+    > **GNOME users:** install the [AppIndicator extension](https://extensions.gnome.org/extension/615/appindicator-support/) to see the tray icon. KDE and XFCE work out of the box.
 
 4. **First launch** — the setup wizard walks you through server URL, credentials, MPV path, and device settings.
 
-   > Config is saved to `~/.local/share/JellyfinMpvPlay/config.js`. Edit from the tray menu → Settings.
+    > Config is saved to `~/.local/share/JellyfinMpvPlay/config.js`. Edit from the tray menu → Settings.
 
 **Alternatively**, run the shim directly without the tray app (headless bundle):
 
@@ -162,7 +172,9 @@ tar -xzf JellyfinMPVPlay-Linux-Headless-*.tar.gz
 cd JellyfinMPVPlay-Linux-Headless-*
 ./launch.sh    # First run creates config.js
 ```
+
 Edit `config.js` with your Jellyfin server details:
+
 ```javascript
 module.exports = {
     serverUrl: 'http://192.168.1.100:8096',
@@ -201,6 +213,7 @@ systemctl --user start jellyfin-mpv-play
 View logs: `journalctl --user -u jellyfin-mpv-play -f`
 
 To remove the service:
+
 ```bash
 ./launch.sh --uninstall-service
 ```
@@ -232,11 +245,11 @@ To remove the service:
 
 While watching in MPV:
 
-| Key | Action |
-|-----|--------|
-| `>` | Next episode |
-| `<` | Previous episode |
-| `S` | Skip intro/outro |
+| Key | Action                               |
+| --- | ------------------------------------ |
+| `>` | Next episode                         |
+| `<` | Previous episode                     |
+| `S` | Skip intro/outro                     |
 | `j` | Cycle subtitles (synced to Jellyfin) |
 
 MPV's native `Media Next` / `Media Previous` keys also work for playlist navigation.
@@ -263,20 +276,20 @@ Replaces MPV's default on-screen controller with a Jellyfin-styled UI: Material 
 
 **Integration level:** The shim supports Tier 0-3 and partial Tier 4 of the [jf-mpv-osc contract](https://github.com/MrGameVlogger/jf-mpv-osc#adoption-tiers):
 
-| Tier | Feature | Status | Notes |
-|------|---------|--------|-------|
-| 0 | Jellyfin-styled UI | ✅ | Works automatically when loaded |
-| 1 | Track naming | ✅ | Subtitle/audio labels from Jellyfin MediaStreams |
-| 2 | Skip button | ✅ | Intro/outro skip button appears when segments detected |
-| 3 | Queue navigation | ✅ | Next/previous item buttons work |
-| 3 | Favorites | ✅ | Heart button toggles favorite via Jellyfin API |
-| 3 | Screenshot | ✅ | Takes MPV screenshot |
-| 3 | Fullscreen | ✅ | Toggles MPV fullscreen |
-| 3 | Unwatched quit | ✅ | Quits without marking as watched |
-| 4 | Subtitle styling | ✅ | Size, position, color options in settings |
-| 4 | Quality selection | ❌ | Requires transcode API integration |
-| 4 | Shader profiles | ❌ | Requires shader management |
-| 4 | SyncPlay | ✅ | Group join/leave, waiting/ready states, UTC time sync |
+| Tier | Feature            | Status | Notes                                                  |
+| ---- | ------------------ | ------ | ------------------------------------------------------ |
+| 0    | Jellyfin-styled UI | ✅     | Works automatically when loaded                        |
+| 1    | Track naming       | ✅     | Subtitle/audio labels from Jellyfin MediaStreams       |
+| 2    | Skip button        | ✅     | Intro/outro skip button appears when segments detected |
+| 3    | Queue navigation   | ✅     | Next/previous item buttons work                        |
+| 3    | Favorites          | ✅     | Heart button toggles favorite via Jellyfin API         |
+| 3    | Screenshot         | ✅     | Takes MPV screenshot                                   |
+| 3    | Fullscreen         | ✅     | Toggles MPV fullscreen                                 |
+| 3    | Unwatched quit     | ✅     | Quits without marking as watched                       |
+| 4    | Subtitle styling   | ✅     | Size, position, color options in settings              |
+| 4    | Quality selection  | ❌     | Requires transcode API integration                     |
+| 4    | Shader profiles    | ❌     | Requires shader management                             |
+| 4    | SyncPlay           | ✅     | Group join/leave, waiting/ready states, UTC time sync  |
 
 All integration is optional — if jf-mpv-osc isn't loaded, the `script-message` calls are silently ignored by MPV.
 
@@ -289,6 +302,7 @@ All integration is optional — if jf-mpv-osc isn't loaded, the `script-message`
 The easiest way: click the menu bar icon → **Open at Login**.
 
 Or manually:
+
 1. Open **System Settings** → **General** → **Login Items**
 2. Click the **+** button
 3. Navigate to `/Applications` and select `Jellyfin MPV Play.app`
@@ -326,6 +340,7 @@ crontab -e
 **CLI bundle: Option B: Manual setup:**
 
 **Create `start.bat`:**
+
 ```batch
 @echo off
 cd /d "C:\path\to\JellyfinMPVPlay"
@@ -333,6 +348,7 @@ node\node.exe shim.js
 ```
 
 **Create `start.vbs`** (runs silently):
+
 ```vbscript
 Set WshShell = CreateObject("WScript.Shell")
 WshShell.Run chr(34) & "C:\path\to\start.bat" & Chr(34), 0
@@ -340,6 +356,7 @@ Set WshShell = Nothing
 ```
 
 **Add to Startup:**
+
 1. Press `Win + R`, type `shell:startup`, press Enter
 2. Create a shortcut to `start.vbs` in the Startup folder
 
@@ -349,31 +366,31 @@ Set WshShell = Nothing
 
 ## Troubleshooting
 
-| Problem | Solution |
-|---------|----------|
-| **macOS: "app is damaged/can't be opened"** | Run `xattr -cr "/Applications/Jellyfin MPV Play.app"` to remove the quarantine flag |
-| **"config.js file not found"** | Run the launcher once to auto-create `config.js`, then edit with your details |
-| **`Error: Cannot find module './config.js'`** | Same as above — `config.js` doesn't exist yet. Run the launcher or copy `config.example.js` to `config.js` |
-| **`Error: Cannot find module 'ws'`** | Dependencies missing — run `npm install` in the project directory |
-| **MPV doesn't open / `spawn ... ENOENT`** | Wrong `mpvPath` — test with `mpv --version` in terminal. Common paths: macOS `/opt/homebrew/bin/mpv`, Linux `/usr/bin/mpv`, Windows `mpv` (if in PATH) |
-| **`MPV closed with error` (exit code 1)** | Invalid `mpvFlags`, missing video driver, or display issue. Test `mpv --idle=yes` manually. Check `~/.config/mpv/mpv.conf` |
-| **`WebSocket error: connect ECONNREFUSED`** | Server unreachable — verify `serverUrl` includes `http://` and port (e.g., `http://192.168.1.100:8096`). Ensure server is running |
-| **`Authentication error: ... 401`** | Wrong credentials — verify `username` and `password` in `config.js` |
+| Problem                                            | Solution                                                                                                                                                                                                                                                                           |
+| -------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **macOS: "app is damaged/can't be opened"**        | Run `xattr -cr "/Applications/Jellyfin MPV Play.app"` to remove the quarantine flag                                                                                                                                                                                                |
+| **"config.js file not found"**                     | Run the launcher once to auto-create `config.js`, then edit with your details                                                                                                                                                                                                      |
+| **`Error: Cannot find module './config.js'`**      | Same as above — `config.js` doesn't exist yet. Run the launcher or copy `config.example.js` to `config.js`                                                                                                                                                                         |
+| **`Error: Cannot find module 'ws'`**               | Dependencies missing — run `npm install` in the project directory                                                                                                                                                                                                                  |
+| **MPV doesn't open / `spawn ... ENOENT`**          | Wrong `mpvPath` — test with `mpv --version` in terminal. Common paths: macOS `/opt/homebrew/bin/mpv`, Linux `/usr/bin/mpv`, Windows `mpv` (if in PATH)                                                                                                                             |
+| **`MPV closed with error` (exit code 1)**          | Invalid `mpvFlags`, missing video driver, or display issue. Test `mpv --idle=yes` manually. Check `~/.config/mpv/mpv.conf`                                                                                                                                                         |
+| **`WebSocket error: connect ECONNREFUSED`**        | Server unreachable — verify `serverUrl` includes `http://` and port (e.g., `http://192.168.1.100:8096`). Ensure server is running                                                                                                                                                  |
+| **`Authentication error: ... 401`**                | Wrong credentials — verify `username` and `password` in `config.js`                                                                                                                                                                                                                |
 | **HTTPS with self-signed cert — media won't load** | mpv 0.42+ enables TLS verification by default. Add `mpvFlags: ['--tls-verify=no']` to `config.js`, or use `--tls-ca-file=<ca.pem>` for a private CA. If you use thumbfast-jellyfin thumbnails, also set `tls_verify=no` (or `cacert=<ca.pem>`) in its `script-opts/thumbfast.conf` |
-| **`Token expired, reauthenticating...`** | Normal during reconnection. If repeated, re-enter your credentials |
-| **`IPC error: connect ECONNREFUSED`** | MPV crashed or hasn't started — check `mpvPath`. The shim retries 10 times automatically |
-| **`Maximum IPC connection attempts reached`** | MPV won't start — test `mpv --idle=yes` manually. Check for invalid `mpvFlags` |
-| **`deviceId` equals `deviceName`** | Must be different strings per Jellyfin's device registration. Leave `deviceId` empty to auto-generate a unique one per config |
-| **Device doesn't appear in Jellyfin** | Verify `serverUrl`, username, password. Ensure same network |
-| **Playback doesn't resume** | Wait at least 10 seconds before closing MPV |
-| **Black screen / no video** | Check `~/.config/mpv/mpv.conf` for valid `vo` and `hwdec` settings |
-| **Episode navigation (`>`/`<`) not working** | Custom keybinds in `~/.config/mpv/input.conf` may override defaults |
-| **`serverUrl` format** | Use `http://host:port` — no trailing slash, no `ws://` prefix. The shim converts HTTP to WS automatically |
-| **Headless mode — where are logs?** | Check `data/shim-<configname>.log`. On Linux with systemd: `journalctl --user -u jellyfin-mpv-play -f` |
-| **Multiple instances conflict** | Set different `ipcSocketPath` in each `config.js`, or use multi-config: `node shim.js config.work.js`. For same config: `node shim.js config.js --allow-duplicates` |
-| **WebSocket disconnects every ~30 min** | Likely a reverse proxy connection timeout (nginx, Apache, Caddy). The shim reconnects automatically within ~20 seconds. Playback is not affected. |
-| **Linux: "mpv is not installed"** | Install via `sudo apt install mpv` (or your distro's package manager) |
-| **Windows: "mpv is not installed"** | Download from [mpv.io](https://mpv.io/installation/) and add to your PATH |
+| **`Token expired, reauthenticating...`**           | Normal during reconnection. If repeated, re-enter your credentials                                                                                                                                                                                                                 |
+| **`IPC error: connect ECONNREFUSED`**              | MPV crashed or hasn't started — check `mpvPath`. The shim retries 10 times automatically                                                                                                                                                                                           |
+| **`Maximum IPC connection attempts reached`**      | MPV won't start — test `mpv --idle=yes` manually. Check for invalid `mpvFlags`                                                                                                                                                                                                     |
+| **`deviceId` equals `deviceName`**                 | Must be different strings per Jellyfin's device registration. Leave `deviceId` empty to auto-generate a unique one per config                                                                                                                                                      |
+| **Device doesn't appear in Jellyfin**              | Verify `serverUrl`, username, password. Ensure same network                                                                                                                                                                                                                        |
+| **Playback doesn't resume**                        | Wait at least 10 seconds before closing MPV                                                                                                                                                                                                                                        |
+| **Black screen / no video**                        | Check `~/.config/mpv/mpv.conf` for valid `vo` and `hwdec` settings                                                                                                                                                                                                                 |
+| **Episode navigation (`>`/`<`) not working**       | Custom keybinds in `~/.config/mpv/input.conf` may override defaults                                                                                                                                                                                                                |
+| **`serverUrl` format**                             | Use `http://host:port` — no trailing slash, no `ws://` prefix. The shim converts HTTP to WS automatically                                                                                                                                                                          |
+| **Headless mode — where are logs?**                | Check `data/shim-<configname>.log`. On Linux with systemd: `journalctl --user -u jellyfin-mpv-play -f`                                                                                                                                                                             |
+| **Multiple instances conflict**                    | Set different `ipcSocketPath` in each `config.js`, or use multi-config: `node shim.js config.work.js`. For same config: `node shim.js config.js --allow-duplicates`                                                                                                                |
+| **WebSocket disconnects every ~30 min**            | Likely a reverse proxy connection timeout (nginx, Apache, Caddy). The shim reconnects automatically within ~20 seconds. Playback is not affected.                                                                                                                                  |
+| **Linux: "mpv is not installed"**                  | Install via `sudo apt install mpv` (or your distro's package manager)                                                                                                                                                                                                              |
+| **Windows: "mpv is not installed"**                | Download from [mpv.io](https://mpv.io/installation/) and add to your PATH                                                                                                                                                                                                          |
 
 ---
 
@@ -444,8 +461,6 @@ See [CHANGELOG.md](CHANGELOG.md) for full release history.
 
 **v1.18.1** — Fixed arm64 Linux tray bundle missing libatomic (self-contained on minimal distros) ([details](CHANGELOG.md#v1181))
 
-
-
 <details>
 <summary><b>Older releases</b></summary>
 
@@ -493,37 +508,45 @@ See [CHANGELOG.md](CHANGELOG.md) for full release history.
 **v1.10.8** — Fixed ForceKeepAlive data parsing, restored KeepAlive in noisyTypes ([details](CHANGELOG.md#v1108))
 
 ~~**v1.10.7**~~ — ~~Restored 30s KeepAlive, half-interval on ForceKeepAlive~~ (superseded by v1.10.8)
+
 - Restored default KeepAlive to 30s (was incorrectly changed to 60s)
 - ForceKeepAlive handler resets interval to half server's requested value (capped at 30s)
 - Added debug logging for server echo of our KeepAlive messages
 - Filtered noisy types (RefreshProgress, Sessions) from debug log
 
 ~~**v1.10.6**~~ — ~~Fixed KeepAlive interval to match server timeout~~ (wrong — still too slow, superseded by v1.10.8)
+
 - Changed default KeepAlive from 120s to 60s (still wrong — server's ForceKeepAlive resets timer)
 - Capped ForceKeepAlive handler at server's requested value
 - Added debug logging for unknown WebSocket message types
 
 ~~**v1.10.5**~~ — ~~Fixed WebSocket disconnecting every ~30 minutes~~ (redundant — ws already auto-responds, superseded by v1.10.8)
+
 - Added manual WebSocket ping/pong handler (redundant — ws library already auto-responds)
 - Changed KeepAlive from 30s to 120s (wrong — too slow, reverted in v1.10.7)
 
 **v1.10.4** — Fixed auto-advance at end of playlist, NextUp episode insertion ([details](CHANGELOG.md#v1104))
+
 - Removed !isMpvPaused check from progress poll
 - Fixed NextUp episode insertion to use set_property playlist-pos
 
 **v1.10.3** — Crash reporting, graceful shutdown, shim stays running after MPV closes ([details](CHANGELOG.md#v1103))
+
 - Crash dialog on macOS (NSAlert), Windows (PowerShell), Linux (zenity)
 - Crash log file (data/crash.log)
 - Shim only exits on SIGINT/SIGTERM or crashes
 
 **v1.10.2** — Bug audit fixes: reconnection, OSD pause, watched marking, Preferences UI ([details](CHANGELOG.md#v1102))
+
 - Fixed reconnection loop, OSD pause state, watched threshold, Preferences UI
 
 **v1.10.1** — OSC integration fixes, subtitle styling, graceful close ([details](CHANGELOG.md#v1101))
+
 - Fixed OSC close button, playlist title flash, subtitle/audio track selection
 - Added jf-mpv-osc Tier 1-3 integration, subtitle styling controls
 
 **v1.10.0** — Full season queue, navigation fixes, audit fixes ([details](CHANGELOG.md#v1100))
+
 - Full season queue: playing a single episode loads all season episodes
 - NextUp for specials: uses NextUp API when Jellyfin sends season 0
 - Playlist navigation observer for reliable MPV navigation detection
@@ -536,15 +559,19 @@ See [CHANGELOG.md](CHANGELOG.md) for full release history.
 **v1.9.0** — Auto-skip intros/outros, error OSD, next-up notification, better logging ([details](CHANGELOG.md#v190))
 
 **v1.8.3** — Windows headless, troubleshooting, macOS app docs ([details](CHANGELOG.md#v183))
+
 - Windows headless mode, expanded troubleshooting, macOS app architecture docs
 
 **v1.8.2** — CI fix, Info.plist sync, .desktop Exec, SECURITY.md, more ([details](CHANGELOG.md#v182))
+
 - Fixed CI release workflow, Info.plist version stuck at 1.7.6, .desktop Exec line for copied files
 
 **v1.8.1** — Linux headless fix, release notes format ([details](CHANGELOG.md#v181))
+
 - Fixed Linux headless mode — no terminal window when `headless: true`
 
 **v1.8.0** — Queue system, DisplayMessage OSD, subtitle sync, headless mode ([details](CHANGELOG.md#v180))
+
 - Full queue system with native MPV playlist, Play Next/Play Last, cross-season auto-play
 - Jellyfin messages appear as OSD overlays in MPV with pause support
 - Subtitle changes in MPV synced to Jellyfin
@@ -552,10 +579,12 @@ See [CHANGELOG.md](CHANGELOG.md) for full release history.
 - Fullscreen, auto-close, custom MPV flags config options
 
 **v1.7.6** — Bug fixes: stop reporting ([details](CHANGELOG.md#v176))
+
 - Fixed playback stop not reported when Stop command comes from Jellyfin web UI
 - Fixed playback stop not reported when MPV IPC connection fails
 
 **v1.7.5** — **Critical fix: playback controls in Jellyfin web UI** ([details](CHANGELOG.md#v175))
+
 - **Fixed playback controls broken since v1.7.0** (API format regression)
 - Fixed duplicate progress reporting, help window, preferences alignment, dark mode icon
 - Logs now saved to Application Support with timestamps
@@ -564,30 +593,36 @@ See [CHANGELOG.md](CHANGELOG.md) for full release history.
 **v1.7.4** — Fix: emoji encoding corruption in log output ([details](CHANGELOG.md#v174))
 
 **v1.7.3** — Bug fixes: shutdown race, icon colors, encoding, signal handling ([details](CHANGELOG.md#v173))
+
 - Fixed shutdown waiting for HTTP stop report before exiting
 - Fixed StatusBarController icon colors actually rendering
 - Fixed signal forwarding in launch.sh, path handling in launch.bat
 - Extracted shared utilities, SHA256 checksum verification
 
 **v1.7.2** — Bug fixes: deviceId persistence, pendingQueries hang, stderr buffering ([details](CHANGELOG.md#v172))
+
 - Fixed random deviceId creating zombie sessions on restart
 - Fixed pendingQueries not resolved on MPV close (poll timer hang)
 - Fixed stderr line buffering in NodeProcessManager
 - Fixed `.desktop` file Exec line
 
 **v1.7.1** — CI automation: auto-generated release notes from PRs ([details](CHANGELOG.md#v171))
+
 - Release workflow now auto-generates changelog from merged PR titles
 - Version sync: package.json is single source of truth, shim.js reads it at runtime
 
 **v1.7.0** — Security, stability, and 20 bug fixes ([details](CHANGELOG.md#v170--security-stability-bug-fixes))
+
 - API key redaction, token file permissions, crash handlers
 - ConfigParser regex, audio/subtitle timing, backward navigation, SF Symbols, setup wizard fixes
 
 **v1.6.0** — Cross-platform bundles and CI workflow ([details](CHANGELOG.md#v160--cross-platform-bundles-ci-build-workflow))
+
 - Self-contained Linux and Windows bundles with bundled Node.js
 - GitHub Actions auto-builds releases for all 3 platforms
 
 **v1.5.0** — Apple HIG compliance and major feature release ([details](CHANGELOG.md#v150--apple-hig-compliance-bug-fixes-new-features))
+
 - Full playback control from Jellyfin, auto-play overhaul, 13 bug fixes
 
 **v1.4.0** — Bug fixes, logo, UI overhaul ([details](CHANGELOG.md#v140--bug-fixes-logo-ui-overhaul))

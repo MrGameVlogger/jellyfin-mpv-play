@@ -2,10 +2,12 @@
 """About window for Jellyfin MPV Play.
 Port of macapp/Sources/AboutWindowController.swift for Linux/GTK3.
 """
+
 import json
 import os
 
 import gi
+
 gi.require_version("Gtk", "3.0")
 from gi.repository import Gtk, GLib, GdkPixbuf
 
@@ -24,6 +26,7 @@ def _get_version() -> str:
     except Exception:
         VERSION = "unknown"
     return VERSION
+
 
 LINKS = (
     ("GitHub", "https://github.com/MrGameVlogger/jellyfin-mpv-play"),
@@ -71,7 +74,9 @@ class AboutWindow:
         style.add_class(Gtk.STYLE_CLASS_DIM_LABEL)
         vbox.pack_start(version_label, False, False, 0)
 
-        vbox.pack_start(Gtk.Separator(orientation=Gtk.Orientation.HORIZONTAL), False, False, 4)
+        vbox.pack_start(
+            Gtk.Separator(orientation=Gtk.Orientation.HORIZONTAL), False, False, 4
+        )
 
         # --- Description ---
         desc = Gtk.Label(
@@ -86,7 +91,9 @@ class AboutWindow:
         desc.get_style_context().add_class(Gtk.STYLE_CLASS_DIM_LABEL)
         vbox.pack_start(desc, False, False, 0)
 
-        vbox.pack_start(Gtk.Separator(orientation=Gtk.Orientation.HORIZONTAL), False, False, 4)
+        vbox.pack_start(
+            Gtk.Separator(orientation=Gtk.Orientation.HORIZONTAL), False, False, 4
+        )
 
         # --- Link buttons ---
         links_box = Gtk.Box()
@@ -98,7 +105,9 @@ class AboutWindow:
             links_box.pack_start(button, False, False, 0)
         vbox.pack_start(links_box, False, False, 0)
 
-        vbox.pack_start(Gtk.Separator(orientation=Gtk.Orientation.HORIZONTAL), False, False, 4)
+        vbox.pack_start(
+            Gtk.Separator(orientation=Gtk.Orientation.HORIZONTAL), False, False, 4
+        )
 
         # --- Copyright ---
         copyright_label = Gtk.Label(

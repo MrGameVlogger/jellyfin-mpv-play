@@ -3,56 +3,56 @@
 
 macos:
   - changed-files:
-    - any-glob-to-any-file:
-      - 'macapp/**'
-      - '**/*.swift'
+      - any-glob-to-any-file:
+          - 'macapp/**'
+          - '**/*.swift'
 
 shim:
   - changed-files:
-    - any-glob-to-any-file:
-      - 'shim.js'
-      - 'config.example.js'
-      - 'tests/**'
+      - any-glob-to-any-file:
+          - 'shim.js'
+          - 'config.example.js'
+          - 'tests/**'
 
 documentation:
   - changed-files:
-    - any-glob-to-any-file:
-      - '*.md'
-      - 'docs/**'
-      - '.github/ISSUE_TEMPLATE/**'
-      - '.github/pull_request_template.md'
-      - '.github/copilot-instructions.md'
-      - '.github/skills/**'
+      - any-glob-to-any-file:
+          - '*.md'
+          - 'docs/**'
+          - '.github/ISSUE_TEMPLATE/**'
+          - '.github/pull_request_template.md'
+          - '.github/copilot-instructions.md'
+          - '.github/skills/**'
 
 ci:
   - changed-files:
-    - any-glob-to-any-file:
-      - '.github/workflows/**'
-      - '.github/dependabot.yml'
-      - '.github/labeler.yml'
-      - '.node-version'
+      - any-glob-to-any-file:
+          - '.github/workflows/**'
+          - '.github/dependabot.yml'
+          - '.github/labeler.yml'
+          - '.node-version'
 
 dependencies:
   - changed-files:
-    - any-glob-to-any-file:
-      - 'package.json'
-      - 'package-lock.json'
+      - any-glob-to-any-file:
+          - 'package.json'
+          - 'package-lock.json'
 
 linux:
   - changed-files:
-    - any-glob-to-any-file:
-      - 'linuxapp/**'
-      - '**/*.py'
+      - any-glob-to-any-file:
+          - 'linuxapp/**'
+          - '**/*.py'
 
 windows:
   - changed-files:
-    - any-glob-to-any-file:
-      - 'windows/**'
+      - any-glob-to-any-file:
+          - 'windows/**'
 
 images:
   - changed-files:
-    - any-glob-to-any-file:
-      - 'images/**'
-      - '**/*.png'
-      - '**/*.svg'
-      - '**/*.icns'
+      - any-glob-to-any-file:
+          - 'images/**'
+          - '**/*.png'
+          - '**/*.svg'
+          - '**/*.icns'

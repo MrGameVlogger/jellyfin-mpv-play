@@ -26,14 +26,23 @@ const outDir = path.join(repoRoot, 'winapp', 'Assets');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'jf-mpv-icons-'));
 
 function renderPng(svgPath, size, outPath) {
-    execFileSync('qlmanage', ['-t', '-s', String(size), '-o', tmp, svgPath], { stdio: 'pipe' });
+    execFileSync('qlmanage', ['-t', '-s', String(size), '-o', tmp, svgPath], {
+        stdio: 'pipe',
+    });
     const rendered = path.join(tmp, path.basename(svgPath) + '.png');
-    execFileSync('sips', ['-z', String(size), String(size), rendered, '--out', outPath], { stdio: 'pipe' });
+    execFileSync(
+        'sips',
+        ['-z', String(size), String(size), rendered, '--out', outPath],
+        { stdio: 'pipe' },
+    );
     fs.unlinkSync(rendered);
 }
 
 function packIco(pngs, outPath) {
-    const entries = pngs.map((p) => ({ buf: fs.readFileSync(p), size: Number(path.basename(p).match(/(\d+)\.png$/)[1]) }));
+    const entries = pngs.map((p) => ({
+        buf: fs.readFileSync(p),
+        size: Number(path.basename(p).match(/(\d+)\.png$/)[1]),
+    }));
     const headerSize = 6 + entries.length * 16;
     let offset = headerSize;
     const header = Buffer.alloc(headerSize);
@@ -42,17 +51,20 @@ function packIco(pngs, outPath) {
     header.writeUInt16LE(entries.length, 4);
     entries.forEach((e, i) => {
         const at = 6 + i * 16;
-        header.writeUInt8(e.size >= 256 ? 0 : e.size, at);      // width (0 = 256)
-        header.writeUInt8(e.size >= 256 ? 0 : e.size, at + 1);  // height
-        header.writeUInt8(0, at + 2);                            // palette colors
-        header.writeUInt8(0, at + 3);                            // reserved
-        header.writeUInt16LE(1, at + 4);                         // color planes
-        header.writeUInt16LE(32, at + 6);                        // bits per pixel
+        header.writeUInt8(e.size >= 256 ? 0 : e.size, at); // width (0 = 256)
+        header.writeUInt8(e.size >= 256 ? 0 : e.size, at + 1); // height
+        header.writeUInt8(0, at + 2); // palette colors
+        header.writeUInt8(0, at + 3); // reserved
+        header.writeUInt16LE(1, at + 4); // color planes
+        header.writeUInt16LE(32, at + 6); // bits per pixel
         header.writeUInt32LE(e.buf.length, at + 8);
         header.writeUInt32LE(offset, at + 12);
         offset += e.buf.length;
     });
-    fs.writeFileSync(outPath, Buffer.concat([header, ...entries.map((e) => e.buf)]));
+    fs.writeFileSync(
+        outPath,
+        Buffer.concat([header, ...entries.map((e) => e.buf)]),
+    );
 }
 
 fs.mkdirSync(outDir, { recursive: true });
@@ -66,8 +78,14 @@ const icoPngs = icoSizes.map((s) => {
 packIco(icoPngs, path.join(outDir, 'app.ico'));
 
 for (const variant of ['light', 'dark']) {
-    renderPng(path.join(repoRoot, 'images', `icon-${variant}.svg`), 256, path.join(outDir, `icon-${variant}.png`));
+    renderPng(
+        path.join(repoRoot, 'images', `icon-${variant}.svg`),
+        256,
+        path.join(outDir, `icon-${variant}.png`),
+    );
 }
 
 fs.rmSync(tmp, { recursive: true, force: true });
-console.log(`Wrote app.ico (${icoSizes.join('/')}), icon-light.png, icon-dark.png to ${outDir}`);
+console.log(
+    `Wrote app.ico (${icoSizes.join('/')}), icon-light.png, icon-dark.png to ${outDir}`,
+);

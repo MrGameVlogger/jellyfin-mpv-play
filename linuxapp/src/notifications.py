@@ -4,8 +4,10 @@ Port of macapp/Sources/NotificationManager.swift for Linux/GTK.
 
 try:
     import gi
+
     gi.require_version("Notify", "0.7")
     from gi.repository import Notify
+
     _HAS_NOTIFY = True
 except (ImportError, ValueError):
     _HAS_NOTIFY = False

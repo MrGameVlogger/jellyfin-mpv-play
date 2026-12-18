@@ -15,41 +15,45 @@ Follow these steps exactly. Never skip a step. Never push directly to main.
    (updates both `package.json` and `package-lock.json`)
 
 3. **Update Info.plist** (use sed, NOT PlistBuddy):
-   ```bash
-   sed -i '' 's/old-version/new-version/g' macapp/Info.plist
-   ```
-   Both `CFBundleVersion` and `CFBundleShortVersionString` must match.
+
+    ```bash
+    sed -i '' 's/old-version/new-version/g' macapp/Info.plist
+    ```
+
+    Both `CFBundleVersion` and `CFBundleShortVersionString` must match.
 
 4. **Update CHANGELOG.md**:
-   - Add a `## vX.Y.Z` section above the previous release
-   - Use the template categories: `### New Features`, `### Bug Fixes`, `### Internal`
-   - Keep entries user-facing — no TODO.md attribution or dev housekeeping
-   - One-line summary per change, bold lead-in, em-dash, then explanation
+    - Add a `## vX.Y.Z` section above the previous release
+    - Use the template categories: `### New Features`, `### Bug Fixes`, `### Internal`
+    - Keep entries user-facing — no TODO.md attribution or dev housekeeping
+    - One-line summary per change, bold lead-in, em-dash, then explanation
 
 5. **Update README.md "Recent Releases"**:
-   - Add the new version at the top
-   - Keep only the latest 4 in "Recent Releases"
-   - Move the 5th into `<details><summary><b>Older releases</b></summary>`
-   - NEVER delete a release entry — always move it
+    - Add the new version at the top
+    - Keep only the latest 4 in "Recent Releases"
+    - Move the 5th into `<details><summary><b>Older releases</b></summary>`
+    - NEVER delete a release entry — always move it
 
 6. **Run tests**: `npm test` — all must pass
 
 7. **Commit, push, PR, merge**:
-   ```bash
-   git add package.json package-lock.json macapp/Info.plist CHANGELOG.md README.md
-   git commit -m "release: vX.Y.Z — short description"
-   git push origin release/vX.Y.Z
-   gh pr create --repo MrGameVlogger/jellyfin-mpv-play --head release/vX.Y.Z --base main --title "release: vX.Y.Z" --body "description"
-   gh pr merge <PR_NUMBER> --repo MrGameVlogger/jellyfin-mpv-play --squash
-   ```
+
+    ```bash
+    git add package.json package-lock.json macapp/Info.plist CHANGELOG.md README.md
+    git commit -m "release: vX.Y.Z — short description"
+    git push origin release/vX.Y.Z
+    gh pr create --repo MrGameVlogger/jellyfin-mpv-play --head release/vX.Y.Z --base main --title "release: vX.Y.Z" --body "description"
+    gh pr merge <PR_NUMBER> --repo MrGameVlogger/jellyfin-mpv-play --squash
+    ```
 
 8. **Tag and push**:
-   ```bash
-   git checkout main && git pull origin main
-   git branch -D release/vX.Y.Z
-   git tag -a vX.Y.Z -m "vX.Y.Z"
-   git push origin vX.Y.Z
-   ```
+
+    ```bash
+    git checkout main && git pull origin main
+    git branch -D release/vX.Y.Z
+    git tag -a vX.Y.Z -m "vX.Y.Z"
+    git push origin vX.Y.Z
+    ```
 
 9. **Verify CI**: `gh run list --workflow "Build & Release"` — wait for completion
 

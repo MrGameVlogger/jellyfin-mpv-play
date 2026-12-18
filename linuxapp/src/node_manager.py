@@ -1,6 +1,7 @@
 """Shim process management, stdout parsing, and mpv IPC.
 Port of macapp/Sources/NodeProcessManager.swift for Linux/GTK.
 """
+
 import os
 import glob
 import time
@@ -26,6 +27,7 @@ PLAYING = "playing"
 
 class NodeProcessManager:
     """Manages the shim child process, parses stdout, and drives mpv IPC."""
+
     def __init__(self):
         self.process = None
         self.status = DISCONNECTED
@@ -49,9 +51,9 @@ class NodeProcessManager:
         self._stderr_thread = None
 
         # Callbacks (set by the UI layer)
-        self.log_handler = None          # fn(line)
-        self.status_handler = None       # fn(status)
-        self.notification_handler = None # fn(title, message)
+        self.log_handler = None  # fn(line)
+        self.status_handler = None  # fn(status)
+        self.notification_handler = None  # fn(title, message)
         self.now_playing_handler = None  # fn(title_or_none)
         self.pause_state_handler = None  # fn(is_paused)
 
@@ -120,12 +122,14 @@ class NodeProcessManager:
             if completion:
                 if self._shutdown_completion:
                     prev = self._shutdown_completion
+
                     def chained(prev=prev, completion=completion):
                         try:
                             prev()
                         except Exception:
                             pass  # prior shutdown callback failing must not block the next one
                         completion()
+
                     self._shutdown_completion = chained
                 else:
                     self._shutdown_completion = completion
@@ -203,7 +207,7 @@ class NodeProcessManager:
             self._finish_shutdown()
         elif self.restart_count < self.max_restarts:
             self.restart_count += 1
-            delay = min(2 ** self.restart_count, 30)
+            delay = min(2**self.restart_count, 30)
             self._log(
                 f"Process exited unexpectedly (code: {code}). "
                 f"Restarting in {delay}s... (attempt {self.restart_count}/{self.max_restarts})"
@@ -307,14 +311,21 @@ class NodeProcessManager:
                 self.status = PLAYING
                 self._emit_status()
 
-        elif any(x in line for x in (
-            "Starting next episode",
-            "Starting previous episode",
-            "Starting episode: ",
-        )):
+        elif any(
+            x in line
+            for x in (
+                "Starting next episode",
+                "Starting previous episode",
+                "Starting episode: ",
+            )
+        ):
             if self.is_stopping_playback:
                 return
-            for prefix in ("Starting next episode: ", "Starting previous episode: ", "Starting episode: "):
+            for prefix in (
+                "Starting next episode: ",
+                "Starting previous episode: ",
+                "Starting episode: ",
+            ):
                 if prefix in line:
                     self.now_playing = line.split(prefix, 1)[-1].strip()
                     break
@@ -336,7 +347,10 @@ class NodeProcessManager:
             self.is_stopping_playback = False
             self._reset_playback_state()
 
-        elif any(x in line for x in ("Closing application", "MPV closed", "Process terminated")):
+        elif any(
+            x in line
+            for x in ("Closing application", "MPV closed", "Process terminated")
+        ):
             self.is_stopping_playback = False
             self._reset_playback_state()
 
@@ -353,6 +367,7 @@ class NodeProcessManager:
 
     def send_mpv_command(self, command_str):
         """Sends a raw JSON command to mpv via the IPC socket."""
+
         def _send():
             try:
                 if not os.path.exists(self.ipc_socket_path):
@@ -377,9 +392,11 @@ class NodeProcessManager:
         self.is_stopping_playback = True
         self._reset_playback_state()
         self.send_mpv_command('{"command": ["quit"]}')
+
         # Fallback: clear the gate after 15s
         def _clear():
             self.is_stopping_playback = False
+
         t = threading.Timer(15.0, _clear)
         t.daemon = True
         t.start()

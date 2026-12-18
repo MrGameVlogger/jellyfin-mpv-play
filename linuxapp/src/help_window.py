@@ -1,7 +1,9 @@
 """Scrollable help document window.
 Port of macapp/Sources/HelpWindowController.swift for Linux/GTK.
 """
+
 import gi
+
 gi.require_version("Gtk", "3.0")
 from gi.repository import Gtk, GLib
 
@@ -102,9 +104,7 @@ class HelpWindow(Gtk.Window):
 
     def _link(self, text, url):
         lbl = Gtk.Label()
-        lbl.set_markup(
-            '<a href="%s">%s</a>' % (self._esc(url), self._esc(text))
-        )
+        lbl.set_markup('<a href="%s">%s</a>' % (self._esc(url), self._esc(text)))
         lbl.set_xalign(0)
         lbl.set_line_wrap(True)
         lbl.set_max_width_chars(58)
@@ -121,7 +121,7 @@ class HelpWindow(Gtk.Window):
         self._header("Getting Started")
         self._body("1. Open the Jellyfin web interface")
         self._body("2. Find your media")
-        self._body("3. Click the cast icon (\"Play on\")")
+        self._body('3. Click the cast icon ("Play on")')
         self._body("4. Select 'Jellyfin MPV Play'")
         self._body("5. MPV opens with your media")
         self._muted("The tray icon shows connection status and now-playing info.")

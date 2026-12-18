@@ -4,466 +4,593 @@ import fs from 'fs';
 import path from 'path';
 
 test('no duplicate keyboard shortcuts in Swift files', () => {
-  const sourcesDir = 'macapp/Sources';
-  const swiftFiles = fs.readdirSync(sourcesDir)
-    .filter(f => f.endsWith('.swift'))
-    .map(f => path.join(sourcesDir, f));
+    const sourcesDir = 'macapp/Sources';
+    const swiftFiles = fs
+        .readdirSync(sourcesDir)
+        .filter((f) => f.endsWith('.swift'))
+        .map((f) => path.join(sourcesDir, f));
 
-  for (const file of swiftFiles) {
-    const content = fs.readFileSync(file, 'utf8');
-    const keyEquivs = [];
-    const regex = /keyEquivalent:\s*"([^"]*)"/g;
-    let match;
-    while ((match = regex.exec(content)) !== null) {
-      if (match[1] !== '') { // ignore empty key equivalents
-        keyEquivs.push({ key: match[1], line: content.substring(0, match.index).split('\n').length });
-      }
-    }
-
-    // Same key with DIFFERENT modifier masks is legal (e.g. Hide ⌘H and
-    // Hide Others ⌘⌥H — the standard macOS pair). Only identical (key, mask)
-    // pairs are duplicates; a keyEquivalentModifierMask set within a few lines
-    // of the keyEquivalent distinguishes them.
-    const lines = content.split('\n');
-    const maskOf = (line) => {
-      // only a mask assigned to the same variable counts — otherwise a nearby
-      // mask (e.g. Hide Others ⌘⌥H next to Hide ⌘H) would be attributed twice
-      const varMatch = (lines[line] || '').match(/(?:let|var)\s+(\w+)\s*=/);
-      if (varMatch) {
-        for (let i = line + 1; i < Math.min(line + 3, lines.length); i++) {
-          const m = lines[i].match(/^\s*(\w+)\.keyEquivalentModifierMask\s*=\s*(.*)/);
-          if (m && m[1] === varMatch[1]) return m[2].trim();
+    for (const file of swiftFiles) {
+        const content = fs.readFileSync(file, 'utf8');
+        const keyEquivs = [];
+        const regex = /keyEquivalent:\s*"([^"]*)"/g;
+        let match;
+        while ((match = regex.exec(content)) !== null) {
+            if (match[1] !== '') {
+                // ignore empty key equivalents
+                keyEquivs.push({
+                    key: match[1],
+                    line: content.substring(0, match.index).split('\n').length,
+                });
+            }
         }
-      }
-      return '.command'; // NSMenuItem default
-    };
-    const seen = new Map();
-    for (const { key, line } of keyEquivs) {
-      const id = key + '|' + maskOf(line - 1);
-      if (seen.has(id)) {
-        assert.fail(`Duplicate keyEquivalent "${key}" in ${file} (lines ${seen.get(id)} and ${line})`);
-      }
-      seen.set(id, line);
+
+        // Same key with DIFFERENT modifier masks is legal (e.g. Hide ⌘H and
+        // Hide Others ⌘⌥H — the standard macOS pair). Only identical (key, mask)
+        // pairs are duplicates; a keyEquivalentModifierMask set within a few lines
+        // of the keyEquivalent distinguishes them.
+        const lines = content.split('\n');
+        const maskOf = (line) => {
+            // only a mask assigned to the same variable counts — otherwise a nearby
+            // mask (e.g. Hide Others ⌘⌥H next to Hide ⌘H) would be attributed twice
+            const varMatch = (lines[line] || '').match(
+                /(?:let|var)\s+(\w+)\s*=/,
+            );
+            if (varMatch) {
+                for (
+                    let i = line + 1;
+                    i < Math.min(line + 3, lines.length);
+                    i++
+                ) {
+                    const m = lines[i].match(
+                        /^\s*(\w+)\.keyEquivalentModifierMask\s*=\s*(.*)/,
+                    );
+                    if (m && m[1] === varMatch[1]) return m[2].trim();
+                }
+            }
+            return '.command'; // NSMenuItem default
+        };
+        const seen = new Map();
+        for (const { key, line } of keyEquivs) {
+            const id = key + '|' + maskOf(line - 1);
+            if (seen.has(id)) {
+                assert.fail(
+                    `Duplicate keyEquivalent "${key}" in ${file} (lines ${seen.get(id)} and ${line})`,
+                );
+            }
+            seen.set(id, line);
+        }
     }
-  }
 });
 
 test('all PlaystateCommand types are handled', () => {
-  const shim = fs.readFileSync('shim.js', 'utf8');
+    const shim = fs.readFileSync('shim.js', 'utf8');
 
-  const playstateCommands = [
-    'Stop',
-    'Pause',
-    'Unpause',
-    'PlayPause',
-    'NextTrack',
-    'PreviousTrack',
-    'Seek',
-    'Rewind',
-    'FastForward'
-  ];
+    const playstateCommands = [
+        'Stop',
+        'Pause',
+        'Unpause',
+        'PlayPause',
+        'NextTrack',
+        'PreviousTrack',
+        'Seek',
+        'Rewind',
+        'FastForward',
+    ];
 
-  for (const cmd of playstateCommands) {
-    assert(
-      shim.includes(`'${cmd}'`) || shim.includes(`"${cmd}"`),
-      `PlaystateCommand not handled: "${cmd}"`
-    );
-  }
+    for (const cmd of playstateCommands) {
+        assert(
+            shim.includes(`'${cmd}'`) || shim.includes(`"${cmd}"`),
+            `PlaystateCommand not handled: "${cmd}"`,
+        );
+    }
 });
 
 test('all GeneralCommand types are handled', () => {
-  const shim = fs.readFileSync('shim.js', 'utf8');
+    const shim = fs.readFileSync('shim.js', 'utf8');
 
-  const generalCommands = [
-    'SetAudioStreamIndex',
-    'SetSubtitleStreamIndex',
-    'SetVolume',
-    'VolumeUp',
-    'VolumeDown',
-    'Mute',
-    'Unmute',
-    'ToggleMute',
-    'SetRepeatMode',
-    'DisplayMessage',
-    'PlayNext',
-    'ToggleFullscreen'
-  ];
+    const generalCommands = [
+        'SetAudioStreamIndex',
+        'SetSubtitleStreamIndex',
+        'SetVolume',
+        'VolumeUp',
+        'VolumeDown',
+        'Mute',
+        'Unmute',
+        'ToggleMute',
+        'SetRepeatMode',
+        'DisplayMessage',
+        'PlayNext',
+        'ToggleFullscreen',
+    ];
 
-  for (const cmd of generalCommands) {
-    assert(
-      shim.includes(`'${cmd}'`) || shim.includes(`"${cmd}"`),
-      `GeneralCommand not handled: "${cmd}"`
-    );
-  }
+    for (const cmd of generalCommands) {
+        assert(
+            shim.includes(`'${cmd}'`) || shim.includes(`"${cmd}"`),
+            `GeneralCommand not handled: "${cmd}"`,
+        );
+    }
 });
 
 test('no hardcoded secrets in source files', () => {
-  const secretPatterns = [
-    /api_key=[a-f0-9]{32}/i,          // Full API keys in URLs
-    /password:\s*'[^\s']{12,}'/,      // hardcoded passwords (12+ chars, no spaces)
-    /Bearer\s+[A-Za-z0-9\-._~+\/]{40,}/ // Bearer tokens (40+ chars)
-  ];
+    const secretPatterns = [
+        /api_key=[a-f0-9]{32}/i, // Full API keys in URLs
+        /password:\s*'[^\s']{12,}'/, // hardcoded passwords (12+ chars, no spaces)
+        /Bearer\s+[A-Za-z0-9\-._~+\/]{40,}/, // Bearer tokens (40+ chars)
+    ];
 
-  const filesToCheck = ['shim.js', 'config.example.js'];
+    const filesToCheck = ['shim.js', 'config.example.js'];
 
-  for (const file of filesToCheck) {
-    const content = fs.readFileSync(file, 'utf8');
-    for (const pattern of secretPatterns) {
-      const match = content.match(pattern);
-      assert(
-        match === null,
-        `Potential hardcoded secret in ${file}: ${match?.[0]?.substring(0, 50)}...`
-      );
+    for (const file of filesToCheck) {
+        const content = fs.readFileSync(file, 'utf8');
+        for (const pattern of secretPatterns) {
+            const match = content.match(pattern);
+            assert(
+                match === null,
+                `Potential hardcoded secret in ${file}: ${match?.[0]?.substring(0, 50)}...`,
+            );
+        }
     }
-  }
 });
 
 test('package.json version matches Info.plist version', () => {
-  const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'));
-  const plist = fs.readFileSync('macapp/Info.plist', 'utf8');
+    const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'));
+    const plist = fs.readFileSync('macapp/Info.plist', 'utf8');
 
-  const plistVersionMatch = plist.match(/<key>CFBundleShortVersionString<\/key>\s*<string>([^<]+)<\/string>/);
-  assert(plistVersionMatch, 'CFBundleShortVersionString not found in Info.plist');
+    const plistVersionMatch = plist.match(
+        /<key>CFBundleShortVersionString<\/key>\s*<string>([^<]+)<\/string>/,
+    );
+    assert(
+        plistVersionMatch,
+        'CFBundleShortVersionString not found in Info.plist',
+    );
 
-  assert.strictEqual(
-    pkg.version,
-    plistVersionMatch[1],
-    `Version mismatch: package.json has ${pkg.version}, Info.plist has ${plistVersionMatch[1]}`
-  );
+    assert.strictEqual(
+        pkg.version,
+        plistVersionMatch[1],
+        `Version mismatch: package.json has ${pkg.version}, Info.plist has ${plistVersionMatch[1]}`,
+    );
 });
 
 test('bundled Node.js pin is a single source of truth in .node-version', () => {
-  const pinFile = fs.readFileSync('.node-version', 'utf8').trim();
-  assert(
-    /^\d+\.\d+\.\d+$/.test(pinFile),
-    `.node-version pin "${pinFile}" is not a concrete x.y.z version`
-  );
+    const pinFile = fs.readFileSync('.node-version', 'utf8').trim();
+    assert(
+        /^\d+\.\d+\.\d+$/.test(pinFile),
+        `.node-version pin "${pinFile}" is not a concrete x.y.z version`,
+    );
 
-  const buildSh = fs.readFileSync('macapp/build.sh', 'utf8');
-  const workflow = fs.readFileSync('.github/workflows/build.yml', 'utf8');
+    const buildSh = fs.readFileSync('macapp/build.sh', 'utf8');
+    const workflow = fs.readFileSync('.github/workflows/build.yml', 'utf8');
 
-  assert(
-    buildSh.includes('.node-version'),
-    'macapp/build.sh must read the pin from .node-version'
-  );
-  assert(
-    !/^NODE_VERSION="\d/m.test(buildSh),
-    'macapp/build.sh must not hardcode NODE_VERSION'
-  );
+    assert(
+        buildSh.includes('.node-version'),
+        'macapp/build.sh must read the pin from .node-version',
+    );
+    assert(
+        !/^NODE_VERSION="\d/m.test(buildSh),
+        'macapp/build.sh must not hardcode NODE_VERSION',
+    );
 
-  assert(
-    workflow.includes('.node-version'),
-    '.github/workflows/build.yml must read the pin from .node-version'
-  );
-  assert(
-    !/NODE_VERSION:\s*'\d/.test(workflow),
-    '.github/workflows/build.yml must not hardcode NODE_VERSION (GITHUB_TOKEN cannot push workflow-file edits, so the pin must live outside .github/workflows/)'
-  );
+    assert(
+        workflow.includes('.node-version'),
+        '.github/workflows/build.yml must read the pin from .node-version',
+    );
+    assert(
+        !/NODE_VERSION:\s*'\d/.test(workflow),
+        '.github/workflows/build.yml must not hardcode NODE_VERSION (GITHUB_TOKEN cannot push workflow-file edits, so the pin must live outside .github/workflows/)',
+    );
 });
 
 test('macOS deployment floor is consistent across Info.plist and build.sh', () => {
-  const plist = fs.readFileSync('macapp/Info.plist', 'utf8');
-  const buildSh = fs.readFileSync('macapp/build.sh', 'utf8');
+    const plist = fs.readFileSync('macapp/Info.plist', 'utf8');
+    const buildSh = fs.readFileSync('macapp/build.sh', 'utf8');
 
-  const plistMatch = plist.match(/<key>LSMinimumSystemVersion<\/key>\s*<string>([\d.]+)<\/string>/);
-  const envMatch = buildSh.match(/MACOSX_DEPLOYMENT_TARGET=([\d.]+)/);
-  const targetMatch = buildSh.match(/-target "\$ARCH-apple-macos([\d.]+)"/);
+    const plistMatch = plist.match(
+        /<key>LSMinimumSystemVersion<\/key>\s*<string>([\d.]+)<\/string>/,
+    );
+    const envMatch = buildSh.match(/MACOSX_DEPLOYMENT_TARGET=([\d.]+)/);
+    const targetMatch = buildSh.match(/-target "\$ARCH-apple-macos([\d.]+)"/);
 
-  assert(plistMatch, 'LSMinimumSystemVersion not found in Info.plist');
-  assert(envMatch, 'MACOSX_DEPLOYMENT_TARGET not found in build.sh');
-  assert(targetMatch, 'swiftc -target macos floor not found in build.sh');
+    assert(plistMatch, 'LSMinimumSystemVersion not found in Info.plist');
+    assert(envMatch, 'MACOSX_DEPLOYMENT_TARGET not found in build.sh');
+    assert(targetMatch, 'swiftc -target macos floor not found in build.sh');
 
-  assert.strictEqual(
-    plistMatch[1],
-    envMatch[1],
-    `macOS floor mismatch: Info.plist says ${plistMatch[1]}, build.sh MACOSX_DEPLOYMENT_TARGET says ${envMatch[1]}`
-  );
-  assert.strictEqual(
-    plistMatch[1],
-    targetMatch[1],
-    `macOS floor mismatch: Info.plist says ${plistMatch[1]}, swiftc -target says ${targetMatch[1]}`
-  );
+    assert.strictEqual(
+        plistMatch[1],
+        envMatch[1],
+        `macOS floor mismatch: Info.plist says ${plistMatch[1]}, build.sh MACOSX_DEPLOYMENT_TARGET says ${envMatch[1]}`,
+    );
+    assert.strictEqual(
+        plistMatch[1],
+        targetMatch[1],
+        `macOS floor mismatch: Info.plist says ${plistMatch[1]}, swiftc -target says ${targetMatch[1]}`,
+    );
 });
 
 test('Linux bundle ships its own libatomic and launch.sh exports LD_LIBRARY_PATH', () => {
-  const workflow = fs.readFileSync('.github/workflows/build.yml', 'utf8');
-  const launchSh = fs.readFileSync('linuxapp/headless/launch.sh', 'utf8');
+    const workflow = fs.readFileSync('.github/workflows/build.yml', 'utf8');
+    const launchSh = fs.readFileSync('linuxapp/headless/launch.sh', 'utf8');
 
-  assert(
-    workflow.includes('libatomic1_') && workflow.includes('libatomic.so.1'),
-    'build.yml must bundle a pinned libatomic1 into the Linux bundle (Node.js 25+ Linux binaries link against libatomic.so.1)'
-  );
-  assert(
-    /LIBATOMIC_SHA256="[0-9a-f]{64}"/.test(workflow),
-    'the bundled libatomic .deb must be pinned by SHA256'
-  );
-  assert(
-    launchSh.includes('LD_LIBRARY_PATH') && launchSh.includes('"$SCRIPT_DIR/lib"'),
-    'linuxapp/headless/launch.sh must export LD_LIBRARY_PATH pointing at the bundled lib/ dir'
-  );
+    assert(
+        workflow.includes('libatomic1_') && workflow.includes('libatomic.so.1'),
+        'build.yml must bundle a pinned libatomic1 into the Linux bundle (Node.js 25+ Linux binaries link against libatomic.so.1)',
+    );
+    assert(
+        /LIBATOMIC_SHA256="[0-9a-f]{64}"/.test(workflow),
+        'the bundled libatomic .deb must be pinned by SHA256',
+    );
+    assert(
+        launchSh.includes('LD_LIBRARY_PATH') &&
+            launchSh.includes('"$SCRIPT_DIR/lib"'),
+        'linuxapp/headless/launch.sh must export LD_LIBRARY_PATH pointing at the bundled lib/ dir',
+    );
 });
 
 test('SupportedCommands uses exact Jellyfin enum names', () => {
-  const shim = fs.readFileSync('shim.js', 'utf8');
+    const shim = fs.readFileSync('shim.js', 'utf8');
 
-  // Complete GeneralCommandType enum from Jellyfin 12.2 (/api-docs/openapi.json).
-  // Any other name makes POST /Sessions/Capabilities/Full fail with 400 and the
-  // server then never sends us commands.
-  const jellyfinGeneralCommandTypes = [
-    'MoveUp', 'MoveDown', 'MoveLeft', 'MoveRight', 'PageUp', 'PageDown',
-    'PreviousLetter', 'NextLetter', 'ToggleOsd', 'ToggleContextMenu', 'Select',
-    'Back', 'TakeScreenshot', 'SendKey', 'SendString', 'GoHome', 'GoToSettings',
-    'VolumeUp', 'VolumeDown', 'Mute', 'Unmute', 'ToggleMute', 'SetVolume',
-    'SetAudioStreamIndex', 'SetSubtitleStreamIndex', 'ToggleFullscreen',
-    'DisplayContent', 'GoToSearch', 'DisplayMessage', 'SetRepeatMode',
-    'ChannelUp', 'ChannelDown', 'Guide', 'ToggleStats', 'PlayMediaSource',
-    'PlayTrailers', 'SetShuffleQueue', 'PlayState', 'PlayNext', 'ToggleOsdMenu',
-    'Play', 'SetMaxStreamingBitrate', 'SetPlaybackOrder'
-  ];
+    // Complete GeneralCommandType enum from Jellyfin 12.2 (/api-docs/openapi.json).
+    // Any other name makes POST /Sessions/Capabilities/Full fail with 400 and the
+    // server then never sends us commands.
+    const jellyfinGeneralCommandTypes = [
+        'MoveUp',
+        'MoveDown',
+        'MoveLeft',
+        'MoveRight',
+        'PageUp',
+        'PageDown',
+        'PreviousLetter',
+        'NextLetter',
+        'ToggleOsd',
+        'ToggleContextMenu',
+        'Select',
+        'Back',
+        'TakeScreenshot',
+        'SendKey',
+        'SendString',
+        'GoHome',
+        'GoToSettings',
+        'VolumeUp',
+        'VolumeDown',
+        'Mute',
+        'Unmute',
+        'ToggleMute',
+        'SetVolume',
+        'SetAudioStreamIndex',
+        'SetSubtitleStreamIndex',
+        'ToggleFullscreen',
+        'DisplayContent',
+        'GoToSearch',
+        'DisplayMessage',
+        'SetRepeatMode',
+        'ChannelUp',
+        'ChannelDown',
+        'Guide',
+        'ToggleStats',
+        'PlayMediaSource',
+        'PlayTrailers',
+        'SetShuffleQueue',
+        'PlayState',
+        'PlayNext',
+        'ToggleOsdMenu',
+        'Play',
+        'SetMaxStreamingBitrate',
+        'SetPlaybackOrder',
+    ];
 
-  // Find the SupportedCommands block (may span multiple lines)
-  const startIdx = shim.indexOf('SupportedCommands:');
-  assert(startIdx !== -1, 'SupportedCommands not found');
-  const endIdx = shim.indexOf(']', startIdx);
-  const block = shim.substring(startIdx, endIdx);
+    // Find the SupportedCommands block (may span multiple lines)
+    const startIdx = shim.indexOf('SupportedCommands:');
+    assert(startIdx !== -1, 'SupportedCommands not found');
+    const endIdx = shim.indexOf(']', startIdx);
+    const block = shim.substring(startIdx, endIdx);
 
-  const advertised = [...block.matchAll(/['"]([A-Za-z]+)['"]/g)].map(m => m[1]);
-  assert(advertised.length > 0, 'no SupportedCommands parsed');
-
-  for (const cmd of advertised) {
-    assert(
-      jellyfinGeneralCommandTypes.includes(cmd),
-      `SupportedCommands contains "${cmd}" which is not a Jellyfin GeneralCommandType — the server will reject the capabilities request with 400`
+    const advertised = [...block.matchAll(/['"]([A-Za-z]+)['"]/g)].map(
+        (m) => m[1],
     );
-  }
+    assert(advertised.length > 0, 'no SupportedCommands parsed');
 
-  // Commands the shim implements — must be advertised or the server never sends them
-  for (const cmd of ['Play', 'PlayState', 'PlayNext', 'SetShuffleQueue', 'SetAudioStreamIndex',
-    'SetSubtitleStreamIndex', 'SetRepeatMode', 'SetPlaybackOrder', 'Mute', 'Unmute',
-    'ToggleMute', 'VolumeUp', 'VolumeDown', 'SetVolume', 'DisplayMessage', 'ToggleFullscreen']) {
-    assert(
-      advertised.includes(cmd),
-      `SupportedCommands missing: "${cmd}"`
-    );
-  }
+    for (const cmd of advertised) {
+        assert(
+            jellyfinGeneralCommandTypes.includes(cmd),
+            `SupportedCommands contains "${cmd}" which is not a Jellyfin GeneralCommandType — the server will reject the capabilities request with 400`,
+        );
+    }
+
+    // Commands the shim implements — must be advertised or the server never sends them
+    for (const cmd of [
+        'Play',
+        'PlayState',
+        'PlayNext',
+        'SetShuffleQueue',
+        'SetAudioStreamIndex',
+        'SetSubtitleStreamIndex',
+        'SetRepeatMode',
+        'SetPlaybackOrder',
+        'Mute',
+        'Unmute',
+        'ToggleMute',
+        'VolumeUp',
+        'VolumeDown',
+        'SetVolume',
+        'DisplayMessage',
+        'ToggleFullscreen',
+    ]) {
+        assert(advertised.includes(cmd), `SupportedCommands missing: "${cmd}"`);
+    }
 });
 
 test('regression guards for verified mpv and Jellyfin semantics', () => {
-  const shim = fs.readFileSync('shim.js', 'utf8');
+    const shim = fs.readFileSync('shim.js', 'utf8');
 
-  // mpv playlist-clear keeps the currently played file — rebuilding with
-  // playlist-clear + playlist-play-index plays the wrong entry. Verified on
-  // mpv 0.41. Use loadfile replace + insert-at (loadNewQueue) or keep the
-  // current entry and insert around it (SetShuffleQueue).
-  assert(
-    !shim.includes("set_property', ['playlist-pos'"),
-    'set_property playlist-pos is not guaranteed to start playback — use playlist-play-index'
-  );
+    // mpv playlist-clear keeps the currently played file — rebuilding with
+    // playlist-clear + playlist-play-index plays the wrong entry. Verified on
+    // mpv 0.41. Use loadfile replace + insert-at (loadNewQueue) or keep the
+    // current entry and insert around it (SetShuffleQueue).
+    assert(
+        !shim.includes("set_property', ['playlist-pos'"),
+        'set_property playlist-pos is not guaranteed to start playback — use playlist-play-index',
+    );
 
-  // mpv has no runtime shuffle property; --shuffle only applies at load time.
-  // Verified on mpv 0.41: playlist-shuffle / playlist-unshuffle do the work.
-  assert(
-    !shim.includes("set_property', ['shuffle'"),
-    'set_property shuffle is a no-op — use playlist-shuffle / playlist-unshuffle'
-  );
+    // mpv has no runtime shuffle property; --shuffle only applies at load time.
+    // Verified on mpv 0.41: playlist-shuffle / playlist-unshuffle do the work.
+    assert(
+        !shim.includes("set_property', ['shuffle'"),
+        'set_property shuffle is a no-op — use playlist-shuffle / playlist-unshuffle',
+    );
 
-  // axios serializes array params with PHP-style brackets which ASP.NET does
-  // not bind — Jellyfin then ignores the includeSegmentTypes filter. Verified
-  // against a live Jellyfin 12.2 server.
-  assert(
-    shim.includes('paramsSerializer: { indexes: null }'),
-    'MediaSegments query must use repeated keys (paramsSerializer indexes: null)'
-  );
+    // axios serializes array params with PHP-style brackets which ASP.NET does
+    // not bind — Jellyfin then ignores the includeSegmentTypes filter. Verified
+    // against a live Jellyfin 12.2 server.
+    assert(
+        shim.includes('paramsSerializer: { indexes: null }'),
+        'MediaSegments query must use repeated keys (paramsSerializer indexes: null)',
+    );
 
-  // Jellyfin stream indices are global ff-indices; mpv aid/sid are per-type ids.
-  assert(
-    shim.includes('function jellyfinStreamIndexToMpvId') && shim.includes('function mpvTrackIdToJellyfinIndex'),
-    'stream index <-> mpv track id mapping helpers must exist'
-  );
+    // Jellyfin stream indices are global ff-indices; mpv aid/sid are per-type ids.
+    assert(
+        shim.includes('function jellyfinStreamIndexToMpvId') &&
+            shim.includes('function mpvTrackIdToJellyfinIndex'),
+        'stream index <-> mpv track id mapping helpers must exist',
+    );
 
-  // Verified on mpv 0.41: playlist/N/title is read-only and loadfile's per-file
-  // force-media-title only lands after an entry opens. In-memory M3U entries via
-  // loadlist are the only way to show names instead of raw stream URLs (which
-  // carry the ApiKey token) in the stock OSC playlist.
-  assert(
-    shim.includes('function buildQueueM3u') && shim.includes("sendMpvCommand('loadlist'"),
-    'queue loads must go through titled M3U playlists (loadlist) for the stock OSC'
-  );
+    // Verified on mpv 0.41: playlist/N/title is read-only and loadfile's per-file
+    // force-media-title only lands after an entry opens. In-memory M3U entries via
+    // loadlist are the only way to show names instead of raw stream URLs (which
+    // carry the ApiKey token) in the stock OSC playlist.
+    assert(
+        shim.includes('function buildQueueM3u') &&
+            shim.includes("sendMpvCommand('loadlist'"),
+        'queue loads must go through titled M3U playlists (loadlist) for the stock OSC',
+    );
 
-  // External (sidecar) streams are not in the static container stream — without
-  // sub-add/audio-add a movie whose subs are all external has no subtitle tracks
-  // in mpv at all.
-  assert(
-    shim.includes("sendMpvCommand('sub-add'") && shim.includes("sendMpvCommand('audio-add'"),
-    'external streams must be added to mpv via sub-add/audio-add'
-  );
+    // External (sidecar) streams are not in the static container stream — without
+    // sub-add/audio-add a movie whose subs are all external has no subtitle tracks
+    // in mpv at all.
+    assert(
+        shim.includes("sendMpvCommand('sub-add'") &&
+            shim.includes("sendMpvCommand('audio-add'"),
+        'external streams must be added to mpv via sub-add/audio-add',
+    );
 
-  // Jellyfin Index is not the container ff-index when external streams exist
-  // (externals are numbered first) — mapping must be explicit, not ff-index only.
-  assert(
-    shim.includes('function buildStreamIndexMap'),
-    'explicit Jellyfin<->mpv stream index map must exist'
-  );
+    // Jellyfin Index is not the container ff-index when external streams exist
+    // (externals are numbered first) — mapping must be explicit, not ff-index only.
+    assert(
+        shim.includes('function buildStreamIndexMap'),
+        'explicit Jellyfin<->mpv stream index map must exist',
+    );
 
-  // mpv emits a phantom pause=false while exiting; the resulting progress POST
-  // can land AFTER the stop POST and Jellyfin then re-marks the session as
-  // playing. Progress must be suppressed once stopping, the stopped state must
-  // persist until the next playback starts, and the stop must chain behind any
-  // in-flight progress POST. Verified in a live session: the server kept showing
-  // the movie as playing after a clean quit.
-  assert(
-    /function reportPlaybackProgress[\s\S]{0,200}isStoppingPlayback/.test(shim),
-    'reportPlaybackProgress must be suppressed while stopping'
-  );
-  assert(
-    shim.includes('function chainReport') && shim.split('function chainReport').length - 1 === 1
-      && (shim.match(/chainReport\(/g) || []).length >= 3,
-    'playback reports must be serialized through the shared chain'
-  );
-  assert(
-    !/Playback stop reported correctly';\s*\n\s*isReportingStop = false;/.test(shim),
-    'isReportingStop must NOT be cleared when the stop report lands (it resurrects the session)'
-  );
+    // mpv emits a phantom pause=false while exiting; the resulting progress POST
+    // can land AFTER the stop POST and Jellyfin then re-marks the session as
+    // playing. Progress must be suppressed once stopping, the stopped state must
+    // persist until the next playback starts, and the stop must chain behind any
+    // in-flight progress POST. Verified in a live session: the server kept showing
+    // the movie as playing after a clean quit.
+    assert(
+        /function reportPlaybackProgress[\s\S]{0,200}isStoppingPlayback/.test(
+            shim,
+        ),
+        'reportPlaybackProgress must be suppressed while stopping',
+    );
+    assert(
+        shim.includes('function chainReport') &&
+            shim.split('function chainReport').length - 1 === 1 &&
+            (shim.match(/chainReport\(/g) || []).length >= 3,
+        'playback reports must be serialized through the shared chain',
+    );
+    assert(
+        !/Playback stop reported correctly';\s*\n\s*isReportingStop = false;/.test(
+            shim,
+        ),
+        'isReportingStop must NOT be cleared when the stop report lands (it resurrects the session)',
+    );
 
-  // Paths that pre-update queuePosition/currentItemId before navigating mpv
-  // bypass the playlist-pos handler's transition block (its guard is
-  // newPos !== queuePosition) — without an explicit start report the server
-  // hears STOP for the old item and only PROGRESS for the new one. Verified
-  // against live logs: native auto-advance reports start, manual skips did not.
-  const transitionBlock = shim.slice(shim.indexOf('async function playNextEpisode'));
-  const beginCount = (transitionBlock.match(/beginPlaybackReporting\(/g) || []).length;
-  assert(
-    shim.includes('function beginPlaybackReporting') && beginCount >= 4,
-    'every manual transition (queue next/prev, in-season advance, NextUp) must call beginPlaybackReporting'
-  );
+    // Paths that pre-update queuePosition/currentItemId before navigating mpv
+    // bypass the playlist-pos handler's transition block (its guard is
+    // newPos !== queuePosition) — without an explicit start report the server
+    // hears STOP for the old item and only PROGRESS for the new one. Verified
+    // against live logs: native auto-advance reports start, manual skips did not.
+    const transitionBlock = shim.slice(
+        shim.indexOf('async function playNextEpisode'),
+    );
+    const beginCount = (
+        transitionBlock.match(/beginPlaybackReporting\(/g) || []
+    ).length;
+    assert(
+        shim.includes('function beginPlaybackReporting') && beginCount >= 4,
+        'every manual transition (queue next/prev, in-season advance, NextUp) must call beginPlaybackReporting',
+    );
 
-  // Async continuations that outlive the file/play they were started for must
-  // be generation-guarded: without it, a skip during an item-info fetch adds
-  // the OLD item's external subs to the NEW file and rebuilds the index map
-  // from mismatched streams/tracks (and two rapid Plays interleave playlist
-  // sends). Verified live: fast-skip corrupted the new file's track list.
-  assert(
-    /fileLoadGeneration/.test(shim) && /loadExternalStreams\(itemId, fileGen\)/.test(shim)
-      && shim.split('invalidateFileGeneration()').length - 1 >= 5,
-    'external stream loading must be generation-guarded AND invalidated at navigation time'
-  );
-  assert(
-    /queueLoadGeneration/.test(shim) && /qgen !== queueLoadGeneration/.test(shim),
-    'loadNewQueue must be superseded by a newer Play (generation check)'
-  );
+    // Async continuations that outlive the file/play they were started for must
+    // be generation-guarded: without it, a skip during an item-info fetch adds
+    // the OLD item's external subs to the NEW file and rebuilds the index map
+    // from mismatched streams/tracks (and two rapid Plays interleave playlist
+    // sends). Verified live: fast-skip corrupted the new file's track list.
+    assert(
+        /fileLoadGeneration/.test(shim) &&
+            /loadExternalStreams\(itemId, fileGen\)/.test(shim) &&
+            shim.split('invalidateFileGeneration()').length - 1 >= 5,
+        'external stream loading must be generation-guarded AND invalidated at navigation time',
+    );
+    assert(
+        /queueLoadGeneration/.test(shim) &&
+            /qgen !== queueLoadGeneration/.test(shim),
+        'loadNewQueue must be superseded by a newer Play (generation check)',
+    );
 
-  // "Quit and Mark Unwatched" must DELETE user data AFTER the stop report —
-  // Jellyfin's stop handler writes UserData, so a racing fire-and-forget delete
-  // gets undone and the item is left with progress again.
-  assert(
-    /chainReport\(\(\) => markItemAsUnwatched/.test(shim),
-    'unwatched-quit delete must be chained after the stop report'
-  );
+    // "Quit and Mark Unwatched" must DELETE user data AFTER the stop report —
+    // Jellyfin's stop handler writes UserData, so a racing fire-and-forget delete
+    // gets undone and the item is left with progress again.
+    assert(
+        /chainReport\(\(\) => markItemAsUnwatched/.test(shim),
+        'unwatched-quit delete must be chained after the stop report',
+    );
 
-  // The WebSocket is authorized only at handshake and never re-checks the
-  // token, so a revoked token leaves the session "alive" while every HTTP
-  // report 401s — the server keeps a stale playing session. All authenticated
-  // HTTP must flow through apiRequest: one coalesced reauth + one retry.
-  assert(
-    shim.includes('function apiRequest') && shim.includes('function reauthenticate'),
-    'authenticated requests must share the 401-reauth retry path (apiRequest)'
-  );
-  assert(
-    !shim.includes('reauthInFlight'),
-    'reauth must be coalesced via a shared promise, not a boolean guard'
-  );
-  const rawSessionsPosts = (shim.match(/axios\.post\(`\$\{CONFIG\.serverUrl\}\/Sessions\/Playing/g) || []).length;
-  assert(
-    rawSessionsPosts === 0,
-    'playback reports must go through apiPost (401 recovery), not raw axios'
-  );
+    // The WebSocket is authorized only at handshake and never re-checks the
+    // token, so a revoked token leaves the session "alive" while every HTTP
+    // report 401s — the server keeps a stale playing session. All authenticated
+    // HTTP must flow through apiRequest: one coalesced reauth + one retry.
+    assert(
+        shim.includes('function apiRequest') &&
+            shim.includes('function reauthenticate'),
+        'authenticated requests must share the 401-reauth retry path (apiRequest)',
+    );
+    assert(
+        !shim.includes('reauthInFlight'),
+        'reauth must be coalesced via a shared promise, not a boolean guard',
+    );
+    const rawSessionsPosts = (
+        shim.match(
+            /axios\.post\(`\$\{CONFIG\.serverUrl\}\/Sessions\/Playing/g,
+        ) || []
+    ).length;
+    assert(
+        rawSessionsPosts === 0,
+        'playback reports must go through apiPost (401 recovery), not raw axios',
+    );
 });
 
 test('media stream URLs carry a stable credential, not the session token', () => {
-  const shim = fs.readFileSync('shim.js', 'utf8');
+    const shim = fs.readFileSync('shim.js', 'utf8');
 
-  // Media URLs are handed to mpv and fetched later (auto-advance through the
-  // queue M3U, thumbfast, external subs) without asking the shim — they must
-  // NOT depend on the session token, which can be invalidated mid-binge
-  // (password change, admin revoke). config.apiKey (with the token as
-  // fallback) is the only acceptable credential there. Verified against a
-  // live log: an invalidated token 401'd every remaining queue entry.
-  assert(
-    /function mediaApiKey[\s\S]{0,200}CONFIG\.apiKey \|\| accessToken/.test(shim),
-    'media URLs must use mediaApiKey() (config.apiKey with token fallback)'
-  );
-  assert(
-    (shim.match(/ApiKey=\$\{mediaApiKey\(\)\}/g) || []).length >= 3,
-    'queue, external-stream and pending stream URLs must all use mediaApiKey()'
-  );
+    // Media URLs are handed to mpv and fetched later (auto-advance through the
+    // queue M3U, thumbfast, external subs) without asking the shim — they must
+    // NOT depend on the session token, which can be invalidated mid-binge
+    // (password change, admin revoke). config.apiKey (with the token as
+    // fallback) is the only acceptable credential there. Verified against a
+    // live log: an invalidated token 401'd every remaining queue entry.
+    assert(
+        /function mediaApiKey[\s\S]{0,200}CONFIG\.apiKey \|\| accessToken/.test(
+            shim,
+        ),
+        'media URLs must use mediaApiKey() (config.apiKey with token fallback)',
+    );
+    assert(
+        (shim.match(/ApiKey=\$\{mediaApiKey\(\)\}/g) || []).length >= 3,
+        'queue, external-stream and pending stream URLs must all use mediaApiKey()',
+    );
 });
 
 test('fetchEpisodeInfo returns the full payload for every item type', () => {
-  const shim = fs.readFileSync('shim.js', 'utf8');
-  const start = shim.indexOf('async function fetchEpisodeInfo');
-  assert(start !== -1, 'fetchEpisodeInfo not found');
-  const end = shim.indexOf('\nasync function ', start + 1);
-  const body = shim.slice(start, end === -1 ? undefined : end);
+    const shim = fs.readFileSync('shim.js', 'utf8');
+    const start = shim.indexOf('async function fetchEpisodeInfo');
+    assert(start !== -1, 'fetchEpisodeInfo not found');
+    const end = shim.indexOf('\nasync function ', start + 1);
+    const body = shim.slice(start, end === -1 ? undefined : end);
 
-  // Both item-type branches must share one payload — mediaStreams in
-  // particular, since pushOscState and the stream index mapping read it.
-  // Movies once omitted it, which hid every audio/subtitle option in the OSC.
-  assert(
-    body.includes('mediaStreams: item.MediaStreams || []'),
-    'fetchEpisodeInfo must populate mediaStreams for all item types'
-  );
-  assert(
-    body.includes('...info,'),
-    'fetchEpisodeInfo episode branch must spread the shared payload'
-  );
-  assert(
-    body.includes('return info;'),
-    'fetchEpisodeInfo non-episode branch must return the shared payload'
-  );
+    // Both item-type branches must share one payload — mediaStreams in
+    // particular, since pushOscState and the stream index mapping read it.
+    // Movies once omitted it, which hid every audio/subtitle option in the OSC.
+    assert(
+        body.includes('mediaStreams: item.MediaStreams || []'),
+        'fetchEpisodeInfo must populate mediaStreams for all item types',
+    );
+    assert(
+        body.includes('...info,'),
+        'fetchEpisodeInfo episode branch must spread the shared payload',
+    );
+    assert(
+        body.includes('return info;'),
+        'fetchEpisodeInfo non-episode branch must return the shared payload',
+    );
 });
 
 test('macos app matches the shim log contracts', () => {
-  const shim = fs.readFileSync('shim.js', 'utf8');
-  const npm = fs.readFileSync('macapp/Sources/NodeProcessManager.swift', 'utf8');
+    const shim = fs.readFileSync('shim.js', 'utf8');
+    const npm = fs.readFileSync(
+        'macapp/Sources/NodeProcessManager.swift',
+        'utf8',
+    );
 
-  // Every title contract the shim emits must have a matcher in the macapp
-  for (const marker of ['Episode detected: ', 'Starting next episode: ', 'Starting previous episode: ', 'Starting episode: ']) {
-    assert(shim.includes(marker), `shim.js missing title contract: "${marker}"`);
-    assert(npm.includes(marker), `NodeProcessManager missing matcher for: "${marker}"`);
-  }
+    // Every title contract the shim emits must have a matcher in the macapp
+    for (const marker of [
+        'Episode detected: ',
+        'Starting next episode: ',
+        'Starting previous episode: ',
+        'Starting episode: ',
+    ]) {
+        assert(
+            shim.includes(marker),
+            `shim.js missing title contract: "${marker}"`,
+        );
+        assert(
+            npm.includes(marker),
+            `NodeProcessManager missing matcher for: "${marker}"`,
+        );
+    }
 });
 
 test('mpv command logging cannot leak the ApiKey', () => {
-  const shim = fs.readFileSync('shim.js', 'utf8');
+    const shim = fs.readFileSync('shim.js', 'utf8');
 
-  // CodeQL js/clear-text-logging: the ternary in logArgs passed raw args
-  // whenever they didn't literally contain "ApiKey=" — taint tracking explores
-  // both branches regardless, so queue M3U / sub-add URLs carried CONFIG.apiKey
-  // straight to the log() sink. redact() is the barrier (its name matches
-  // notSensitiveRegexp), and it must be invoked as a plain call —
-  // args.map(redact) has no "redact" callee node for the barrier to attach to.
-  const sendMpvCommand = shim.slice(shim.indexOf('function sendMpvCommand'));
-  const logArgs = sendMpvCommand.slice(0, sendMpvCommand.indexOf('function queryProperty'));
-  assert(
-    /const logArgs = args\.map\(arg => redact\(arg\)\)/.test(logArgs),
-    'sendMpvCommand must redact every logged arg via a direct redact() call'
-  );
-  assert(
-    !/arg\.includes\(/.test(logArgs),
-    'sendMpvCommand logging must not branch on arg content (not a taint barrier)'
-  );
+    // CodeQL js/clear-text-logging: the ternary in logArgs passed raw args
+    // whenever they didn't literally contain "ApiKey=" — taint tracking explores
+    // both branches regardless, so queue M3U / sub-add URLs carried CONFIG.apiKey
+    // straight to the log() sink. redact() is the barrier (its name matches
+    // notSensitiveRegexp), and it must be invoked as a plain call —
+    // args.map(redact) has no "redact" callee node for the barrier to attach to.
+    // Whitespace- and paren-normalized so formatting changes cannot break the
+    // pin (prettier parenthesizes single arrow parameters).
+    const sendMpvCommand = shim.slice(shim.indexOf('function sendMpvCommand'));
+    const logArgs = sendMpvCommand
+        .slice(0, sendMpvCommand.indexOf('function queryProperty'))
+        .replace(/\s+/g, ' ');
+    assert(
+        /const logArgs = args\.map\( ?\(?arg\)? ?=> ?redact\(arg\) ?\)/.test(
+            logArgs,
+        ),
+        'sendMpvCommand must redact every logged arg via a direct redact() call',
+    );
+    assert(
+        !/arg\.includes\(/.test(logArgs),
+        'sendMpvCommand logging must not branch on arg content (not a taint barrier)',
+    );
 });
 
 test('e2e logs the test-user identity only through redact()', () => {
-  const e2e = fs.readFileSync('tests/e2e.live.mjs', 'utf8');
+    const e2e = fs
+        .readFileSync('tests/e2e.live.mjs', 'utf8')
+        .replace(/\s+/g, ' ');
 
-  // CodeQL js/clear-text-logging: the e2e test user's name/password come from
-  // process.env (E2E_USERNAME/E2E_PASSWORD), so every console sink that
-  // interpolates the identity must go through an explicit redact() call node —
-  // the same barrier as sendMpvCommand above (a runtime guard is not one).
-  const sinks = e2e.split('\n').filter(l => /console\.(log|error)\(/.test(l) && /testUser\.|E2E_USERNAME/.test(l));
-  assert(sinks.length >= 4, `expected env-identity log sinks in e2e.live.mjs, found ${sinks.length}`);
-  for (const l of sinks) {
-    assert(l.includes('redact('), `e2e log sink must wrap env-derived identity in redact(): ${l.trim()}`);
-  }
+    // CodeQL js/clear-text-logging: the e2e test user's name/password come from
+    // process.env (E2E_USERNAME/E2E_PASSWORD), so every console sink that
+    // interpolates the identity must go through an explicit redact() call node —
+    // the same barrier as sendMpvCommand above (a runtime guard is not one).
+    // Each console call is matched whole (balanced parens) on whitespace-
+    // normalized source, so line wrapping cannot move a sink out of its call.
+    const calls = e2e.match(
+        /console\.(?:log|error)\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)/g,
+    );
+    const identitySinks = (calls ?? []).filter((c) =>
+        /testUser\.|E2E_USERNAME/.test(c),
+    );
+    assert(
+        identitySinks.length >= 4,
+        `expected env-identity log sinks in e2e.live.mjs, found ${identitySinks.length}`,
+    );
+    for (const c of identitySinks) {
+        assert(
+            c.includes('redact('),
+            `e2e log sink must wrap env-derived identity in redact(): ${c.slice(0, 120)}`,
+        );
+    }
 });

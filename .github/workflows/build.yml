@@ -308,7 +308,8 @@ jobs:
           path: build/JellyfinMPVPlay-Linux-*-${{ matrix.arch }}-*.tar.gz
 
   release:
-    needs: [get-version, build-linux, build-linux-tray, build-windows, build-macos]
+    needs:
+      [get-version, build-linux, build-linux-tray, build-windows, build-macos]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
