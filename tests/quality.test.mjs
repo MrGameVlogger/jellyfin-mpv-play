@@ -844,6 +844,20 @@ test('the lock path logs its owner and handles orphaned instances safely', () =>
         shim.includes(t('parentPid: process.ppid')),
         'the lock file must record its parent pid for the orphan check',
     );
+
+    // BOTH lock writes must carry parentPid (the Windows review's find: the
+    // heartbeat fallback rewrite dropped it and the orphan check silently went
+    // inert after one failed touch). Floor of 2 = the initial write and the
+    // rewrite.
+    assert(
+        (shim.match(/parentPid:process\.ppid/g) || []).length >= 2,
+        'every lock write must record parentPid (initial write and heartbeat fallback rewrite)',
+    );
+    // EPERM is "alive": only ESRCH (no such process) may mark the parent gone.
+    assert(
+        shim.includes(t("parentError.code === 'ESRCH'")),
+        'the orphan check must treat only no-such-process as parent-gone (EPERM means alive)',
+    );
     assert(
         shim.includes(t('!CONFIG.headless && Number.isInteger(parentPid)')) &&
             shim.includes(t('parentPid > 1')),
