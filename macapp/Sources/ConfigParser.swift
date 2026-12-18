@@ -238,16 +238,19 @@ enum ConfigParser {
             .joined(separator: "\n")
     }
 
-    // Formats one item for the comma-separated settings field. Items
-    // containing a separator, a quote, or edge spaces are wrapped in single
-    // quotes (escaped like a JS string) so the field round-trips.
+    // Formats one item for the comma-separated settings field. Any item
+    // containing the separator (,), a quote (' or "), a control character,
+    // or edge spaces is wrapped in single quotes and backslash-escaped
+    // (escapeConfigValue) so splitConfigArray returns the original item.
+    // Bare output is reserved for items the splitter cannot misread: a quote
+    // anywhere in a bare item opens quoting mid-item and merges or shreds its
+    // neighbors. The old "#496: a quote in the middle stays bare" contract was
+    // asymmetric with the splitter and corrupted quotes; quotes now force the
+    // wrapped form.
     static func quoteForField(_ value: String) -> String {
-        // Bare is ambiguous only for commas, edge spaces, and text that LOOKS
-        // like wrapped quotes (the splitter would unquote it). A quote in the
-        // middle of an item extracts bare (#496 contract) and round-trips as-is.
-        let chars = Array(value)
-        let looksWrapped = chars.count >= 2 && chars[0] == chars[chars.count - 1] && (chars[0] == "'" || chars[0] == "\"")
-        if value.contains(",") || value != value.trimmingCharacters(in: .whitespaces) || looksWrapped {
+        if value.contains(",") || value.contains("'") || value.contains("\"")
+            || value != value.trimmingCharacters(in: .whitespaces)
+            || value.contains("\n") || value.contains("\r") || value.contains("\t") {
             return "'" + escapeConfigValue(value) + "'"
         }
         return value
@@ -256,28 +259,43 @@ enum ConfigParser {
     // Splits the comma-separated field back into items (inverse of the
     // extract join). Commas inside quotes never split; one layer of matching
     // edge quotes is unescaped and removed; bare items are kept as typed.
-    // A flag may contain spaces.
+    // Inside quotes a backslash escape pair (the extractor regex's \\.) is
+    // consumed as a unit, exactly like the extractor's quoted-item regex, so
+    // an escaped quote cannot close the item. A flag may contain spaces.
     static func splitConfigArray(_ text: String) -> [String] {
         var tokens: [String] = []
         var cur = ""
         var quote: Character? = nil
-        for ch in text {
+        let chars = Array(text)
+        var i = 0
+        while i < chars.count {
+            let ch = chars[i]
             if let q = quote {
+                if ch == "\\", i + 1 < chars.count {
+                    cur.append(ch)
+                    cur.append(chars[i + 1])
+                    i += 2
+                    continue
+                }
                 if ch == q { quote = nil }
                 cur.append(ch)
+                i += 1
                 continue
             }
             if ch == "'" || ch == "\"" {
                 quote = ch
                 cur.append(ch)
+                i += 1
                 continue
             }
             if ch == "," {
                 tokens.append(cur)
                 cur = ""
+                i += 1
                 continue
             }
             cur.append(ch)
+            i += 1
         }
         tokens.append(cur)
 
