@@ -101,9 +101,11 @@ enum ConfigParser {
 
     private static func randomBytes(_ count: Int) -> Data {
         var data = Data(count: count)
-        data.withUnsafeMutableBytes { ptr in
-            _ = SecRandomCopyBytes(kSecRandomDefault, count, ptr.baseAddress!)
+        let status = data.withUnsafeMutableBytes { ptr in
+            SecRandomCopyBytes(kSecRandomDefault, count, ptr.baseAddress!)
         }
+        // A failed entropy read must not silently yield a zero IV.
+        precondition(status == errSecSuccess, "SecRandomCopyBytes failed")
         return data
     }
 

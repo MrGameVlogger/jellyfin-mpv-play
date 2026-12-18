@@ -124,7 +124,7 @@ class HelpWindowController: NSWindowController {
         addKeybind("⌘L", "Show Logs")
         addKeybind("⌘,", "Settings")
         addKeybind("⌘I", "About")
-        addKeybind("⌘R", "Restart connection")
+        addKeybind("⌘R", "Restart (stops playback)")
         addKeybind("⌘/", "Help")
         addKeybind("⌘Q", "Quit")
         addSpacing(4)

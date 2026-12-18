@@ -143,8 +143,8 @@ class PreferencesWindowController: NSWindowController {
         apiKeyField = NSSecureTextField()
         apiKeyField.frame = NSRect(x: 130, y: yOffset, width: 410, height: 24)
         apiKeyField.setAccessibilityLabel("API Key")
-        apiKeyField.toolTip = "Optional. Jellyfin Dashboard \u{2192} API Keys. Media URLs in the MPV playlist use this instead of your login token, so a mid-session password change or token revocation can't kill the rest of the queue. Leave empty to use the login token."
-        apiKeyField.placeholderString = "Leave empty to use your login token"
+        apiKeyField.toolTip = "Optional. Jellyfin Dashboard \u{2192} API Keys. Media URLs in the MPV playlist use this instead of your login token, so a mid-session password change or token revocation can't kill the rest of the queue. An untouched field keeps the stored key; type to replace it."
+        apiKeyField.placeholderString = "Leave unchanged to keep the stored key"
         contentView.addSubview(apiKeyField)
         yOffset -= 36
 
@@ -534,7 +534,10 @@ class PreferencesWindowController: NSWindowController {
             var flags = mpvFlags.components(separatedBy: ",")
                 .map { $0.trimmingCharacters(in: .whitespaces) }
                 .filter { !$0.isEmpty }
-            if flags.count <= 1 {
+            // Whitespace splitting only when the input clearly holds several
+            // space-separated flags: a single flag whose value contains spaces
+            // (e.g. --user-agent=Foo Bar) must survive intact.
+            if flags.count <= 1 && !mpvFlags.contains(",") && mpvFlags.contains(" --") {
                 flags = mpvFlags.components(separatedBy: .whitespaces).filter { !$0.isEmpty }
             }
             let rendered = flags

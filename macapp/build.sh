@@ -84,7 +84,9 @@ curl -fL --retry 3 --retry-delay 2 "$NODE_URL" -o "$NODE_TMP/$NODE_TAR"
 
 # Verify SHA256 checksum (fixed-string match: dots in the filename are literal)
 CHECKSUM_URL="https://nodejs.org/dist/v$NODE_VERSION/SHASUMS256.txt"
-EXPECTED=$(curl -fsL --retry 3 --retry-delay 2 "$CHECKSUM_URL" | grep -F "$NODE_TAR" | awk '{print $1}')
+# || true so a download/no-match failure reaches the friendly error below
+# instead of pipefail exiting silently at this line.
+EXPECTED=$(curl -fsL --retry 3 --retry-delay 2 "$CHECKSUM_URL" | grep -F "$NODE_TAR" | awk '{print $1}' || true)
 ACTUAL=$(shasum -a 256 "$NODE_TMP/$NODE_TAR" | awk '{print $1}')
 if [ -z "$EXPECTED" ]; then
     echo "ERROR: Could not download SHASUMS256.txt (or no entry for $NODE_TAR)." >&2
