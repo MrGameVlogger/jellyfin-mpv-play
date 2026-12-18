@@ -80,6 +80,13 @@ function decryptConfigValue(value) {
         const token = new fernet.Token({ secret, token: body, ttl: 0 });
         return token.decode();
     } catch {
+        // Never log the value. Wrong machine identity or a corrupted token
+        // silently became a literal 'enc:…' password and a baffling 401 loop.
+        log(
+            'warn',
+            'auth',
+            '⚠️ Failed to decrypt enc: value (wrong machine or corrupted token) — using it as-is',
+        );
         return value;
     }
 }
@@ -1736,6 +1743,11 @@ async function handleMessage(sock, msg) {
                             );
                         }
                     } catch (e) {
+                        log(
+                            'warn',
+                            'queue',
+                            `⚠️ Queue expansion failed: ${e.message}`,
+                        );
                         playQueue = [...orderedItems];
                         queuePosition = startIndex;
                         log(
@@ -2786,7 +2798,7 @@ async function playMedia(itemId, startTicks) {
         args.push(...CONFIG.mpvFlags);
     }
 
-    log('info', 'mpv', '🔧 MPV arguments:', args.join(' '));
+    log('info', 'mpv', '🔧 MPV arguments:', redact(args.join(' ')));
 
     // Clear any stale IPC socket left behind by a previous crash
     try {
@@ -2858,12 +2870,6 @@ async function playMedia(itemId, startTicks) {
                     'info',
                     'mpv',
                     `🛑 MPV closed (code ${code}, signal: ${signal}) — normal for forced quit`,
-                );
-            } else if (code === 0) {
-                log(
-                    'info',
-                    'mpv',
-                    `🛑 MPV closed (code ${code}, signal: ${signal})`,
                 );
             } else {
                 log(
@@ -3374,12 +3380,15 @@ function killMpv() {
             // wrapper, and killing only the recorded PID left the real
             // player orphaned (found on the Windows test machine).
             try {
-                require('child_process').spawnSync('taskkill', [
+                const res = require('child_process').spawnSync('taskkill', [
                     '/pid',
                     String(mpvProcess.pid),
                     '/T',
                     '/F',
                 ]);
+                if (res.error || res.status !== 0) {
+                    mpvProcess.kill();
+                }
             } catch (e) {
                 try {
                     mpvProcess.kill();
@@ -3465,60 +3474,71 @@ function queryProperty(property, timeoutMs = 5000) {
 
 function startProgressPoll() {
     stopProgressPoll();
+    let pollBusy = false;
     progressPollTimer = setInterval(async () => {
-        if (!currentItemId) return;
+        if (pollBusy) return;
+        pollBusy = true;
+        try {
+            if (!currentItemId) return;
 
-        if (isPlayingNext && Date.now() - isPlayingNextTimestamp > 30000) {
-            log('warn', 'queue', '⚠️ isPlayingNext stuck for 30s, resetting');
-            isPlayingNext = false;
-        }
-
-        const pos = await queryProperty('time-pos');
-        const dur = await queryProperty('duration');
-        if (typeof pos === 'number') currentPositionSeconds = pos;
-        if (typeof dur === 'number') {
-            currentDuration = dur;
-        } else if (pos === null) {
-            currentDuration = 0;
-        }
-        if (introSegments.length > 0) {
-            checkIntroSegment(
-                Math.round(currentPositionSeconds * TICKS_PER_SECOND),
-            );
-        }
-        if (
-            !nextUpShown &&
-            !isMpvPaused &&
-            currentDuration > 0 &&
-            currentPositionSeconds >= currentDuration - 10 &&
-            currentEpisodeInfo?.nextEpisode
-        ) {
-            nextUpShown = true;
-            const next = currentEpisodeInfo.nextEpisode;
-            const title = `${currentEpisodeInfo.seriesName} - ${next.ParentIndexNumber}x${next.IndexNumber} - ${next.Name}`;
-            log('info', 'queue', `Next up: ${title}`);
-            showSkipOsd(`Next up: ${title}`);
-        }
-        if (
-            currentDuration > 0 &&
-            currentPositionSeconds >= currentDuration - 1 &&
-            !isPlayingNext &&
-            currentItemId
-        ) {
-            const isLastInPlaylist = queuePosition >= playQueue.length - 1;
-            if (isLastInPlaylist) {
+            if (isPlayingNext && Date.now() - isPlayingNextTimestamp > 30000) {
                 log(
-                    'info',
+                    'warn',
                     'queue',
-                    `🎬 Near end of last item (${currentPositionSeconds.toFixed(1)}s / ${currentDuration.toFixed(1)}s), querying NextUp`,
+                    '⚠️ isPlayingNext stuck for 30s, resetting',
                 );
-                markItemAsWatched(currentItemId);
-                reportPlaybackStop(
-                    currentItemId,
+                isPlayingNext = false;
+            }
+
+            const pos = await queryProperty('time-pos');
+            const dur = await queryProperty('duration');
+            if (typeof pos === 'number') currentPositionSeconds = pos;
+            if (typeof dur === 'number') {
+                currentDuration = dur;
+            } else if (pos === null) {
+                currentDuration = 0;
+            }
+            if (introSegments.length > 0) {
+                checkIntroSegment(
                     Math.round(currentPositionSeconds * TICKS_PER_SECOND),
                 );
-                playNextEpisode();
             }
+            if (
+                !nextUpShown &&
+                !isMpvPaused &&
+                currentDuration > 0 &&
+                currentPositionSeconds >= currentDuration - 10 &&
+                currentEpisodeInfo?.nextEpisode
+            ) {
+                nextUpShown = true;
+                const next = currentEpisodeInfo.nextEpisode;
+                const title = `${currentEpisodeInfo.seriesName} - ${next.ParentIndexNumber}x${next.IndexNumber} - ${next.Name}`;
+                log('info', 'queue', `Next up: ${title}`);
+                showSkipOsd(`Next up: ${title}`);
+            }
+            if (
+                currentDuration > 0 &&
+                currentPositionSeconds >= currentDuration - 1 &&
+                !isPlayingNext &&
+                currentItemId
+            ) {
+                const isLastInPlaylist = queuePosition >= playQueue.length - 1;
+                if (isLastInPlaylist) {
+                    log(
+                        'info',
+                        'queue',
+                        `🎬 Near end of last item (${currentPositionSeconds.toFixed(1)}s / ${currentDuration.toFixed(1)}s), querying NextUp`,
+                    );
+                    markItemAsWatched(currentItemId);
+                    reportPlaybackStop(
+                        currentItemId,
+                        Math.round(currentPositionSeconds * TICKS_PER_SECOND),
+                    );
+                    playNextEpisode();
+                }
+            }
+        } finally {
+            pollBusy = false;
         }
     }, 1000);
 }
@@ -3771,6 +3791,9 @@ function handleMpvEvent(event) {
             newPos < playQueue.length &&
             newPos !== queuePosition
         ) {
+            // Observed navigation counts too: the stale loadExternalStreams
+            // window can otherwise reopen across a natural EOF.
+            invalidateFileGeneration();
             // Resolve the playing item from the PLAYLIST ENTRY, not playQueue[newPos]:
             // playlist reorders (SetShuffleQueue, playlist-shuffle) shift indexes
             // without changing the playing file, and the two lists may even be in
@@ -3905,8 +3928,9 @@ function handleMpvEvent(event) {
         if (currentItemId && !isPlayingNext) {
             // mpv played this file to its end: the episode COMPLETED, whatever
             // Jellyfin's (possibly wrong) runtime metadata thinks. Mark watched
-            // and stop at 0 ticks — reportPlaybackStop sends 0 for completed
-            // items so no resume position survives the UserData write.
+            // and report the stop at/over runtime: reportPlaybackStop sends
+            // max(pos, runtime) for completed items so UpdatePlayState zeroes the
+            // position AND sets playedToCompletion (the scrobbler contract).
             markItemAsWatched(currentItemId);
             reportPlaybackStop(
                 currentItemId,
@@ -4745,7 +4769,7 @@ async function pushOscState(hasMedia = true) {
     // Query results are mpv per-type track ids (or false when disabled) — translate
     // back to Jellyfin stream indices so the OSC track list ids/selected flags line up.
     const activeSub = currentSid !== null ? currentSid : currentSubtitleTrack;
-    const activeAudio = currentAid !== null ? currentAid : null;
+    const activeAudio = currentAid !== null ? currentAid : currentAudioTrack;
     const activeSubJf =
         activeSub === false || activeSub === 'no' || activeSub === -1
             ? -1
