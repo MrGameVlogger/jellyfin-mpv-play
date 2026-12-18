@@ -1,4 +1,9 @@
 import { test } from 'node:test';
+
+// Whitespace-tight view of a source file: pins below match code SHAPES, and a
+// formatter re-wrap must never flip a pin's verdict (nor let a negative pin
+// silently become vacuous).
+const tight = (s) => s.replace(/\s+/g, '');
 import assert from 'node:assert';
 import fs from 'fs';
 import path from 'path';
@@ -327,14 +332,14 @@ test('regression guards for verified mpv and Jellyfin semantics', () => {
     // mpv 0.41. Use loadfile replace + insert-at (loadNewQueue) or keep the
     // current entry and insert around it (SetShuffleQueue).
     assert(
-        !shim.includes("set_property', ['playlist-pos'"),
+        !tight(shim).includes("set_property',['playlist-pos'"),
         'set_property playlist-pos is not guaranteed to start playback — use playlist-play-index',
     );
 
     // mpv has no runtime shuffle property; --shuffle only applies at load time.
     // Verified on mpv 0.41: playlist-shuffle / playlist-unshuffle do the work.
     assert(
-        !shim.includes("set_property', ['shuffle'"),
+        !tight(shim).includes("set_property',['shuffle'"),
         'set_property shuffle is a no-op — use playlist-shuffle / playlist-unshuffle',
     );
 
@@ -342,7 +347,7 @@ test('regression guards for verified mpv and Jellyfin semantics', () => {
     // not bind — Jellyfin then ignores the includeSegmentTypes filter. Verified
     // against a live Jellyfin 12.2 server.
     assert(
-        shim.includes('paramsSerializer: { indexes: null }'),
+        tight(shim).includes('paramsSerializer:{indexes:null}'),
         'MediaSegments query must use repeated keys (paramsSerializer indexes: null)',
     );
 
@@ -359,7 +364,7 @@ test('regression guards for verified mpv and Jellyfin semantics', () => {
     // carry the ApiKey token) in the stock OSC playlist.
     assert(
         shim.includes('function buildQueueM3u') &&
-            shim.includes("sendMpvCommand('loadlist'"),
+            tight(shim).includes("sendMpvCommand('loadlist'"),
         'queue loads must go through titled M3U playlists (loadlist) for the stock OSC',
     );
 
@@ -367,8 +372,8 @@ test('regression guards for verified mpv and Jellyfin semantics', () => {
     // sub-add/audio-add a movie whose subs are all external has no subtitle tracks
     // in mpv at all.
     assert(
-        shim.includes("sendMpvCommand('sub-add'") &&
-            shim.includes("sendMpvCommand('audio-add'"),
+        tight(shim).includes("sendMpvCommand('sub-add'") &&
+            tight(shim).includes("sendMpvCommand('audio-add'"),
         'external streams must be added to mpv via sub-add/audio-add',
     );
 
@@ -386,7 +391,7 @@ test('regression guards for verified mpv and Jellyfin semantics', () => {
     // in-flight progress POST. Verified in a live session: the server kept showing
     // the movie as playing after a clean quit.
     assert(
-        /function reportPlaybackProgress[\s\S]{0,200}isStoppingPlayback/.test(
+        /function reportPlaybackProgress[\s\S]{0,400}isStoppingPlayback/.test(
             shim,
         ),
         'reportPlaybackProgress must be suppressed while stopping',
@@ -427,7 +432,7 @@ test('regression guards for verified mpv and Jellyfin semantics', () => {
     // sends). Verified live: fast-skip corrupted the new file's track list.
     assert(
         /fileLoadGeneration/.test(shim) &&
-            /loadExternalStreams\(itemId, fileGen\)/.test(shim) &&
+            /loadExternalStreams\(itemId,fileGen\)/.test(tight(shim)) &&
             shim.split('invalidateFileGeneration()').length - 1 >= 5,
         'external stream loading must be generation-guarded AND invalidated at navigation time',
     );
@@ -441,7 +446,7 @@ test('regression guards for verified mpv and Jellyfin semantics', () => {
     // Jellyfin's stop handler writes UserData, so a racing fire-and-forget delete
     // gets undone and the item is left with progress again.
     assert(
-        /chainReport\(\(\) => markItemAsUnwatched/.test(shim),
+        /chainReport\(\s*\(\)\s*=>\s*markItemAsUnwatched/.test(shim),
         'unwatched-quit delete must be chained after the stop report',
     );
 
@@ -479,7 +484,7 @@ test('media stream URLs carry a stable credential, not the session token', () =>
     // fallback) is the only acceptable credential there. Verified against a
     // live log: an invalidated token 401'd every remaining queue entry.
     assert(
-        /function mediaApiKey[\s\S]{0,200}CONFIG\.apiKey \|\| accessToken/.test(
+        /function\s+mediaApiKey[\s\S]{0,400}CONFIG\.apiKey\s*\|\|\s*accessToken/.test(
             shim,
         ),
         'media URLs must use mediaApiKey() (config.apiKey with token fallback)',

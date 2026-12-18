@@ -70,7 +70,9 @@ test('doubled-prefix tokens are healed on read and on Settings save', () => {
     );
     const shim = fs.readFileSync('shim.js', 'utf8');
     assert(
-        shim.includes("while (body.startsWith('enc:')) body = body.slice(4);"),
+        shim
+            .replace(/\s+/g, '')
+            .includes("while(body.startsWith('enc:'))body=body.slice(4);"),
         'decryptConfigValue must strip repeated enc: prefixes before fernet decode',
     );
 });

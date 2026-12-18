@@ -50,48 +50,50 @@ test('log function exists and has correct signature', () => {
     );
 });
 
-test('new log lines do not conflict with existing contracts', () => {
+test('log() message literals never embed a contract by accident', () => {
     const shim = fs.readFileSync('shim.js', 'utf8');
 
-    const newPatterns = [
-        'Found',
-        'intro/outro segment',
-        'Auto-skip',
-        'Press S to skip',
-        'Next up:',
-        'Connected to Jellyfin',
-        'Connection lost',
-    ];
-
-    const contractPatterns = [
-        'WebSocket connection established',
-        'Episode detected:',
-        'Starting episode:',
-        'Starting next episode:',
-        'Starting previous episode:',
-        'File loaded by MPV',
-        'Playback paused',
-        'Playback resumed',
-        'No more episodes',
-        'Closing application',
-        'MPV closed',
-    ];
-
-    for (const newPattern of newPatterns) {
-        for (const contract of contractPatterns) {
-            if (newPattern !== contract) {
-                assert(
-                    !(
-                        newPattern.includes(contract) ||
-                        contract.includes(newPattern)
-                    ),
-                    `Potential conflict: "${newPattern}" vs "${contract}"`,
-                );
-            }
+    // The old version of this test compared two hardcoded lists to each other
+    // and could never fail. This pins how many log() message literals embed
+    // each frozen contract string (captured from the code as of v1.19.x): a
+    // new log line that accidentally contains a contract substring raises the
+    // count and fails here, which is what the contract needs (the parsers
+    // match with contains() and would double-fire).
+    const flat = shim
+        .replace(/\/\*[\s\S]*?\*\//g, ' ')
+        .replace(/\/\/[^\n]*/g, ' ')
+        .replace(/\s+/g, ' ');
+    const messages = new Set();
+    for (const call of flat.matchAll(/log\((?:[^()]|\([^()]*\))*\)/g)) {
+        for (const q of call[0].matchAll(/'([^']*)'|`([^`]*)`/g)) {
+            messages.add((q[1] ?? q[2]).replace(/\\n/g, ' '));
         }
     }
-});
 
+    const expectedSites = {
+        'WebSocket connection established': 1,
+        'Episode detected:': 1,
+        'Starting episode:': 1,
+        'Starting next episode:': 3,
+        'Starting previous episode:': 2,
+        'File loaded by MPV': 1,
+        'Playback paused': 1,
+        'Playback resumed': 1,
+        'No more episodes': 1,
+        'Closing application': 1,
+        'MPV closed': 3,
+        'Process terminated': 0,
+    };
+    for (const [contract, count] of Object.entries(expectedSites)) {
+        const hits = [...messages].filter((m) => m.includes(contract));
+        assert.strictEqual(
+            hits.length,
+            count,
+            `contract "${contract}" is embedded in ${hits.length} log message literal(s), expected ${count}. ` +
+                `A new log line must not embed a contract substring (the parsers use contains()): ${JSON.stringify(hits)}`,
+        );
+    }
+});
 test('all platform apps parse the log line contracts', () => {
     // The strings are frozen: macapp, linuxapp, and winapp each parse the same
     // stdout contract from the shim. If shim.js emits a new state line, all three
