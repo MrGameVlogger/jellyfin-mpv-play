@@ -200,6 +200,34 @@ def strip_comments(text: str) -> str:
     return "\n".join(result)
 
 
+def _outside_quote_mask(text: str):
+    """Per-character True where text is OUTSIDE a string literal.
+
+    Anchor scanning must not see key mentions inside values ('see v: 1' must
+    not shadow the real v: key) - same quote machine as strip_comments.
+    """
+    mask = [True] * len(text)
+    quote = None
+    i = 0
+    while i < len(text):
+        ch = text[i]
+        if quote is not None:
+            mask[i] = False
+            if ch == "\\" and i + 1 < len(text):
+                mask[i + 1] = False
+                i += 2
+                continue
+            if ch == quote:
+                quote = None
+            i += 1
+            continue
+        if ch in "'\"":
+            quote = ch
+            mask[i] = False
+        i += 1
+    return mask
+
+
 def extract_value(text: str, key: str) -> str:
     """Extracts a config value by key. Handles strings, arrays, booleans,
     numbers, and bare URLs."""
@@ -207,10 +235,14 @@ def extract_value(text: str, key: str) -> str:
     anchor = r"(?<![A-Za-z0-9_])" + re.escape(key) + r":"
     # LAST anchor wins: the config is a JS object literal where a later key
     # overwrites an earlier one, so the UI must show what the shim reads.
-    anchors = list(re.finditer(anchor, stripped))
+    # Anchors inside string literals are ignored (a key mention in a later
+    # value must not shadow the real key), and the value must start on the
+    # key's own line (every writer emits one line per key).
+    mask = _outside_quote_mask(stripped)
+    anchors = [m for m in re.finditer(anchor, stripped) if mask[m.start()]]
     if not anchors:
         return ""
-    tail = stripped[anchors[-1].end() :]
+    tail = stripped[anchors[-1].end() :].split("\n", 1)[0]
     m = re.match(r"\s*(.*)", tail)
     rest = m.group(1).strip() if m else ''
 

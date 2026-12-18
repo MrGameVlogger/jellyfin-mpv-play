@@ -126,6 +126,41 @@ public static class ConfigParser
         return string.Join("\n", result);
     }
 
+    /// <summary>Per-character true where text is OUTSIDE a string literal.
+    /// Anchor scanning must not see key mentions inside values ('see v: 1'
+    /// must not shadow the real v: key) - same quote machine as StripComments.</summary>
+    private static bool[] OutsideQuoteMask(string text)
+    {
+        var mask = new bool[text.Length];
+        for (int i = 0; i < text.Length; i++) mask[i] = true;
+        char? quote = null;
+        int j = 0;
+        while (j < text.Length)
+        {
+            char ch = text[j];
+            if (quote != null)
+            {
+                mask[j] = false;
+                if (ch == '\\' && j + 1 < text.Length)
+                {
+                    mask[j + 1] = false;
+                    j += 2;
+                    continue;
+                }
+                if (ch == quote) quote = null;
+                j += 1;
+                continue;
+            }
+            if (ch == '\'' || ch == '"')
+            {
+                quote = ch;
+                mask[j] = false;
+            }
+            j += 1;
+        }
+        return mask;
+    }
+
     /// <summary>Extracts a config value by key. Handles strings, arrays, booleans, numbers, and bare URLs.</summary>
     public static string ExtractValue(string text, string key)
     {
@@ -133,12 +168,22 @@ public static class ConfigParser
         string anchor = @"(?<![A-Za-z0-9_])" + Regex.Escape(key) + @":";
         // LAST anchor wins: the config is a JS object literal where a later key
         // overwrites an earlier one, so the UI must show what the shim reads.
-        var anchors = Regex.Matches(stripped, anchor);
-        if (anchors.Count == 0)
+        // Anchors inside string literals are ignored (a key mention in a later
+        // value must not shadow the real key), and the value must start on the
+        // key's own line (every writer emits one line per key).
+        bool[] mask = OutsideQuoteMask(stripped);
+        MatchCollection found = Regex.Matches(stripped, anchor);
+        Match last = null;
+        foreach (Match cand in found)
+        {
+            if (mask[cand.Index]) last = cand;
+        }
+        if (last == null)
         {
             return "";
         }
-        string tail = stripped.Substring(anchors[^1].Index + anchors[^1].Length);
+        string tailAll = stripped.Substring(last.Index + last.Length);
+        string tail = tailAll.Split('\n')[0];
         Match m = Regex.Match(tail, @"\s*(.*)");
         string rest = m.Success ? m.Groups[1].Value.Trim() : "";
 

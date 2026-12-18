@@ -761,7 +761,14 @@ async function discoverItems() {
             SortBy: 'Random',
             Fields: 'MediaStreams,RunTimeTicks',
         });
-        if (wide.status === 200) {
+        // Same contract as the paginated loop above: a failed fetch must not
+        // silently look like a missing fixture (issue #505).
+        if (wide.status !== 200 || !wide.data) {
+            throw new Error(
+                `multiTrack wide search failed (HTTP ${wide.status}) - refusing to treat it as a missing fixture`,
+            );
+        }
+        {
             for (const it of wide.data.Items || []) {
                 if (!(it.ParentIndexNumber > 0)) continue;
                 const streams = it.MediaStreams || [];
