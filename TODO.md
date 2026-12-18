@@ -42,7 +42,7 @@ Features, bugs, and improvements planned for Jellyfin MPV Play.
 | Apple HIG compliance (macOS)        | v1.12.0  | Main menu, Settings naming, dialog button order, setup wizard escapes                                           |
 | Movies/music Now Playing            | v1.12.0  | Title and controls now populate for non-episode items                                                           |
 | Config save safety (macOS)          | v1.12.0  | Settings panel merges instead of overwriting; preserves comments and unrecognized keys                          |
-| Live E2E test suite                 | v1.12.0  | 25 automated tests against real Jellyfin + real mpv (`npm run test:e2e`)                                        |
+| Live E2E test suite                 | v1.12.0  | Over 35 automated tests against real Jellyfin + real mpv (`npm run test:e2e`)                                        |
 | Orphaned mpv reaper                 | v1.12.3  | Quits leftover mpv processes on startup from crashed runs                                                       |
 | Presence WebSocket                  | v1.13.0  | Second WS connection keeps web UI cast alive across single-socket drops                                         |
 | Dead-connection watchdog            | v1.13.0  | Protocol pings every 15s, force-close after 35s of silence                                                      |
@@ -65,8 +65,24 @@ Features, bugs, and improvements planned for Jellyfin MPV Play.
 | AudioBook/Trailer playback          | v1.18.0  | Both added to playable types                                                                                    |
 | arm64 Linux bundle                  | v1.18.0  | Pre-built tray bundles for x86_64 and arm64                                                                     |
 | arm64 libatomic bundling            | v1.18.1  | arm64 tray bundle ships `libatomic.so.1` (was x86_64-only)                                                      |
+| Encrypted config.js secrets (Fernet/AES)   | v1.18.2  | Passwords and API keys encrypted at rest; `chmod 600`; auth timeout fix                                          |
+| Reconnect-storm and Fernet TTL fixes       | v1.18.3  | Duplicate sessions self-heal; old encrypted configs decrypt again                                                |
+| Native Windows tray app + installer        | v1.19.0  | Full parity with macOS/Linux: wizard, settings, log viewer, toasts, Start with Windows                           |
+| Cross-platform settings fixes              | v1.19.0  | Secret round-trip rule; `wsPresenceSocket` checkbox in macOS/Linux settings; instance-lock heartbeat              |
+| Windows MPV lifecycle fixes                | v1.19.0  | Orphaned mpv on quit, named-pipe readiness killing healthy players, false crash logs                             |
+| Full-repo audit fixes                      | v1.19.0+ | Linux Settings crash, stale-async queue duplication, shared IPC socket, Windows/Python encoding fix              |
 
 ---
+
+## Known issues
+
+- Rapid playback transitions can race: the info-fetch continuations in the
+  `playlist-pos` transition block and `playNextEpisode`/`playPreviousEpisode`
+  capture the live `currentItemId` at resolve time (audit F-2/F-3). Needs
+  captured-id guards like the generation-token pattern.
+- `pendingSubtitleStreamIndex` can leak into `requestedSubtitleStreamIndex`
+  when `loadNewQueue` aborts (audit F-4), and abort paths leave the old item
+  playing with reporting anchored to nothing (audit F-5).
 
 ## Not Our Bug
 
