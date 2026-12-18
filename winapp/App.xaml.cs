@@ -42,6 +42,11 @@ public partial class App : Application
 
         ApplyCommandLineConfig(e.Args);
 
+        // An autostart entry written by an older copy (portable folder, moved
+        // install) would keep launching that copy forever. Core.Startup
+        // qualifies: bare Startup binds to Application.Startup in this class.
+        Core.Startup.RepairPath();
+
         var notifications = new NotificationManager();
         _node = new NodeProcessManager();
         _logViewer = new LogViewerWindow();

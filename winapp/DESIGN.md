@@ -296,6 +296,8 @@ No other notification paths.
 
 The `Start with Windows` menu item and Settings checkbox write or remove an HKCU `Software\Microsoft\Windows\CurrentVersion\Run` value named `JellyfinMpvPlay` holding the quoted path to the exe. Checked state is read on every menu open. No admin rights needed.
 
+On launch the app re-points an existing value at the running exe, so an upgrade from portable to installed (or a moved install folder) keeps autostart on the current copy instead of the old one. The copy you run owns autostart, which is what the checkbox writes anyway. A removed value stays removed.
+
 ## Packaging and CI
 
 ### build.ps1
