@@ -797,6 +797,30 @@ test('prettier ignores every build output a test run leaves behind', () => {
     }
 });
 
+test('an upgrade preserves the Start with Windows setting', () => {
+    // #517: the uninsdeletevalue registry entries fire on Inno's upgrade path
+    // too (the old version's uninstaller runs) and cleared the user's live
+    // preference. The installer captures the value before install and restores
+    // it after, re-pointed at this install's exe. Layout-proof views again.
+    const t = (x) => x.replace(/\s+/g, '');
+    const iss = t(fs.readFileSync('winapp/installer.iss', 'utf8'));
+    assert(
+        iss.includes('InitializeSetup():Boolean;') &&
+            iss.includes(
+                t(
+                    "HadRunValue := RegValueExists(HKCU, 'Software\\Microsoft\\Windows\\CurrentVersion\\Run', 'JellyfinMpvPlay');",
+                ),
+            ),
+        'the installer must capture the Run value before install (#517)',
+    );
+    assert(
+        iss.includes('if(CurStep=ssPostInstall)andHadRunValue') &&
+            iss.includes('RegWriteStringValue(') &&
+            iss.includes('JellyfinMpvPlay.exe'),
+        'the installer must restore the captured value after install (#517)',
+    );
+});
+
 test('the lock path logs its owner and handles orphaned instances safely', () => {
     // The v1.19.1 round's lock-race incident: the dialog was the only evidence
     // (the log stopped after "Starting..."), and a live-but-orphaned shim
