@@ -451,6 +451,16 @@ test('regression guards for verified mpv and Jellyfin semantics', () => {
             /gen !== playCommandGeneration/.test(shim),
         'the Play handler must be supersession-guarded (generation check)',
     );
+    // The instance lock must not trust mtime alone (sleep/wake makes a live
+    // owner's lock look stale) and must not clobber a live owner's lock.
+    assert(
+        /isSameProcess\(lockData\)/.test(shim),
+        'lock stealing requires proven PID reuse (process start time), not stale mtime',
+    );
+    assert(
+        /ownsLock = false/.test(shim) && /if \(ownsLock\)/.test(shim),
+        "a duplicate instance must not overwrite the running owner's lock",
+    );
 
     // "Quit and Mark Unwatched" must DELETE user data AFTER the stop report —
     // Jellyfin's stop handler writes UserData, so a racing fire-and-forget delete

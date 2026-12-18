@@ -5450,6 +5450,47 @@ function reapOrphanedMpv() {
     });
 }
 
+// Tells an asleep owner (a live process whose lock mtime went stale across a
+// sleep/wake — the heartbeat is timer-driven and does not run while the machine
+// sleeps) from PID reuse (a live but DIFFERENT process). Compares the OS
+// process start time against the started stamp the owner recorded in the lock.
+// Inconclusive results return true: fail-safe, a live process never loses its
+// lock to a guess.
+function isSameProcess(lockData) {
+    try {
+        const started = Date.parse(lockData.started);
+        if (!Number.isFinite(started)) return true;
+        const { execFileSync } = require('child_process');
+        if (process.platform === 'win32') {
+            const out = execFileSync(
+                'powershell',
+                [
+                    '-NoProfile',
+                    '-Command',
+                    `(Get-Process -Id ${lockData.pid}).StartTime.ToFileTimeUtc()`,
+                ],
+                { encoding: 'utf8', timeout: 3000 },
+            );
+            // FILETIME: 100ns ticks since 1601-01-01 -> epoch ms.
+            const procStart = Number(out.trim()) / 1e4 - 11644473600000;
+            return Number.isFinite(procStart)
+                ? Math.abs(procStart - started) < 120000
+                : true;
+        }
+        const out = execFileSync(
+            'ps',
+            ['-o', 'lstart=', '-p', String(lockData.pid)],
+            { encoding: 'utf8', timeout: 3000 },
+        );
+        const procStart = Date.parse(out.trim());
+        return Number.isFinite(procStart)
+            ? Math.abs(procStart - started) < 120000
+            : true;
+    } catch {
+        return true;
+    }
+}
+
 async function main() {
     log('info', 'main', '\n🚀 Starting Jellyfin MPV Shim...\n');
 
@@ -5471,6 +5512,8 @@ async function main() {
     // conhost), which raised a false duplicate-instance dialog.
     const LOCK_HEARTBEAT_MS = 5000;
     const LOCK_STALE_MS = 25000;
+    const lockStarted = new Date().toISOString();
+    let ownsLock = true;
     try {
         if (fs.existsSync(lockFile)) {
             const lockData = JSON.parse(fs.readFileSync(lockFile, 'utf8'));
@@ -5478,8 +5521,26 @@ async function main() {
             try {
                 process.kill(lockData.pid, 0); // Signal 0 checks if process exists
                 const lockAge = Date.now() - fs.statSync(lockFile).mtimeMs;
-                if (lockAge > LOCK_STALE_MS) {
-                    // A live PID but a silent lock: stale, or a reused PID.
+                if (
+                    lockAge > LOCK_STALE_MS &&
+                    !isSameProcess(lockData) &&
+                    lockData.pid !== process.pid
+                ) {
+                    // A live PID with a silent lock is NOT enough to steal: after
+                    // sleep/wake the wall clock outruns the heartbeat and a live
+                    // owner's lock looks stale. Steal only when the live process
+                    // is provably not the one that wrote this lock (PID reuse).
+                    log(
+                        'warn',
+                        'main',
+                        `⚠️ Stale lock from a reused PID (${lockData.pid}) — taking over`,
+                    );
+                    fs.unlinkSync(lockFile);
+                } else if (
+                    lockAge > LOCK_STALE_MS &&
+                    lockData.pid === process.pid
+                ) {
+                    // Our own crashed predecessor's lock (same PID recycled to us).
                     fs.unlinkSync(lockFile);
                 } else if (allowDuplicates) {
                     log(
@@ -5487,6 +5548,9 @@ async function main() {
                         'main',
                         `ℹ️ Another instance is running (PID: ${lockData.pid}), --allow-duplicates specified`,
                     );
+                    // Keep the running owner's lock: overwriting it would leave
+                    // neither instance protected once one exits.
+                    ownsLock = false;
                 } else {
                     const message = `Another instance is already running.\n\nConfig: ${configFile}\nPID: ${lockData.pid}\nStarted: ${lockData.started}\n\nWhat would you like to do?`;
                     const shouldContinue =
@@ -5504,6 +5568,7 @@ async function main() {
                         'main',
                         'ℹ️ User chose to continue with duplicate instance',
                     );
+                    ownsLock = false;
                 }
             } catch (e) {
                 // Process not running, stale lock file
@@ -5514,26 +5579,53 @@ async function main() {
         // Ignore lock file errors
     }
 
-    // Write lock file
-    try {
-        fs.writeFileSync(
-            lockFile,
-            JSON.stringify({
-                pid: process.pid,
-                config: configFile,
-                started: new Date().toISOString(),
-            }),
-        );
-    } catch (e) {
-        // Ignore lock file errors
+    // Write lock file (owner only: --allow-duplicates keeps the running
+    // owner's lock instead of clobbering it).
+    if (ownsLock) {
+        try {
+            fs.writeFileSync(
+                lockFile,
+                JSON.stringify({
+                    pid: process.pid,
+                    config: configFile,
+                    started: lockStarted,
+                }),
+            );
+        } catch (e) {
+            // Ignore lock file errors
+        }
     }
 
     // Heartbeat the lock while we live so a restarted instance can trust it
     // even after the OS reuses our PID. unref() keeps the process exitable.
+    // A failed touch falls back to a full rewrite and warns once: silently
+    // missing heartbeats is what makes a live lock look stale.
+    let lockHeartbeatWarned = false;
     const lockHeartbeat = setInterval(() => {
+        if (!ownsLock) return;
         try {
             fs.utimesSync(lockFile, new Date(), new Date());
-        } catch (e) {}
+        } catch (e) {
+            try {
+                fs.writeFileSync(
+                    lockFile,
+                    JSON.stringify({
+                        pid: process.pid,
+                        config: configFile,
+                        started: lockStarted,
+                    }),
+                );
+            } catch (e2) {
+                if (!lockHeartbeatWarned) {
+                    lockHeartbeatWarned = true;
+                    log(
+                        'warn',
+                        'main',
+                        `⚠️ Could not refresh the instance lock: ${e2.message}`,
+                    );
+                }
+            }
+        }
     }, LOCK_HEARTBEAT_MS);
     if (lockHeartbeat.unref) lockHeartbeat.unref();
 
