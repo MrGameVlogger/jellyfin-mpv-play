@@ -5,9 +5,6 @@ module.exports = {
     // Your Jellyfin username
     username: '',
 
-    // Hand-editing note: string values follow JavaScript escape rules -
-    // a Windows path like 'C:\tools\new' contains a TAB and a NEWLINE after
-    // require(). Use forward slashes (C:/tools/new) or double the backslashes.
     // Your Jellyfin password (leave empty for passwordless accounts)
     password: '',
 
