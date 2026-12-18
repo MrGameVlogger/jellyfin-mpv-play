@@ -467,6 +467,16 @@ test('regression guards for verified mpv and Jellyfin semantics', () => {
         ),
         'the IPC-connect loader must re-check queueLoadGeneration after its info fetch',
     );
+    assert(
+        /transitionGeneration/.test(shim) &&
+            /tgen !== transitionGeneration/.test(shim),
+        'transition continuations must be supersession-guarded (generation check)',
+    );
+    assert(
+        /playCommandGeneration/.test(shim) &&
+            /gen !== playCommandGeneration/.test(shim),
+        'the Play handler must be supersession-guarded (generation check)',
+    );
 
     // "Quit and Mark Unwatched" must DELETE user data AFTER the stop report —
     // Jellyfin's stop handler writes UserData, so a racing fire-and-forget delete
