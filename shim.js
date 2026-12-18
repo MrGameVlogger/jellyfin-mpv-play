@@ -5596,7 +5596,36 @@ async function main() {
                     // neither instance protected once one exits.
                     ownsLock = false;
                 } else {
-                    const message = `Another instance is already running.\n\nConfig: ${configFile}\nPID: ${lockData.pid}\nStarted: ${lockData.started}\n\nRun this instance alongside it anyway?`;
+                    // Name the owner first: the dialog used to be the only
+                    // evidence and the log stopped after "Starting...", which
+                    // made a lock race undiagnosable from the log alone.
+                    log(
+                        'warn',
+                        'main',
+                        `⚠️ Another instance is running (PID: ${lockData.pid}, started: ${lockData.started}, config: ${lockData.config || configFile})`,
+                    );
+                    // Orphan detection: an app-spawned shim whose parent app is
+                    // provably gone is a leftover from a force-quit, not a
+                    // healthy owner. Headless shims are user-managed (nohup /
+                    // systemd) and are never called orphans. Pid-only parent
+                    // liveness errs safely: a recycled parent PID reads alive
+                    // and we keep today's behavior, never the reverse.
+                    const parentPid = lockData.parentPid;
+                    let orphaned = false;
+                    if (
+                        !CONFIG.headless &&
+                        Number.isInteger(parentPid) &&
+                        parentPid > 1
+                    ) {
+                        try {
+                            process.kill(parentPid, 0);
+                        } catch {
+                            orphaned = true;
+                        }
+                    }
+                    const message = orphaned
+                        ? `An instance from a previous session is still running.\n\nConfig: ${configFile}\nPID: ${lockData.pid}\nStarted: ${lockData.started}\n\nIts parent process is gone (the app that started it was force-quit or crashed).\n\nStop the old instance and run this one?\n\nYes = stop the old instance and run this one\nNo = exit this one`
+                        : `Another instance is already running.\n\nConfig: ${configFile}\nPID: ${lockData.pid}\nStarted: ${lockData.started}\n\nRun this instance alongside it anyway?`;
                     const shouldContinue =
                         await showDuplicateInstanceDialog(message);
                     if (!shouldContinue) {
@@ -5607,12 +5636,42 @@ async function main() {
                         );
                         process.exit(0);
                     }
-                    log(
-                        'info',
-                        'main',
-                        'ℹ️ User chose to continue with duplicate instance',
-                    );
-                    ownsLock = false;
+                    if (orphaned) {
+                        // User-authorized take-over: stop the orphan first so
+                        // two shims never share the IPC socket. Its own SIGTERM
+                        // shutdown closes mpv and reports the stop.
+                        log(
+                            'info',
+                            'main',
+                            `ℹ️ Stopping orphaned instance ${lockData.pid} and taking over its lock`,
+                        );
+                        try {
+                            process.kill(lockData.pid, 'SIGTERM');
+                        } catch {
+                            // already gone
+                        }
+                        const giveUp = Date.now() + 5000;
+                        while (Date.now() < giveUp) {
+                            try {
+                                process.kill(lockData.pid, 0);
+                            } catch {
+                                break;
+                            }
+                            await new Promise((r) => setTimeout(r, 100));
+                        }
+                        try {
+                            fs.unlinkSync(lockFile);
+                        } catch {
+                            // the exiting orphan may have removed it already
+                        }
+                    } else {
+                        log(
+                            'info',
+                            'main',
+                            'ℹ️ User chose to continue with duplicate instance',
+                        );
+                        ownsLock = false;
+                    }
                 }
             } catch (e) {
                 // Process not running, stale lock file
@@ -5631,6 +5690,7 @@ async function main() {
                 lockFile,
                 JSON.stringify({
                     pid: process.pid,
+                    parentPid: process.ppid,
                     config: configFile,
                     started: lockStarted,
                 }),
