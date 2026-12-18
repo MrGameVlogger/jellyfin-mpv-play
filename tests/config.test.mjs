@@ -234,6 +234,38 @@ test('default IPC socket is derived per-config in every implementation', () => {
     }
 });
 
+test('the setup gate accepts passwordless configs in every implementation', () => {
+    // The v1.19.1 round's defect: the gate required a non-empty password, so
+    // a passwordless config - the wizard's own `password: ''` output - reopened
+    // the setup wizard on every launch on all three apps. The gate needs
+    // serverUrl and username; the password clause is gone for good.
+    // Positive shapes: a re-added clause changes the shape and fails these.
+    const view = (file) =>
+        fs
+            .readFileSync(file, 'utf8')
+            .replace(/\/\/.*$/gm, '')
+            .replace(/#.*$/gm, '')
+            .replace(/\s+/g, '');
+    assert(
+        view('winapp/App.xaml.cs').includes(
+            'returnstring.IsNullOrWhiteSpace(ConfigParser.ExtractValue(text,"serverUrl"))||string.IsNullOrWhiteSpace(ConfigParser.ExtractValue(text,"username"));',
+        ),
+        'winapp/App.xaml.cs: NeedsSetup must require serverUrl and username only (passwordless configs must not reopen the wizard)',
+    );
+    assert(
+        view('macapp/Sources/AppDelegate.swift').includes(
+            'return!hasServer||!hasUser',
+        ),
+        'macapp/Sources/AppDelegate.swift: needsSetup must require serverUrl and username only',
+    );
+    assert(
+        view('linuxapp/src/main.py').includes(
+            'returnnot(extract_value(text,"serverUrl")andextract_value(text,"username"))',
+        ),
+        'linuxapp/src/main.py: _needs_setup must require serverUrl and username only',
+    );
+});
+
 test('settings windows implement the secret round-trip rule', () => {
     // The Windows test campaign found macOS re-encrypting stored enc: tokens on
     // save (double prefix, unparseable, 401 loop). The rule: decrypt on load,
