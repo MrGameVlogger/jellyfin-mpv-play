@@ -24,7 +24,7 @@ const CHECK = `
 import ast, sys
 bad = 0
 for path in sys.argv[1:]:
-    tree = ast.parse(open(path).read())
+    tree = ast.parse(open(path, encoding='utf-8').read())
     for node in ast.walk(tree):
         if isinstance(node, ast.ClassDef):
             defs = {n.name: n for n in node.body if isinstance(n, ast.FunctionDef)}
