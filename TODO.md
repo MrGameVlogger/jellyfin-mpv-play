@@ -78,10 +78,12 @@ Features, bugs, and improvements planned for Jellyfin MPV Play.
 
 - The two interleaving behaviors (non-playable abort re-anchor, two rapid
   Plays / queueLoadGeneration supersession) are covered by tests 39-40 in
-  tests/e2e.live.mjs and run with `npm run test:e2e` against a live server.
-  Test 39 skips when the library holds no non-playable leaf item
-  (Photo/Book/Recording/LiveTvProgram) - Jellyfin expands folders and
-  by-name items into playable children before the shim ever sees them.
+  tests/e2e.live.mjs and were verified live on 2026-12-18 (`npm run
+test:e2e`): test 40 passes with the supersession marker observed, so the
+  interleaving is proven rather than assumed. Test 39 skips on libraries
+  with no non-playable leaf item (Photo/Book/Recording/LiveTvProgram) -
+  Jellyfin expands folders and by-name items into playable children
+  before the shim ever sees them.
 
 ## Not Our Bug
 
