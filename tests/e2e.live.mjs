@@ -708,6 +708,7 @@ async function discoverItems() {
     // excluded below - one small page made discovery declare the library
     // empty. Same class of fixture fragility as the season's-last-episode note.
     const episodes = [];
+    let prevFirstId = null;
     for (let start = 0; start < 300; start += 100) {
         const page = await get(`/Users/${authHeaders.userId}/Items`, {
             IncludeItemTypes: 'Episode',
@@ -715,7 +716,21 @@ async function discoverItems() {
             StartIndex: start,
             Fields: 'MediaStreams,RunTimeTicks',
         });
+        // get() never rejects (validateStatus: true): a failed page must NOT
+        // silently look like end-of-list - that misreports as a missing
+        // fixture (issue #498).
+        if (page.status !== 200 || !page.data) {
+            throw new Error(
+                `discovery page at StartIndex ${start} failed (HTTP ${page.status}) - refusing to treat it as end-of-list`,
+            );
+        }
         const pageItems = page.data.Items || [];
+        if (pageItems.length && pageItems[0].Id === prevFirstId) {
+            throw new Error(
+                `server ignored StartIndex (${start}) - the same page repeated, discovery would loop the first page forever`,
+            );
+        }
+        if (pageItems.length) prevFirstId = pageItems[0].Id;
         episodes.push(...pageItems);
         if (pageItems.length < 100) break;
     }
@@ -735,6 +750,29 @@ async function discoverItems() {
             items.multiTrack.auds.length >= 2
         )
             break;
+    }
+    if (!items.multiTrack) {
+        // The paginated scan can still miss its cap or the fixture can sit
+        // outside the sampled order - widen like the srtItem search does,
+        // with a random sort for a genuinely different sample (issue #498).
+        const wide = await get(`/Users/${authHeaders.userId}/Items`, {
+            IncludeItemTypes: 'Episode',
+            Limit: 200,
+            SortBy: 'Random',
+            Fields: 'MediaStreams,RunTimeTicks',
+        });
+        if (wide.status === 200) {
+            for (const it of wide.data.Items || []) {
+                if (!(it.ParentIndexNumber > 0)) continue;
+                const streams = it.MediaStreams || [];
+                const subs = streams.filter((s) => s.Type === 'Subtitle');
+                const auds = streams.filter((s) => s.Type === 'Audio');
+                if (subs.length >= 2 || auds.length >= 2) {
+                    items.multiTrack = { ...it, subs, auds };
+                    break;
+                }
+            }
+        }
     }
     check(items.multiTrack, 'no multi-track episode in library');
 

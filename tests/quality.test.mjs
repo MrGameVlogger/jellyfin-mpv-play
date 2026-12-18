@@ -770,6 +770,26 @@ test('shim.js has no unresolved identifiers (ESLint no-undef)', (t) => {
     );
 });
 
+test('prettier ignores every build output a test run leaves behind', () => {
+    // `prettier --check .` must be tree-state independent (issue #498): a
+    // test or build run leaves dotnet/app outputs that git ignores but a
+    // directory-wide prettier walk would not.
+    const ignore = fs.readFileSync('.prettierignore', 'utf8');
+    for (const dir of [
+        'winapp/bin/',
+        'winapp/obj/',
+        'winapp/InteropCheck/bin/',
+        'winapp/InteropCheck/obj/',
+        'Jellyfin MPV Play.app/',
+        'sync-output/',
+    ]) {
+        assert(
+            ignore.includes(dir),
+            `.prettierignore must exclude the build output ${dir}`,
+        );
+    }
+});
+
 test('.gitattributes pins LF for every extension the formatter checks', () => {
     // Windows checkouts convert line endings for files with no eol rule, and
     // prettier --check then fails on the EOL alone - the verdict is only
