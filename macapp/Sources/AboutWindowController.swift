@@ -49,7 +49,10 @@ class AboutWindowController: NSWindowController {
 
         let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "unknown"
         let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "1"
-        let versionLabel = NSTextField(labelWithString: "Version \(version) (build \(build))")
+        // The build number equals the version in release builds; showing it
+        // only when it differs keeps the About line honest and uncluttered.
+        let versionText = build == version ? "Version \(version)" : "Version \(version) (build \(build))"
+        let versionLabel = NSTextField(labelWithString: versionText)
         versionLabel.frame = NSRect(x: 0, y: 223, width: 420, height: 18)
         versionLabel.alignment = .center
         versionLabel.font = NSFont.systemFont(ofSize: 13)

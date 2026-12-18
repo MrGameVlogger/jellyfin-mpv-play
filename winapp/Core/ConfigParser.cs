@@ -83,16 +83,43 @@ public static class ConfigParser
     /// <summary>Removes // comments (whole-line and trailing) while preserving URLs.</summary>
     public static string StripComments(string text)
     {
+        // Quote-aware: a value like 'a // b' must survive (the old regex
+        // truncated at any whitespace-preceded //).
         var result = new List<string>();
         foreach (string line in text.Split('\n'))
         {
-            if (line.TrimStart().StartsWith("//", StringComparison.Ordinal))
+            var outLine = new System.Text.StringBuilder();
+            char? quote = null;
+            for (int i = 0; i < line.Length; i++)
             {
-                continue;
+                char ch = line[i];
+                if (quote != null)
+                {
+                    outLine.Append(ch);
+                    if (ch == '\\' && i + 1 < line.Length)
+                    {
+                        outLine.Append(line[i + 1]);
+                        i++;
+                    }
+                    else if (ch == quote)
+                    {
+                        quote = null;
+                    }
+                    continue;
+                }
+                if (ch == '\'' || ch == '"')
+                {
+                    quote = ch;
+                    outLine.Append(ch);
+                    continue;
+                }
+                if (ch == '/' && i + 1 < line.Length && line[i + 1] == '/')
+                {
+                    break;
+                }
+                outLine.Append(ch);
             }
-            // Trailing comments only when preceded by whitespace, so https:// survives.
-            Match m = Regex.Match(line, @"\s//.*$");
-            result.Add(m.Success ? line[..m.Index] : line);
+            result.Add(outLine.ToString());
         }
         return string.Join("\n", result);
     }

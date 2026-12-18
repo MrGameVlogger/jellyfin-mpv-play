@@ -93,7 +93,8 @@ enum ConfigParser {
 
         let iv = payload.subdata(in: 9..<25)
         let ciphertext = payload.subdata(in: 25..<payload.count)
-        let plaintext = aesCbcDecrypt(ciphertext, key: Data(encryptionKey), iv: iv)
+        guard let plaintext = aesCbcDecrypt(ciphertext, key: Data(encryptionKey), iv: iv)
+        else { return nil }
         return String(data: plaintext, encoding: .utf8)
     }
 
@@ -134,15 +135,22 @@ enum ConfigParser {
         return buffer.prefix(numBytesEncrypted)
     }
 
-    private static func aesCbcDecrypt(_ data: Data, key: Data, iv: Data) -> Data {
+    private static func aesCbcDecrypt(_ data: Data, key: Data, iv: Data) -> Data? {
+        // AES-CBC input must be block-aligned. Reject up front: single-shot
+        // CCCrypt on unaligned input returns SUCCESS with uninitialized tail
+        // bytes (observed: the garbage tail varied per build), so the status
+        // check alone cannot catch it and the call must never see such data.
+        // An empty result is legal - an empty secret round-trips as 0 bytes.
+        guard data.count % kCCBlockSizeAES128 == 0 else { return nil }
         let bufferSize = data.count + kCCBlockSizeAES128
         var buffer = Data(count: bufferSize)
         var numBytesDecrypted = 0
+        var status = CCCryptorStatus(kCCSuccess)
         buffer.withUnsafeMutableBytes { bufferPtr in
             data.withUnsafeBytes { dataPtr in
                 key.withUnsafeBytes { keyPtr in
                     iv.withUnsafeBytes { ivPtr in
-                        _ = CCCrypt(
+                        status = CCCrypt(
                             CCOperation(kCCDecrypt),
                             CCAlgorithm(kCCAlgorithmAES),
                             CCOptions(kCCOptionPKCS7Padding),
@@ -156,6 +164,7 @@ enum ConfigParser {
                 }
             }
         }
+        guard status == CCCryptorStatus(kCCSuccess) else { return nil }
         return buffer.prefix(numBytesDecrypted)
     }
 
@@ -183,18 +192,40 @@ enum ConfigParser {
         return result
     }
     private static func stripComments(from content: String) -> String {
+        // Quote-aware: a value like 'a // b' must survive (the old regex
+        // truncated at any whitespace-preceded //).
         return content.components(separatedBy: .newlines)
             .map { line -> String in
-                // Strip whole-line comments (including indented ones like "    // key: x")
-                if line.range(of: "^\\s*//", options: .regularExpression) != nil {
-                    return ""
+                var out = ""
+                var quote: Character? = nil
+                let chars = Array(line)
+                var i = 0
+                while i < chars.count {
+                    let ch = chars[i]
+                    if let q = quote {
+                        out.append(ch)
+                        if ch == "\\", i + 1 < chars.count {
+                            out.append(chars[i + 1])
+                            i += 2
+                            continue
+                        }
+                        if ch == q { quote = nil }
+                        i += 1
+                        continue
+                    }
+                    if ch == "'" || ch == "\"" {
+                        quote = ch
+                        out.append(ch)
+                        i += 1
+                        continue
+                    }
+                    if ch == "/", i + 1 < chars.count, chars[i + 1] == "/" {
+                        break
+                    }
+                    out.append(ch)
+                    i += 1
                 }
-                // Strip trailing // comments, but only when preceded by whitespace
-                // (so URLs like https:// survive)
-                if let range = line.range(of: "\\s//", options: .regularExpression) {
-                    return String(line[line.startIndex..<range.lowerBound])
-                }
-                return line
+                return out
             }
             .joined(separator: "\n")
     }
@@ -210,7 +241,7 @@ enum ConfigParser {
            let match = regex.firstMatch(in: stripped, range: NSRange(stripped.startIndex..., in: stripped)),
            let range = Range(match.range(at: 1), in: stripped) {
             let inner = String(stripped[range])
-            let itemPattern = "['\"]([^'\"]*)['\"]"
+            let itemPattern = "['\"]((?:[^'\"\\\\]|\\\\.)*)['\"]"
             var items: [String] = []
             if let itemRegex = try? NSRegularExpression(pattern: itemPattern) {
                 for m in itemRegex.matches(in: inner, range: NSRange(inner.startIndex..., in: inner)) {
@@ -222,7 +253,7 @@ enum ConfigParser {
             return items.joined(separator: ", ")
         }
         // Match: key: 'value' or key: "value" (quoted strings)
-        let quotedPattern = "\(anchored)\\s*(['\"])([^'\"]*(?:\\\\.[^'\"]*)*)\\1"
+        let quotedPattern = "\(anchored)\\s*(['\"])((?:[^'\"\\\\]|\\\\.)*)\\1"
         if let regex = try? NSRegularExpression(pattern: quotedPattern),
            let match = regex.firstMatch(in: stripped, range: NSRange(stripped.startIndex..., in: stripped)),
            let range = Range(match.range(at: 2), in: stripped) {

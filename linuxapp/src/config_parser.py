@@ -159,18 +159,38 @@ def default_mpv_path():
 
 
 def strip_comments(text: str) -> str:
-    """Removes // comments (whole-line and trailing) while preserving URLs."""
+    """Removes // comments while preserving URLs and quoted values.
+
+    Quote-aware: a value like 'a // b' must survive (the old regex truncated
+    at any whitespace-preceded //)."""
     lines = text.split("\n")
     result = []
     for line in lines:
-        stripped = line.lstrip()
-        if stripped.startswith("//"):
-            continue
-        # Trailing comments: only when preceded by whitespace (so https:// survives)
-        m = re.search(r"\s//.*$", line)
-        if m:
-            line = line[: m.start()]
-        result.append(line)
+        out = []
+        quote = None
+        i = 0
+        while i < len(line):
+            ch = line[i]
+            if quote is not None:
+                out.append(ch)
+                if ch == "\\" and i + 1 < len(line):
+                    out.append(line[i + 1])
+                    i += 2
+                    continue
+                if ch == quote:
+                    quote = None
+                i += 1
+                continue
+            if ch in "'\"":
+                quote = ch
+                out.append(ch)
+                i += 1
+                continue
+            if ch == "/" and i + 1 < len(line) and line[i + 1] == "/":
+                break
+            out.append(ch)
+            i += 1
+        result.append("".join(out))
     return "\n".join(result)
 
 
