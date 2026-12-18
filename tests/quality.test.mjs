@@ -7,6 +7,7 @@ const tight = (s) => s.replace(/\s+/g, '');
 import assert from 'node:assert';
 import fs from 'fs';
 import path from 'path';
+import { spawnSync } from 'child_process';
 
 test('no duplicate keyboard shortcuts in Swift files', () => {
     const sourcesDir = 'macapp/Sources';
@@ -477,15 +478,51 @@ test('regression guards for verified mpv and Jellyfin semantics', () => {
             /gen !== playCommandGeneration/.test(shim),
         'the Play handler must be supersession-guarded (generation check)',
     );
-    // The instance lock must not trust mtime alone (sleep/wake makes a live
-    // owner's lock look stale) and must not clobber a live owner's lock.
+    // Count floors (audit F-2/F-3 completion): existence pins cannot tell one
+    // guarded continuation from all of them. These floors must never drop;
+    // grow guards and their floor together.
     assert(
-        /isSameProcess\(lockData\)/.test(shim),
-        'lock stealing requires proven PID reuse (process start time), not stale mtime',
+        (shim.match(/tgen !== transitionGeneration/g) || []).length >= 16,
+        'every transition continuation must bail when superseded (guard-count floor: playlist-pos chains, playNext queue and nextEpisode, NextUp, playPrev queue and cross-season)',
     );
     assert(
-        /ownsLock = false/.test(shim) && /if \(ownsLock\)/.test(shim),
-        "a duplicate instance must not overwrite the running owner's lock",
+        (shim.match(/\+\+transitionGeneration/g) || []).length >= 6,
+        'every navigation path must bump transitionGeneration (bump-count floor: playlist-pos, playNext queue, playNext nextEpisode, NextUp, playPrev queue, playPrev cross-season)',
+    );
+    assert(
+        (shim.match(/gen !== playCommandGeneration/g) || []).length >= 4,
+        'the Play handler must re-check its generation after each await AND on the rejection path',
+    );
+    // The instance lock must not trust mtime alone (sleep/wake makes a live
+    // owner's lock look stale) and must not clobber a live owner's lock. These
+    // pins match the guard shapes at their CALL SITES (whitespace-tight): the
+    // bare identifiers also match the isSameProcess definition and the
+    // ownsLock declarations, so a polarity flip or a deleted check must fail
+    // here rather than slip past a definition-only match.
+    const tShim = tight(shim);
+    assert(
+        tShim.includes('functionisSameProcess(lockData){'),
+        "isSameProcess must be defined (proves the lock's PID still belongs to the process that wrote it)",
+    );
+    assert(
+        /if\(lockAge>LOCK_STALE_MS&&!isSameProcess\(lockData\)&&lockData\.pid!==process\.pid\)\{[\s\S]{0,420}?fs\.unlinkSync\(lockFile\);\}elseif\(lockAge>LOCK_STALE_MS&&lockData\.pid===process\.pid\)\{/.test(
+            tShim,
+        ),
+        'the stale-lock steal must require !isSameProcess(lockData) (proven PID reuse) before fs.unlinkSync(lockFile), never mtime alone',
+    );
+    assert(
+        (tShim.match(/ownsLock=false;/g) || []).length >= 2,
+        'both duplicate-instance paths (allow-duplicates and chosen-to-continue) must set ownsLock = false',
+    );
+    assert(
+        tShim.includes('if(ownsLock){try{fs.writeFileSync(lockFile,'),
+        "only the lock owner may write the lock file (a duplicate must not clobber the running owner's lock)",
+    );
+    assert(
+        /lockHeartbeat=setInterval\(\(\)=>\{if\(!ownsLock\)(\{return;\}|return;)/.test(
+            tShim,
+        ),
+        'the lock heartbeat must early-return on !ownsLock (a non-owner must never touch the owner lock)',
     );
     // An aborted Play must re-anchor reporting to the still-playing previous
     // item instead of leaving a dead session (audit F-5).
@@ -657,4 +694,48 @@ test('e2e logs the test-user identity only through redact()', () => {
             `e2e log sink must wrap env-derived identity in redact(): ${c.slice(0, 120)}`,
         );
     }
+});
+
+test('shim.js has no unresolved identifiers (ESLint no-undef)', (t) => {
+    // A variable reference in a module-level function can resolve to nothing:
+    // the file still parses (`node --check` passes) and every shape pin above
+    // still matches, but the reference throws ReferenceError the first time
+    // the function runs. no-undef names that identifier statically. Skips -
+    // like the Python check in linux-integrity.test.mjs - when ESLint cannot
+    // be launched at all (npx/network unavailable); the first run may spend a
+    // minute downloading eslint@8.
+    const result = spawnSync(
+        'npx.cmd',
+        [
+            '-y',
+            'eslint@8',
+            '--no-eslintrc',
+            '--env',
+            'node',
+            '--env',
+            'es2022',
+            '--parser-options',
+            '{"ecmaVersion":2022,"sourceType":"script"}',
+            '--rule',
+            '{"no-undef":"error"}',
+            'shim.js',
+        ],
+        { shell: true, encoding: 'utf8', timeout: 300000 },
+    );
+    const output = `${result.stdout || ''}${result.stderr || ''}`;
+    // ESLint exits 0 (clean) or 1 (lint problems). Anything else - spawn
+    // failure, no network for the npx download - means ESLint never linted.
+    const eslintRan =
+        result.status === 0 ||
+        (result.status === 1 && /\d+\s+problems?\s*\(/.test(output));
+    if (!eslintRan) {
+        t.skip(
+            `ESLint could not be launched (npx/network unavailable) - skipping the no-undef scope check:\n${output}`,
+        );
+        return;
+    }
+    assert(
+        result.status === 0,
+        `shim.js must have no unresolved identifiers (each one throws ReferenceError at runtime). ESLint no-undef output:\n${output}`,
+    );
 });
