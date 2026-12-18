@@ -803,7 +803,15 @@ test('an upgrade preserves the Start with Windows setting', () => {
     // preference. The installer captures the value before install and restores
     // it after, re-pointed at this install's exe. Layout-proof views again.
     const t = (x) => x.replace(/\s+/g, '');
-    const iss = t(fs.readFileSync('winapp/installer.iss', 'utf8'));
+    // Comments stripped too - but only Inno comment LINES (`;`-prefixed):
+    // a semicolon also terminates every Pascal statement, so stripping from
+    // any `;` would destroy the shapes themselves. A comment must never
+    // satisfy a pin.
+    const iss = t(
+        fs
+            .readFileSync('winapp/installer.iss', 'utf8')
+            .replace(/^[ \t]*;[^\n]*/gm, ' '),
+    );
     assert(
         iss.includes('InitializeSetup():Boolean;') &&
             iss.includes(
@@ -819,6 +827,22 @@ test('an upgrade preserves the Start with Windows setting', () => {
             iss.includes('JellyfinMpvPlay.exe'),
         'the installer must restore the captured value after install (#517)',
     );
+    // The uninstall cleanup must survive the restore logic: a tray-created
+    // value must not outlive the app (the restore is install-step-gated and
+    // never fires at uninstall).
+    assert(
+        /ValueType:none;ValueName:"JellyfinMpvPlay";Flags:uninsdeletevalue/.test(
+            iss,
+        ),
+        'the delete-only registry entry must keep the uninstall cleanup (#473)',
+    );
+    // Inno remembers task check states between runs; without dontinheritcheck
+    // a remembered check could re-enable the setting for a user who turned it
+    // off (#520 review).
+    assert(
+        iss.includes('Flags:uncheckeddontinheritcheck'),
+        'the startupicon task must not inherit its check state (a remembered task must not resurrect a setting the user turned off)',
+    );
 });
 
 test('the lock path logs its owner and handles orphaned instances safely', () => {
@@ -833,7 +857,13 @@ test('the lock path logs its owner and handles orphaned instances safely', () =>
     // every expected shape are compared with all whitespace removed (the same
     // discipline as the setup-gate pins).
     const t = (x) => x.replace(/\s+/g, '');
-    const shim = t(fs.readFileSync('shim.js', 'utf8'));
+    // Comments stripped before tightening: a comment must never satisfy a pin.
+    const shim = t(
+        fs
+            .readFileSync('shim.js', 'utf8')
+            .replace(/\/\*[\s\S]*?\*\//g, ' ')
+            .replace(/\/\/[^\n]*/g, ' '),
+    );
     assert(
         shim.includes(
             t('⚠️ Another instance is running (PID: ${lockData.pid}, started:'),
