@@ -261,7 +261,10 @@ enum ConfigParser {
         }
         let scanRange = NSRange(location: 0, length: (rest as NSString).length)
         // Match: key: ['a', 'b'] or key: ["a", "b"] (string arrays) -> "a, b"
-        let arrayPattern = "\\s*\\[([^\\]]*)\\]"
+        // Every value form is anchored at the start of the tail: an unanchored
+        // firstMatch scans the whole value and grabs number fragments out of
+        // URLs (v: https://host2:8096 extracted "2" - mirror-proven).
+        let arrayPattern = "^\\s*\\[([^\\]]*)\\]"
         if let regex = try? NSRegularExpression(pattern: arrayPattern),
            let match = regex.firstMatch(in: rest, range: scanRange),
            let range = Range(match.range(at: 1), in: rest) {
@@ -281,21 +284,21 @@ enum ConfigParser {
             return items.joined(separator: ", ")
         }
         // Match: key: 'value' or key: "value" (quoted strings)
-        let quotedPattern = "\\s*(['\"])((?:\\\\.|[^\\\\])*?)\\1"
+        let quotedPattern = "^\\s*(['\"])((?:\\\\.|[^\\\\])*?)\\1"
         if let regex = try? NSRegularExpression(pattern: quotedPattern),
            let match = regex.firstMatch(in: rest, range: scanRange),
            let range = Range(match.range(at: 2), in: rest) {
             return unescapeConfigValue(String(rest[range]))
         }
         // Match: key: true/false (booleans)
-        let boolPattern = "\\s*(true|false)"
+        let boolPattern = "^\\s*(true|false)"
         if let regex = try? NSRegularExpression(pattern: boolPattern),
            let match = regex.firstMatch(in: rest, range: scanRange),
            let range = Range(match.range(at: 1), in: rest) {
             return String(rest[range])
         }
         // Match: key: 123 (numbers)
-        let numberPattern = "\\s*(\\d+)"
+        let numberPattern = "^\\s*(\\d+)"
         if let regex = try? NSRegularExpression(pattern: numberPattern),
            let match = regex.firstMatch(in: rest, range: scanRange),
            let range = Range(match.range(at: 1), in: rest) {
@@ -303,7 +306,7 @@ enum ConfigParser {
         }
         // Match: key: https://... (bare URLs). Hand-edited configs write these
         // unquoted; the comment stripper preserves them, so extraction must too.
-        let urlPattern = "\\s*([A-Za-z][A-Za-z0-9+.-]*://\\S*)"
+        let urlPattern = "^\\s*([A-Za-z][A-Za-z0-9+.-]*://\\S*)"
         if let regex = try? NSRegularExpression(pattern: urlPattern),
            let match = regex.firstMatch(in: rest, range: scanRange),
            let range = Range(match.range(at: 1), in: rest) {
