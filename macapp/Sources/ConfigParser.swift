@@ -277,11 +277,15 @@ enum ConfigParser {
     }
 
     // Same default as shim.js: $XDG_RUNTIME_DIR/mpv-ipc.sock when set, else /tmp.
-    static func defaultIpcSocketPath() -> String {
+    /// Default IPC socket for the active config. Per-config like the shim's
+    /// own default: two configs must never share a socket (the shim's startup
+    /// reaper would quit the other config's live mpv).
+    static func defaultIpcSocketPath(fileName: String = selectedConfigFileName()) -> String {
+        let base = (fileName as NSString).deletingPathExtension
         if let xdg = ProcessInfo.processInfo.environment["XDG_RUNTIME_DIR"], !xdg.isEmpty {
-            return xdg + "/mpv-ipc.sock"
+            return xdg + "/mpv-ipc-\(base).sock"
         }
-        return "/tmp/mpv-ipc.sock"
+        return "/tmp/mpv-ipc-\(base).sock"
     }
 
     // Homebrew path matching the CPU architecture, falling back to PATH lookup.

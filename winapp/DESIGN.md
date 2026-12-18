@@ -157,7 +157,7 @@ Sections and fields, top to bottom:
 
 - **Config File**: `Active config:` dropdown listing `config.js` and `config.*.js` in the app data directory, plus `Refresh`. Selection persists to `settings.json` and reloads the form.
 - **Connection**: `Server URL:`, `Username:`, `Password:` (masked, Show/Hide toggle), `API Key:` (masked, tooltip explains Dashboard API Keys and token-revocation resilience, placeholder `Leave empty to use your login token`), `Test Connection` plus status label.
-- **Playback**: `MPV Path:` with `Choose…`, `Device Name:`, `Device ID:` (tooltip `Leave empty to auto-generate a unique ID per config`), `IPC Socket:` (placeholder `\\.\pipe\mpv-ipc`, tooltip `MPV control socket path (max 100 characters)`), `MPV Flags:` (tooltip `Comma-separated extra mpv arguments (e.g. --hwdec=auto, --vo=gpu-next)`, comma-split on save, whitespace-split fallback).
+- **Playback**: `MPV Path:` with `Choose…`, `Device Name:`, `Device ID:` (tooltip `Leave empty to auto-generate a unique ID per config`), `IPC Socket:` (placeholder `\\.\pipe\mpv-ipc-<config>`, tooltip `MPV control socket path (max 100 characters)`), `MPV Flags:` (tooltip `Comma-separated extra mpv arguments (e.g. --hwdec=auto, --vo=gpu-next)`, comma-split on save, whitespace-split fallback).
 - **Options** (two columns): `Start in fullscreen`, `Close when playback ends`, `Headless mode`, `Verbose logging`, `Redundant presence socket` (maps to `wsPresenceSocket`), and `Intro skipping:` radios `Auto-skip` / `Show prompt` / `Off`.
 - **General**: `Start with Windows` checkbox (HKCU Run key).
 
@@ -251,7 +251,7 @@ Idempotent. Sets `isShuttingDown`, cancels a pending restart, terminates the chi
 
 ### Direct mpv control
 
-The app talks to mpv over the named pipe itself (bypassing the shim), like the other apps talk to the Unix socket. Pipe name comes from `ipcSocketPath` with the `\\.\pipe\` prefix stripped, default `mpv-ipc`. Fire-and-forget writes of `{"command": [...]}` plus newline, 2 second connect timeout, all failures swallowed with a WARN log line.
+The app talks to mpv over the named pipe itself (bypassing the shim), like the other apps talk to the Unix socket. Pipe name comes from `ipcSocketPath` with the `\\.\pipe\` prefix stripped, default `mpv-ipc-<config>` (per config). Fire-and-forget writes of `{"command": [...]}` plus newline, 2 second connect timeout, all failures swallowed with a WARN log line.
 
 ## Config parsing and encryption
 

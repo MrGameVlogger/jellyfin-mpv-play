@@ -48,16 +48,23 @@ let changed = false;
 // Unescape a single-quoted JS string body (mirrors the shim's config parsing).
 function unescapeJs(s) {
     return s
-        .replace(/\\x00/g, '\x00').replace(/\\n/g, '\n').replace(/\\r/g, '\r')
-        .replace(/\\t/g, '\t').replace(/\\'/g, "'").replace(/\\"/g, '"')
-        .replace(/\\\\/g, '\\').replace(/\x00/g, '\\x00');
+        .replace(/\\x00/g, '\x00')
+        .replace(/\\n/g, '\n')
+        .replace(/\\r/g, '\r')
+        .replace(/\\t/g, '\t')
+        .replace(/\\'/g, "'")
+        .replace(/\\"/g, '"')
+        .replace(/\\\\/g, '\\')
+        .replace(/\x00/g, '\\x00');
 }
 
 // Encrypt password/apiKey fields. Comment lines keep their example values
 // (encrypting the commented template would poison it for later use), and both
 // quote styles are handled.
 function encryptFieldLine(line, key) {
-    const re = new RegExp(`(\\b${key}:\\s*)'((?:[^'\\\\]|\\\\.)*)'|"((?:[^"\\\\]|\\\\.)*)"`);
+    const re = new RegExp(
+        `(\\b${key}:\\s*)'((?:[^'\\\\]|\\\\.)*)'|"((?:[^"\\\\]|\\\\.)*)"`,
+    );
     return line.replace(re, (match, prefix, sq, dq) => {
         const raw = sq !== undefined ? sq : dq;
         const value = unescapeJs(raw);

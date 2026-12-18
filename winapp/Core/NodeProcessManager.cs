@@ -612,7 +612,8 @@ public sealed class NodeProcessManager : IDisposable
             string raw = ConfigParser.ExtractValue(File.ReadAllText(configPath), "ipcSocketPath");
             if (raw.Trim().Length == 0)
             {
-                return "mpv-ipc";
+                // Per-config default, matching the shim's own default pipe name.
+                return "mpv-ipc-" + Path.GetFileNameWithoutExtension(ConfigParser.SelectedConfigFileName);
             }
             // Config holds the full \\.\pipe\name form (the shim needs it);
             // .NET pipe clients take the bare name.
