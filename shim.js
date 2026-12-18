@@ -5394,10 +5394,14 @@ function showDuplicateInstanceDialog(message) {
                 },
             );
         } else if (process.platform === 'win32') {
-            // Windows: Use PowerShell message box
+            // Windows: Use PowerShell message box. The buttons are the generic
+            // Yes/No pair, so the message spells out what each one does - the
+            // macOS and Linux dialogs name their buttons (Stop / Continue).
+            const winMsg =
+                message + '\n\nYes = run both instances\nNo = exit this one';
             const psScript = `
                 Add-Type -AssemblyName System.Windows.Forms
-                $result = [System.Windows.Forms.MessageBox]::Show('${message.replace(/'/g, "''")}', 'Jellyfin MPV Play', 'YesNo', 'Warning')
+                $result = [System.Windows.Forms.MessageBox]::Show('${winMsg.replace(/'/g, "''")}', 'Jellyfin MPV Play', 'YesNo', 'Warning')
                 if ($result -eq 'Yes') { exit 0 } else { exit 1 }
             `;
             execFile('powershell', ['-Command', psScript], (err) => {
@@ -5592,7 +5596,7 @@ async function main() {
                     // neither instance protected once one exits.
                     ownsLock = false;
                 } else {
-                    const message = `Another instance is already running.\n\nConfig: ${configFile}\nPID: ${lockData.pid}\nStarted: ${lockData.started}\n\nWhat would you like to do?`;
+                    const message = `Another instance is already running.\n\nConfig: ${configFile}\nPID: ${lockData.pid}\nStarted: ${lockData.started}\n\nRun this instance alongside it anyway?`;
                     const shouldContinue =
                         await showDuplicateInstanceDialog(message);
                     if (!shouldContinue) {

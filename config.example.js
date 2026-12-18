@@ -15,6 +15,9 @@ module.exports = {
     // macOS:   '/opt/homebrew/bin/mpv' (Apple Silicon) or '/usr/local/bin/mpv' (Intel)
     // Linux:   '/usr/bin/mpv' (or just 'mpv' if in PATH)
     // Windows: 'C:\\Program Files\\mpv\\mpv.exe' (or just 'mpv' if in PATH)
+    //   Hand-edited values need JS escaping: write 'C:\\path\\mpv.exe' or use
+    //   forward slashes ('C:/path/mpv.exe'). A single backslash is eaten as a
+    //   string escape, so C:\new\mpv.exe silently becomes garbage.
     mpvPath: 'mpv',
 
     // Device name (will appear in Jellyfin's device list)
