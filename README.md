@@ -414,7 +414,12 @@ jellyfin-mpv-play/
 │   ├── Windows/             #   WPF windows (wizard, settings, logs, about, help)
 │   ├── build.ps1            #   Build script (bundles Node.js + .NET publish)
 │   ├── installer.iss        #   Inno Setup script
-│   └── DESIGN.md            #   Full design spec
+│   ├── DESIGN.md            #   Full design spec
+│   ├── TEST-PLAN.md         #   Machine-runnable test plan
+│   ├── tests/               #   smoke.ps1 evidence helper
+│   ├── tools/               #   Icon regeneration tool
+│   ├── InteropCheck/        #   Fernet interop test tool
+│   └── Assets/              #   Icons
 ├── windows/                 # Windows CLI bundle launcher
 │   ├── launch.bat           #   Launcher script
 │   └── encrypt-config.js    #   Config secret encryption helper
