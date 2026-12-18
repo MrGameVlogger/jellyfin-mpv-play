@@ -847,6 +847,15 @@ let queueLoadGeneration = 0;
 // interleaving state (audit F-2/F-3).
 let transitionGeneration = 0;
 let playCommandGeneration = 0;
+// True when a newer Play command has superseded this one. Logs the
+// supersession marker that e2e test 40 waits for: it must fire wherever a
+// newer Play cancels this one - these handler-level checks AND the
+// loadNewQueue generation windows.
+function playSuperseded(gen) {
+    if (gen === playCommandGeneration) return false;
+    log('debug', 'queue', 'Play command superseded by a newer Play');
+    return true;
+}
 let isMpvPaused = false;
 let isMuted = false;
 let volumeLevel = 100;
@@ -1613,7 +1622,7 @@ async function handleMessage(sock, msg) {
             }
 
             await fetchItemInfoBatch(orderedItems);
-            if (gen !== playCommandGeneration) return; // superseded by a newer Play
+            if (playSuperseded(gen)) return; // superseded by a newer Play
             if (playCommand === 'PlayNext') {
                 const insertAt = queuePosition + 1;
                 playQueue.splice(insertAt, 0, ...orderedItems);
@@ -1658,7 +1667,7 @@ async function handleMessage(sock, msg) {
                                 )
                             ];
                         const info = await getEpisodeInfo(startItemId, true);
-                        if (gen !== playCommandGeneration) return;
+                        if (playSuperseded(gen)) return;
                         if (
                             info &&
                             info.isSeries &&
@@ -1683,7 +1692,7 @@ async function handleMessage(sock, msg) {
                                 info.episodes.map((ep) => ep.Id),
                             );
                             const nextUpId = await queryNextUp(info.seriesId);
-                            if (gen !== playCommandGeneration) return;
+                            if (playSuperseded(gen)) return;
                             let idx = nextUpId
                                 ? orderedItems.indexOf(nextUpId)
                                 : -1;
@@ -1752,7 +1761,7 @@ async function handleMessage(sock, msg) {
                             );
                         }
                     } catch (e) {
-                        if (gen !== playCommandGeneration) return;
+                        if (playSuperseded(gen)) return;
                         log(
                             'warn',
                             'queue',
