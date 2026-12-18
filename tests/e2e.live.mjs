@@ -702,13 +702,24 @@ async function discoverItems() {
     items.movie2 = (movies.data.Items || [])[1];
     check(items.movie && items.movie2, 'need at least 2 movies in library');
 
-    // multi-track item: >=2 subtitle streams or >=2 audio streams
-    const episodes = await get(`/Users/${authHeaders.userId}/Items`, {
-        IncludeItemTypes: 'Episode',
-        Limit: 30,
-        Fields: 'MediaStreams,RunTimeTicks',
-    });
-    for (const it of episodes.data.Items || []) {
+    // multi-track item: >=2 subtitle streams or >=2 audio streams. Paginate:
+    // the library's default episode order can put specials first (on the
+    // reference server the first 30 were ALL specials), and specials are
+    // excluded below - one small page made discovery declare the library
+    // empty. Same class of fixture fragility as the season's-last-episode note.
+    const episodes = [];
+    for (let start = 0; start < 300; start += 100) {
+        const page = await get(`/Users/${authHeaders.userId}/Items`, {
+            IncludeItemTypes: 'Episode',
+            Limit: 100,
+            StartIndex: start,
+            Fields: 'MediaStreams,RunTimeTicks',
+        });
+        const pageItems = page.data.Items || [];
+        episodes.push(...pageItems);
+        if (pageItems.length < 100) break;
+    }
+    for (const it of episodes) {
         // ParentIndexNumber > 0: specials (season 0) are deliberately redirected by
         // the shim to the NextUp episode of the regular season, so they cannot be
         // used as fixtures for "play THIS item" assertions.
@@ -880,7 +891,7 @@ async function discoverItems() {
     // an item with ASS/SSA subs (colour comes from the style, sub-color is
     // ignored) and one with plain-text subs (sub-color applies) — the two cases
     // the sub_style controls must be verified against
-    for (const it of episodes.data.Items || []) {
+    for (const it of episodes) {
         const subs = (it.MediaStreams || []).filter(
             (s) => s.Type === 'Subtitle',
         );
@@ -2750,6 +2761,7 @@ t(
         }
 
         await playItem(items.movie.Id);
+        await connectIpcWhenReady(); // earlier tests' stop/start cycles drop it
         await waitForMpvPath(items.movie.Id);
 
         const mark = markLog();
@@ -2790,6 +2802,7 @@ t(
         // state must be the second request's queue: one playlist entry, the
         // newer item, and nothing left over from the superseded run.
         await playItem(items.movie.Id);
+        await connectIpcWhenReady(); // earlier tests' stop/start cycles drop it
         await waitForMpvPath(items.movie.Id);
 
         const mark = markLog();
