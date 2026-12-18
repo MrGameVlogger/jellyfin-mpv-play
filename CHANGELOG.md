@@ -18,6 +18,54 @@ All notable changes to Jellyfin MPV Play are documented here.
 
 -->
 
+## v1.19.1
+
+### Bug Fixes
+
+- **Passwordless Jellyfin accounts now work everywhere** — the settings windows and setup wizards demanded a password, and a saved empty password even reopened the setup wizard on every launch. Server URL and Username are all you need; an empty password is kept as an explicit empty value. (macOS, Linux, Windows)
+- **Settings could corrupt MPV flags containing commas or apostrophes** — an open-and-save shredded or silently merged flags such as filter graphs or titles with apostrophes; flags with spaces in a value were split in two. The field now round-trips values containing separators, quotes, and spaces. (macOS, Linux, Windows)
+- **The MPV flags field displayed corrupted in Settings** — multi-item values showed literal quote-comma-quote junk instead of a plain comma list. (Windows)
+- **Config values were truncated or corrupted in the settings editors** — values containing comment-like text (` //`), escaped quotes, or literal backslashes lost data (one form even turned a backslash into a newline); a key mentioned inside a later string value shadowed the real key; unquoted URLs could extract as bare numbers. Comment stripping, quoting, and value parsing are now correct and identical across the three parsers. (macOS, Linux, Windows)
+- **Config-secret decryption now fails closed** — a damaged encrypted value could become a bogus or empty password (or, on macOS, an uninitialized-memory-corruption result) instead of being left alone. (macOS, Linux, Windows)
+- **Linux Settings window crashed on every open** — a regression in the settings loader threw the moment the window appeared.
+- **Logging out or Ctrl-C left the shim and MPV running (Linux)** — SIGINT/SIGTERM now stop the child first with a force-quit net, matching the Quit menu.
+- **Fernet config-secret key mismatch when environment variables differ (Linux)** — key material used the `LOGNAME`/`USER` environment where the shim resolves the passwd database; a modified environment silently produced a different key. Now exact parity with the shim.
+- **Open Config File ignored the selected config (Linux)** — it always opened `config.js` in multi-config setups.
+- **launch.sh: terminal re-exec dropped the config argument and broke on relative paths (Linux)** — also fixed a predictable temporary file in service install and false "exited with error" messages for Ctrl-C/kill.
+- **Quit mid-playback could leave MPV running (Windows)** — the quit command to MPV was fire-and-forget, so stopping the shim could beat it; it is now awaited before shutdown.
+- **Uninstall left a stale Start with Windows entry (Windows)** — a registry entry created by the tray/Settings survived uninstall pointing at a deleted exe; the installer now removes it, and a stale entry is repaired automatically on launch.
+- **A bundle under a path containing `!` broke every launcher command (Windows)** — delayed expansion corrupted every path expansion; a configured `mpvPath` was also silently ignored when the bundle path contained spaces.
+- **A configured-but-missing `mpvPath` silently fell back to `PATH` (Windows)** — it now hard-errors with a fix hint, matching Linux.
+- **The setup wizard wrote an encrypted empty password (Windows)** — passwordless accounts got a token of empty instead of the explicit empty value the other apps write.
+- **The Windows config-encryption script mangled double-quoted values** — they were skipped or rewritten incorrectly (and example values inside comments were encrypted, poisoning the template).
+- **Test Connection rejected `host:port` URLs that Save accepted (Windows)** — both normalize the same way now.
+- **The Windows exe reported version 1.0.0 in its file properties** — the build now stamps the real version and verifies the bundled Node.js checksum on every run.
+- **Log viewer colors missed lowercase error lines (Windows)** — matching is case-insensitive.
+- **Rapid Play commands could duplicate or misorder the queue** — a play arriving during another's metadata fetch appended the queue twice ("the binge plays twice"), and navigation races could leave metadata describing the previous item. The last command now wins cleanly, matching the web player.
+- **Starting a second config could kill the first config's live player** — the default MPV control socket was shared across configs, so a second instance's startup cleanup quit a mid-playback MPV. The socket is now per-config on all three platforms.
+- **An unwatched-quit could later delete watched state for whatever was playing** — a dropped command left the flag set until the next MPV close.
+- **An unplayable item in a play request left a dead session** — the player stopped reporting instead of continuing the current playback; the request now re-anchors to the playing item.
+- **A failed config-secret decryption silently became the password** — the `enc:` token itself was sent as the password, producing baffling 401 login loops; it now warns and the token is left intact.
+- **The instance lock survived sleep/wake incorrectly** — a slept machine's lock could be stolen by a fresh start, a dead heartbeat silently blocked startup until the lock file was deleted, and a duplicate instance could overwrite the running one's lock.
+- **Restart could overlap two shims or kill the new one** — restarting briefly ran two shims on the same player socket (Linux, macOS), and on Linux the forced-kill fallback could terminate the replacement shim two seconds later.
+- **App startup could freeze while probing for Node.js** — several broken Node.js installations stalled startup for seconds. Candidate probing is now parallel and time-bounded (macOS, Windows).
+- **The setup wizard lost typed values when going Back (macOS)** — the server and credentials steps discarded edits on navigation.
+- **Help advertised the S skip key when intro skipping is disabled** — the key is unbound in that configuration, and the Help row now says so. (macOS, Linux, Windows)
+- **The duplicate-instance dialog now says what its buttons do** — it asked an open question over bare Yes/No buttons; the question is now the real one ("Run this instance alongside it anyway?") and the Windows message spells out the button meanings.
+- **Help and About corrections (macOS, Windows)** — Help now lists every menu item with accurate descriptions (including Open at Login / Open Config File / Open App Folder on macOS), and About no longer prints a redundant build number when it equals the version.
+
+### Security
+
+- **Linux Fernet key derivation ignored the passwd database** — config-secret encryption keys could differ between the app and the shim depending on environment variables, leaving secrets undecryptable (or re-encrypted under a mismatched key). Derivation now matches the shim exactly.
+
+### Internal
+
+- Behavioral test coverage for the config parsers across all three implementations (executed live wherever the toolchain exists), the config-secret decryption path, Node-probe selection policy, the Linux restart mechanics, and two playback race paths against a live server; every fix above carries a mutation-proven pin where a pin makes sense.
+- A hardware verification round protocol for the Windows app (machine and UI-automation reports against real hardware), plus formatting and line-ending stability for the check tooling.
+- The Windows command-line bundle is now named `JellyfinMPVPlay-Windows-Headless` (was `JellyfinMPVPlay-Windows`).
+
+---
+
 ## v1.19.0
 
 ### New Features
