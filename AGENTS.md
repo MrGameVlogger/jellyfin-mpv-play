@@ -462,7 +462,7 @@ All state is module-level variables. No state machine or stores — just mutable
 1. Add the option to `config.example.js` with a default value and comment
 2. Add it to the `CONFIG` object in `shim.js` (search for `const CONFIG = {`): `optionName: userConfig.optionName || defaultValue`
 3. Use `CONFIG.optionName` throughout the code
-4. Add it to the macOS Settings panel (`macapp/Sources/PreferencesWindowController.swift`): field declaration, `setupUI` row, `loadConfig`, and `saveConfig` (`managedKeys` + a line appended only when non-empty for optional keys). Without this the option is invisible to Mac users. `tests/config.test.mjs` guards `apiKey` specifically.
+4. Add it to all three settings windows: the macOS panel (`macapp/Sources/PreferencesWindowController.swift`: field declaration, `setupUI` row, `loadConfig`, `saveConfig`), the Linux panel (`linuxapp/src/preferences.py`: `MANAGED_KEYS`, widget, `load_config`, `save_config`), and the Windows panel (`winapp/Windows/SettingsWindow.xaml(.cs)`). Without this the option is invisible to users of that platform. `tests/config.test.mjs` pins all three (and `apiKey` specifically for macOS).
 5. Update AGENTS.md config table, README.md, CONTRIBUTING.md if relevant
 
 ### Adding a new PlaystateCommand
@@ -558,7 +558,7 @@ Use patterns like:
 - The app talks to mpv over the named pipe `\\.\pipe\mpv-ipc` directly (pause/stop). The .NET pipe client wants the bare name, so `winapp` strips the `\\.\pipe\` prefix from `ipcSocketPath`.
 - Graceful shim stop: attach to the child's hidden console and send `CTRL_C_EVENT` (node turns it into SIGINT, the shim runs `shutdown()`), then hard-kill after 5s. Do not swap this for `Process.Kill()`: the shim's stop report to Jellyfin and position save need the graceful path.
 - Fernet key material uses `Dns.GetHostName()`, never `Environment.MachineName` (they differ on macOS and the token would not decrypt). `tests/fernet-interop.test.mjs` round-trips both directions against the `fernet` npm package.
-- Settings follows the secret round-trip rule: decrypt `enc:` values on load, and on save re-emit an untouched field's stored token instead of re-encrypting (the macOS Settings window lacks this and can double-encrypt).
+- Settings follows the secret round-trip rule: decrypt `enc:` values on load, and on save re-emit an untouched field's stored token instead of re-encrypting. All three settings windows implement it (`tests/config.test.mjs` pins it); before the Windows port the macOS window could double-encrypt a stored token on save-without-retype.
 - Start with Windows writes the HKCU `Run` key. A named mutex makes the second launch exit with a message (deliberate deviation: macOS/Linux allow double-launch).
 - `winapp/build.ps1` assembles the bundle (Node pin from `.node-version`, SHA-verified like the other platforms); `winapp/installer.iss` is the per-user Inno Setup installer. `winapp/tools/make-icons.mjs` (macOS-only maintainer tool) regenerates `winapp/Assets` from the repo SVGs.
 - Windows testing runs through `winapp/TEST-PLAN.md` (step IDs T01-T23) with `winapp/tests/smoke.ps1` collecting evidence. A scheduled automation in the maintainer's OpenCode session watches PR reports from the Windows machine and reacts; the test loop protocol is in the plan.

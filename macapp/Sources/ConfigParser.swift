@@ -68,6 +68,35 @@ enum ConfigParser {
         return "enc:" + b64
     }
 
+    /// Decrypts an enc: value for display. Returns nil on any failure (wrong
+    /// key, tampered token, malformed body), matching winapp/Core/Fernet.cs.
+    /// Plaintext values pass through unchanged for backward compatibility.
+    static func decryptValue(_ value: String) -> String? {
+        if !value.hasPrefix("enc:") { return value }
+        var body = String(value.dropFirst(4))
+        // Heal doubled prefixes from early winapp builds (same rule as shim.js).
+        while body.hasPrefix("enc:") { body = String(body.dropFirst(4)) }
+        guard let token = Data(base64Encoded: body
+            .replacingOccurrences(of: "-", with: "+")
+            .replacingOccurrences(of: "_", with: "/")
+            .padding(toLength: (body.count + 3) / 4 * 4, withPad: "=", startingAt: 0)),
+              token.count >= 57, token.first == 0x80 else { return nil }
+
+        let key = deriveFernetKey()
+        let signingKey = key.prefix(16)
+        let encryptionKey = key.suffix(16)
+
+        let payload = token.prefix(token.count - 32)
+        let tag = token.suffix(32)
+        let expected = hmacSha256(payload, key: Data(signingKey))
+        guard constantTimeEqual(tag, expected) else { return nil }
+
+        let iv = payload.subdata(in: 9..<25)
+        let ciphertext = payload.subdata(in: 25..<payload.count)
+        let plaintext = aesCbcDecrypt(ciphertext, key: Data(encryptionKey), iv: iv)
+        return String(data: plaintext, encoding: .utf8)
+    }
+
     // MARK: - Crypto helpers
 
     private static func randomBytes(_ count: Int) -> Data {
@@ -101,6 +130,38 @@ enum ConfigParser {
             }
         }
         return buffer.prefix(numBytesEncrypted)
+    }
+
+    private static func aesCbcDecrypt(_ data: Data, key: Data, iv: Data) -> Data {
+        let bufferSize = data.count + kCCBlockSizeAES128
+        var buffer = Data(count: bufferSize)
+        var numBytesDecrypted = 0
+        buffer.withUnsafeMutableBytes { bufferPtr in
+            data.withUnsafeBytes { dataPtr in
+                key.withUnsafeBytes { keyPtr in
+                    iv.withUnsafeBytes { ivPtr in
+                        _ = CCCrypt(
+                            CCOperation(kCCDecrypt),
+                            CCAlgorithm(kCCAlgorithmAES),
+                            CCOptions(kCCOptionPKCS7Padding),
+                            keyPtr.baseAddress, key.count,
+                            ivPtr.baseAddress,
+                            dataPtr.baseAddress, data.count,
+                            bufferPtr.baseAddress, bufferSize,
+                            &numBytesDecrypted
+                        )
+                    }
+                }
+            }
+        }
+        return buffer.prefix(numBytesDecrypted)
+    }
+
+    private static func constantTimeEqual(_ a: Data, _ b: Data) -> Bool {
+        guard a.count == b.count else { return false }
+        var diff: UInt8 = 0
+        for (x, y) in zip(a, b) { diff |= x ^ y }
+        return diff == 0
     }
 
     private static func hmacSha256(_ data: Data, key: Data) -> Data {

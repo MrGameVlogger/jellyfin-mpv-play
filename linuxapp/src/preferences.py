@@ -2,16 +2,19 @@
 """Settings window for Jellyfin MPV Play.
 Port of macapp/Sources/PreferencesWindowController.swift for Linux/GTK3.
 """
+
 import os
 import threading
 
 import gi
+
 gi.require_version("Gtk", "3.0")
 from gi.repository import Gtk, Gdk, GLib, Pango
 
 from config_parser import (
     build_config,
     config_path,
+    decrypt_value,
     default_ipc_socket_path,
     default_mpv_path,
     encrypt_value,
@@ -40,6 +43,7 @@ MANAGED_KEYS = {
     "autoSkipIntros",
     "disableSkipIntro",
     "verbose",
+    "wsPresenceSocket",
 }
 
 _STATUS_CSS = """
@@ -59,12 +63,20 @@ class PreferencesWindow(Gtk.Window):
         css = Gtk.CssProvider()
         css.load_from_data(_STATUS_CSS.encode())
         Gtk.StyleContext.add_provider_for_screen(
-            Gdk.Screen.get_default(), css,
+            Gdk.Screen.get_default(),
+            css,
             Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION,
         )
         self.config_dir = config_dir
         self.on_save = on_save
         self._populating = False
+        # Secret round-trip rule (see winapp/DESIGN.md): stored raw values and
+        # what they decrypted to. Untouched fields re-emit the stored token
+        # instead of re-encrypting it; empty fields keep it, never erase it.
+        self._stored_password = ""
+        self._password_plain = ""
+        self._stored_api_key = ""
+        self._api_key_plain = ""
 
         self.set_default_size(560, 740)
         self.set_resizable(False)
@@ -129,7 +141,9 @@ class PreferencesWindow(Gtk.Window):
         label = Gtk.Label(label=text)
         label.set_halign(Gtk.Align.START)
         attrs = Pango.AttrList()
-        attrs.insert(Pango.AttrFontDesc.new(Pango.FontDescription.from_string("bold 13")))
+        attrs.insert(
+            Pango.AttrFontDesc.new(Pango.FontDescription.from_string("bold 13"))
+        )
         label.set_attributes(attrs)
         return label
 
@@ -175,7 +189,9 @@ class PreferencesWindow(Gtk.Window):
         refresh_button = Gtk.Button(label="Refresh")
         refresh_button.connect("clicked", self._on_refresh_clicked)
 
-        self._row("Active config:", [(self.config_combo, True), (refresh_button, False)])
+        self._row(
+            "Active config:", [(self.config_combo, True), (refresh_button, False)]
+        )
 
     def _build_connection_section(self):
         self.form_box.pack_start(self._section_label("Connection"), False, False, 0)
@@ -190,7 +206,9 @@ class PreferencesWindow(Gtk.Window):
         self.password_entry.set_visibility(False)
         self.password_toggle = Gtk.Button(label="Show")
         self.password_toggle.connect("clicked", self._on_toggle_password)
-        self._row("Password:", [(self.password_entry, True), (self.password_toggle, False)])
+        self._row(
+            "Password:", [(self.password_entry, True), (self.password_toggle, False)]
+        )
 
         self.api_key_entry = self._entry(
             placeholder="Leave empty to use your login token",
@@ -302,6 +320,13 @@ class PreferencesWindow(Gtk.Window):
         self.verbose_check = Gtk.CheckButton(label="Verbose logging")
         right.pack_start(self.verbose_check, False, False, 0)
 
+        self.ws_presence_check = Gtk.CheckButton(label="Redundant presence socket")
+        self.ws_presence_check.set_tooltip_text(
+            "Keeps a second connection to the server so the session stays listed "
+            "in /Sessions through a single-socket drop. On by default."
+        )
+        right.pack_start(self.ws_presence_check, False, False, 0)
+
     # ------------------------------------------------------------- Actions
 
     def present(self):
@@ -354,8 +379,10 @@ class PreferencesWindow(Gtk.Window):
             action=Gtk.FileChooserAction.OPEN,
         )
         dialog.add_buttons(
-            "_Cancel", Gtk.ResponseType.CANCEL,
-            "_Open", Gtk.ResponseType.OK,
+            "_Cancel",
+            Gtk.ResponseType.CANCEL,
+            "_Open",
+            Gtk.ResponseType.OK,
         )
         current = self.mpv_path_entry.get_text().strip()
         if current:
@@ -436,16 +463,25 @@ class PreferencesWindow(Gtk.Window):
     def load_config(self):
         """Load current config values into the form fields."""
         try:
-            with open(config_path(selected_config_file_name()), "r", encoding="utf-8") as f:
+            with open(
+                config_path(selected_config_file_name()), "r", encoding="utf-8"
+            ) as f:
                 content = f.read()
         except OSError:
             content = ""
 
         self.server_url_entry.set_text(extract_value(content, "serverUrl"))
         self.username_entry.set_text(extract_value(content, "username"))
-        self.password_entry.set_text(extract_value(content, "password"))
+
+        # Secret round-trip rule: show the decrypted value (empty if the token
+        # cannot be decrypted here) and keep the stored raw value for save.
+        self._stored_password = extract_value(content, "password")
+        self._password_plain = self._decrypted_display(self._stored_password)
+        self.password_entry.set_text(self._password_plain)
         # Optional: empty means the shim falls back to the login token.
-        self.api_key_entry.set_text(extract_value(content, "apiKey"))
+        self._stored_api_key = extract_value(content, "apiKey")
+        self._api_key_plain = self._decrypted_display(self._stored_api_key)
+        self.api_key_entry.set_text(self._api_key_plain)
 
         mpv_path = extract_value(content, "mpvPath") or default_mpv_path()
         self.mpv_path_entry.set_text(mpv_path)
@@ -461,18 +497,25 @@ class PreferencesWindow(Gtk.Window):
 
         # extract_value joins array items with a literal `", "` (quote-comma-quote);
         # normalize back to plain comma separation so the field round-trips.
-        self.mpv_flags_entry.set_text(extract_value(content, "mpvFlags").replace('", "', ", "))
+        self.mpv_flags_entry.set_text(
+            extract_value(content, "mpvFlags").replace('", "', ", ")
+        )
 
         self.fullscreen_check.set_active(extract_value(content, "fullscreen") == "true")
         self.auto_close_check.set_active(extract_value(content, "autoClose") == "true")
         self.headless_check.set_active(extract_value(content, "headless") == "true")
         self.verbose_check.set_active(extract_value(content, "verbose") == "true")
+        self.ws_presence_check.set_active(
+            extract_value(content, "wsPresenceSocket") != "false"
+        )
 
         auto_skip = extract_value(content, "autoSkipIntros") == "true"
         skip_off = extract_value(content, "disableSkipIntro") == "true"
         self.skip_auto_radio.set_active(auto_skip and not skip_off)
         self.skip_off_radio.set_active(skip_off)
-        self.skip_prompt_radio.set_active(not (auto_skip and not skip_off) and not skip_off)
+        self.skip_prompt_radio.set_active(
+            not (auto_skip and not skip_off) and not skip_off
+        )
 
         self.password_entry.set_visibility(False)
         self.password_toggle.set_label("Show")
@@ -482,6 +525,12 @@ class PreferencesWindow(Gtk.Window):
     def _js_bool(widget):
         return str(widget.get_active()).lower()
 
+    def _decrypted_display(stored: str) -> str:
+        """Decrypt an enc: value for display; empty when undecryptable here."""
+        if not stored.startswith("enc:"):
+            return stored
+        plain = decrypt_value(stored)
+        return "" if plain == stored else plain
     @staticmethod
     def _parse_mpv_flags(text):
         # Split on commas first (flag values may contain spaces); fall back
@@ -499,24 +548,51 @@ class PreferencesWindow(Gtk.Window):
         server_url = self.server_url_entry.get_text().strip()
         username = self.username_entry.get_text().strip()
         password = self.password_entry.get_text()
-        if not server_url or not username or not password:
+        # A password is required unless the config already carries one we could
+        # not decrypt: that token is kept as-is rather than erased.
+        if (
+            not server_url
+            or not username
+            or (not password and not self._stored_password)
+        ):
             self._show_error_dialog("Server URL, Username, and Password are required.")
             return
 
+        managed = set(MANAGED_KEYS)
         lines = [
             f"    serverUrl: '{escape_config_value(server_url)}',",
             f"    username: '{escape_config_value(username)}',",
-            f"    password: 'enc:{get_fernet().encrypt(password.encode()).decode()}',",
         ]
 
-        # Optional — omitted when empty, so the shim falls back to the login token.
+        # Secret round-trip rule: an unchanged or empty secret is excluded from
+        # this write entirely, so build_config preserves its stored line from the
+        # existing file byte-for-byte. A changed value encrypts fresh. The
+        # Fernet.encrypt call must stay inline here: CodeQL does not see
+        # sanitizers through function boundaries (see get_fernet in
+        # config_parser.py), and an encrypted value built in a helper was
+        # flagged as clear-text storage.
+        if password and not (
+            password == self._password_plain and self._stored_password
+        ):
+            lines.append(
+                f"    password: 'enc:{get_fernet().encrypt(password.encode()).decode()}',"
+            )
+        else:
+            managed.discard("password")
+
         api_key = self.api_key_entry.get_text().strip()
-        if api_key:
-            lines.append(f"    apiKey: 'enc:{get_fernet().encrypt(api_key.encode()).decode()}',")
+        if api_key and not (api_key == self._api_key_plain and self._stored_api_key):
+            lines.append(
+                f"    apiKey: 'enc:{get_fernet().encrypt(api_key.encode()).decode()}',"
+            )
+        else:
+            managed.discard("apiKey")
 
         e = escape_config_value
         lines.append(f"    mpvPath: '{e(self.mpv_path_entry.get_text().strip())}',")
-        lines.append(f"    deviceName: '{e(self.device_name_entry.get_text().strip())}',")
+        lines.append(
+            f"    deviceName: '{e(self.device_name_entry.get_text().strip())}',"
+        )
         lines.append(f"    deviceId: '{e(self.device_id_entry.get_text().strip())}',")
 
         ipc_path = self.ipc_socket_entry.get_text().strip()
@@ -533,9 +609,11 @@ class PreferencesWindow(Gtk.Window):
         lines.append(f"    autoSkipIntros: {self._js_bool(self.skip_auto_radio)},")
         lines.append(f"    disableSkipIntro: {self._js_bool(self.skip_off_radio)},")
         lines.append(f"    verbose: {self._js_bool(self.verbose_check)},")
+        lines.append(f"    wsPresenceSocket: {self._js_bool(self.ws_presence_check)},")
 
-        # The panel owns all 15 keys. Everything else in the file (comments,
-        # user-added keys) is preserved verbatim; apiKey and ipcSocketPath are
+        # The panel owns all 16 keys. Everything else in the file (comments,
+        # user-added keys) is preserved verbatim; unchanged or empty secret
+        # keys are preserved too (unchanged secrets keep their stored lines), and ipcSocketPath is
         # omitted entirely when empty so the shim falls back to its defaults.
         config_file_name = selected_config_file_name()
         path = config_path(config_file_name)
@@ -545,7 +623,7 @@ class PreferencesWindow(Gtk.Window):
         except OSError:
             existing = None
 
-        content = build_config(MANAGED_KEYS, lines, existing)
+        content = build_config(managed, lines, existing)
         try:
             with open(path, "w", encoding="utf-8") as f:
                 f.write(content)

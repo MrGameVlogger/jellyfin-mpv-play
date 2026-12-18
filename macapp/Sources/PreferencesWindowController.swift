@@ -7,6 +7,13 @@ class PreferencesWindowController: NSWindowController {
     private var usernameField: NSTextField!
     private var passwordField: NSSecureTextField!
     private var apiKeyField: NSSecureTextField!
+    // Secret round-trip rule (see winapp/DESIGN.md): remember the stored value
+    // and what it decrypted to. An untouched field re-emits the stored token
+    // instead of re-encrypting it; an empty field keeps it instead of erasing.
+    private var storedPassword = ""
+    private var loadedPasswordPlain = ""
+    private var storedApiKey = ""
+    private var loadedApiKeyPlain = ""
     private var mpvPathField: NSTextField!
     private var deviceNameField: NSTextField!
     private var deviceIdField: NSTextField!
@@ -19,6 +26,7 @@ class PreferencesWindowController: NSWindowController {
     private var skipPromptRadio: NSButton!
     private var skipDisableRadio: NSButton!
     private var verboseCheckbox: NSButton!
+    private var wsPresenceCheckbox: NSButton!
     private var testButton: NSButton!
     private var statusLabel: NSTextField!
     private var launchAtLoginCheckbox: NSButton!
@@ -310,6 +318,11 @@ class PreferencesWindowController: NSWindowController {
         launchAtLoginCheckbox.state = SMAppService.mainApp.status == .enabled ? .on : .off
         contentView.addSubview(launchAtLoginCheckbox)
 
+        wsPresenceCheckbox = NSButton(checkboxWithTitle: "Redundant presence socket", target: nil, action: nil)
+        wsPresenceCheckbox.frame = NSRect(x: 340, y: yOffset, width: 200, height: 22)
+        wsPresenceCheckbox.toolTip = "Keeps a second connection to the server so the session stays listed in /Sessions through a single-socket drop (the web UI otherwise drops its cast selection). On by default."
+        contentView.addSubview(wsPresenceCheckbox)
+
         // MARK: - Bottom buttons (HIG: default button rightmost, Escape = Cancel)
         let cancelButton = NSButton(title: "Cancel", target: self, action: #selector(cancel))
         cancelButton.frame = NSRect(x: 380, y: 20, width: 80, height: 32)
@@ -320,6 +333,16 @@ class PreferencesWindowController: NSWindowController {
         saveButton.frame = NSRect(x: 470, y: 20, width: 80, height: 32)
         saveButton.keyEquivalent = "\r"
         contentView.addSubview(saveButton)
+    }
+
+    /// Secret round-trip rule: an unchanged or empty field returns nil, so the
+    /// stored line survives the save byte-for-byte (and the field's value never
+    /// flows to disk re-encrypted). A changed value encrypts fresh.
+    private func secretLine(_ key: String, _ fieldValue: String, _ loadedPlain: String, _ stored: String) -> String? {
+        if fieldValue.isEmpty || (fieldValue == loadedPlain && !stored.isEmpty) {
+            return nil
+        }
+        return "    \(key): '\(ConfigParser.escapeConfigValue(ConfigParser.encryptValue(fieldValue)))',"
     }
 
     private func sectionLabel(_ text: String) -> NSTextField {
@@ -368,9 +391,22 @@ class PreferencesWindowController: NSWindowController {
 
         serverUrlField.stringValue = ConfigParser.extractValue(from: content, key: "serverUrl")
         usernameField.stringValue = ConfigParser.extractValue(from: content, key: "username")
-        passwordField.stringValue = ConfigParser.extractValue(from: content, key: "password")
+
+        // Secret round-trip rule: show the decrypted value (empty if the token
+        // cannot be decrypted here, e.g. a config copied between machines) and
+        // keep the stored raw value for save.
+        storedPassword = ConfigParser.extractValue(from: content, key: "password")
+        loadedPasswordPlain = storedPassword.hasPrefix("enc:")
+            ? ConfigParser.decryptValue(storedPassword) ?? ""
+            : storedPassword
+        passwordField.stringValue = loadedPasswordPlain
+
         // Optional: empty means the shim falls back to the login token.
-        apiKeyField.stringValue = ConfigParser.extractValue(from: content, key: "apiKey")
+        storedApiKey = ConfigParser.extractValue(from: content, key: "apiKey")
+        loadedApiKeyPlain = storedApiKey.hasPrefix("enc:")
+            ? ConfigParser.decryptValue(storedApiKey) ?? ""
+            : storedApiKey
+        apiKeyField.stringValue = loadedApiKeyPlain
 
         var mpvPath = ConfigParser.extractValue(from: content, key: "mpvPath")
         if mpvPath.isEmpty { mpvPath = ConfigParser.defaultMpvPath() }
@@ -398,6 +434,7 @@ class PreferencesWindowController: NSWindowController {
         skipDisableRadio.state = skipOff ? .on : .off
         skipPromptRadio.state = (!autoSkip && !skipOff) || (autoSkip && skipOff) ? .on : .off
         verboseCheckbox.state = ConfigParser.extractValue(from: content, key: "verbose") == "true" ? .on : .off
+        wsPresenceCheckbox.state = ConfigParser.extractValue(from: content, key: "wsPresenceSocket") == "false" ? .off : .on
     }
 
     @objc private func browseMpvPath() {
@@ -441,9 +478,12 @@ class PreferencesWindowController: NSWindowController {
     }
 
     @objc private func saveConfig() {
+        // A password is required unless the config already carries one we could
+        // not decrypt: that token is kept as-is rather than erased.
+        let passwordValue = passwordField.stringValue
         guard !serverUrlField.stringValue.isEmpty,
               !usernameField.stringValue.isEmpty,
-              !passwordField.stringValue.isEmpty else {
+              (!passwordValue.isEmpty || !storedPassword.isEmpty) else {
             let alert = NSAlert()
             alert.messageText = "Missing required fields"
             alert.informativeText = "Server URL, Username, and Password are required."
@@ -457,22 +497,30 @@ class PreferencesWindowController: NSWindowController {
             return
         }
 
-        let managedKeys = ["serverUrl", "username", "password", "apiKey", "mpvPath", "deviceName", "deviceId",
+        var managedKeys = ["serverUrl", "username", "mpvPath", "deviceName", "deviceId",
                            "ipcSocketPath", "mpvFlags", "fullscreen", "autoClose", "headless",
-                           "autoSkipIntros", "disableSkipIntro", "verbose"]
+                           "autoSkipIntros", "disableSkipIntro", "verbose", "wsPresenceSocket"]
         var lines: [String] = [
             "    serverUrl: '\(ConfigParser.escapeConfigValue(serverUrlField.stringValue))',",
             "    username: '\(ConfigParser.escapeConfigValue(usernameField.stringValue))',",
-            "    password: '\(ConfigParser.encryptValue(passwordField.stringValue))',",
-            "    mpvPath: '\(ConfigParser.escapeConfigValue(mpvPathField.stringValue))',",
-            "    deviceName: '\(ConfigParser.escapeConfigValue(deviceNameField.stringValue))',",
-            "    deviceId: '\(ConfigParser.escapeConfigValue(deviceIdField.stringValue))',",
         ]
 
-        // Optional — omitted when empty, so the shim falls back to the login token.
+        // Secret round-trip rule: an unchanged or empty secret is excluded from
+        // this write entirely, so buildConfig preserves its stored line from the
+        // existing file byte-for-byte. A changed value encrypts fresh.
+        if let passwordLine = secretLine("password", passwordValue, loadedPasswordPlain, storedPassword) {
+            managedKeys.append("password")
+            lines.append(passwordLine)
+        }
+
+        lines.append("    mpvPath: '\(ConfigParser.escapeConfigValue(mpvPathField.stringValue))',")
+        lines.append("    deviceName: '\(ConfigParser.escapeConfigValue(deviceNameField.stringValue))',")
+        lines.append("    deviceId: '\(ConfigParser.escapeConfigValue(deviceIdField.stringValue))',")
+
         let apiKey = apiKeyField.stringValue.trimmingCharacters(in: .whitespaces)
-        if !apiKey.isEmpty {
-            lines.append("    apiKey: '\(ConfigParser.encryptValue(apiKey))',")
+        if let apiKeyLine = secretLine("apiKey", apiKey, loadedApiKeyPlain, storedApiKey) {
+            managedKeys.append("apiKey")
+            lines.append(apiKeyLine)
         }
 
         let ipcPath = ipcSocketPathField.stringValue.trimmingCharacters(in: .whitespaces)
@@ -501,10 +549,12 @@ class PreferencesWindowController: NSWindowController {
         lines.append("    autoSkipIntros: \(skipAutoRadio.state == .on ? "true" : "false"),")
         lines.append("    disableSkipIntro: \(skipDisableRadio.state == .on ? "true" : "false"),")
         lines.append("    verbose: \(verboseCheckbox.state == .on ? "true" : "false"),")
+        lines.append("    wsPresenceSocket: \(wsPresenceCheckbox.state == .on ? "true" : "false"),")
 
-        // The panel owns all 15 keys. Everything else in the file (comments,
-        // user-added keys) is preserved verbatim; a managed key whose field is
-        // empty is omitted (e.g. clearing MPV Flags removes the option).
+        // The panel owns all 16 keys. Everything else in the file (comments,
+        // user-added keys) is preserved verbatim; unchanged or empty secret
+        // keys are preserved too (see secretLine), and a managed key whose
+        // field is empty is omitted (e.g. clearing MPV Flags removes the option).
         let configFileName = selectedConfigFileName()
         let existing = try? String(contentsOfFile: ConfigParser.configPath(fileName: configFileName), encoding: .utf8)
         let config = ConfigParser.buildConfig(managedKeys: managedKeys, managedLines: lines, preservingFrom: existing)
