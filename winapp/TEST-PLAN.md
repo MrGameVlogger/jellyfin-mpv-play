@@ -153,6 +153,16 @@ proved all of T02/T04/T15/T19 this way):
   AutomationId: an mpv window titled "Jellyfin - ..." steals name matches.
 - `GetClickablePoint` can fail on dialogs; the `BoundingRectangle` center is
   reliable. UIA rects are physical pixels, so account for display scaling.
+- The tray menu's Settings label ends with U+2026 (ellipsis), not a period.
+  Exact-match lookups silently fail; prefix-match instead. The same applies to
+  every menu string shipped with an ellipsis.
+- Two windows are named "Settings" (the app's and Windows Settings). Filter by
+  owning PID before locating or capturing one.
+- Minimized windows park at (-32000,-32000) with stale UIA rects after a live
+  DPI switch. `ShowWindow(SW_RESTORE)` plus `GetWindowRect` captures reliably.
+- When UIA providers wedge (seen after modal-invoke timeouts), the vision
+  fallback works: screenshot the screen, locate the target, click its
+  coordinates.
 
 ## Helper script
 
