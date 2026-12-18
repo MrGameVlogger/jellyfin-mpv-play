@@ -15,6 +15,7 @@ git checkout main && git pull origin main && git branch -D fix/my-fix
 ```
 
 **NEVER do:**
+
 - `git push origin main` — pre-push hook will block this
 - `git commit` on main — you must be on a branch BEFORE committing
 - `git push origin fix/my-fix` when you're still on main — branch doesn't exist yet
@@ -30,6 +31,7 @@ You are allowed to be proactive, but only when the user asks you to do something
 3. Giving the user time to review and interject before you commit/push
 
 For example, if the user asks you to fix a bug:
+
 1. Make the changes
 2. Show what you've done and wait for approval
 3. Only commit and push after the user confirms
@@ -40,16 +42,16 @@ For example, if the user asks you to fix a bug:
 
 Load these skills when the task matches — don't wait to be asked:
 
-| When doing... | Load skill | Why |
-|---------------|-----------|-----|
-| Reviewing or self-reviewing a diff | `code-review` | Structured pass (intent → correctness → errors → security → concurrency → tests) with severity prefixes |
-| Debugging a bug or failure | `systematic-debugging` | Hypothesis-driven diagnosis before proposing fixes |
-| About to claim work is done | `verification-before-completion` | Run verification commands and confirm output before making success claims |
-| Writing a release / version bump | `release-workflow` | Project-specific release steps (`.opencode/skills/release-workflow/`) |
-| Making an architectural decision | `grill-me` | Interview the user about tradeoffs before writing code |
-| Writing shell scripts | `shell-scripting` | `set -euo pipefail`, quoting traps, ShellCheck |
-| Writing prose (docs, changelog) | `unslop` + `deslop` | Remove AI writing patterns |
-| About to implement a feature | `test-driven-development` | Write failing test first |
+| When doing...                      | Load skill                       | Why                                                                                                     |
+| ---------------------------------- | -------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| Reviewing or self-reviewing a diff | `code-review`                    | Structured pass (intent → correctness → errors → security → concurrency → tests) with severity prefixes |
+| Debugging a bug or failure         | `systematic-debugging`           | Hypothesis-driven diagnosis before proposing fixes                                                      |
+| About to claim work is done        | `verification-before-completion` | Run verification commands and confirm output before making success claims                               |
+| Writing a release / version bump   | `release-workflow`               | Project-specific release steps (`.opencode/skills/release-workflow/`)                                   |
+| Making an architectural decision   | `grill-me`                       | Interview the user about tradeoffs before writing code                                                  |
+| Writing shell scripts              | `shell-scripting`                | `set -euo pipefail`, quoting traps, ShellCheck                                                          |
+| Writing prose (docs, changelog)    | `unslop` + `deslop`              | Remove AI writing patterns                                                                              |
+| About to implement a feature       | `test-driven-development`        | Write failing test first                                                                                |
 
 ## What this is
 
@@ -71,33 +73,33 @@ No lint or typecheck steps exist. Tests run via `npm test`.
 
 ## Key files
 
-| File | Role |
-|------|------|
-| `shim.js` | Entire Node.js application — all Jellyfin API, MPV control, queue, OSD, subtitle sync, headless logic |
-| `config.js` | User config with credentials (gitignored) |
-| `config.example.js` | Template for `config.js` |
-| `package.json` | Version source of truth (single source — `clientVersion` reads from here at runtime) |
-| `.node-version` | Bundled Node.js pin (single source — read at build time by `macapp/build.sh` and `.github/workflows/build.yml`; never hardcoded in workflow files) |
-| `data/` | Runtime state: auth tokens, playback positions, device ID (gitignored) |
-| `data/shim-<configname>.log` | Headless mode log output (created when `headless: true`) |
-| `macapp/Sources/*.swift` | Native macOS menubar app (11 files) |
-| `macapp/build.sh` | Compile Swift, bundle Node.js 26 LTS, deploy to `/Applications` |
-| `macapp/Info.plist` | App version — auto-synced by CI from `package.json`; don't edit manually |
-| `linuxapp/src/*.py` | Native Linux system tray app (10 files, Python/GTK3) |
-| `linuxapp/build.sh` | Build script: bundles Node.js + shim + Python, creates launcher + installer |
-| `winapp/` | Native Windows tray app (C#/WPF); `winapp/DESIGN.md` is the full spec |
-| `winapp/Core/NodeProcessManager.cs` | Shim child process + log-line contract parser (Windows port of `NodeProcessManager.swift`) |
-| `winapp/Core/Fernet.cs` | Fernet config-secret encryption; interop pinned by `tests/fernet-interop.test.mjs` |
-| `winapp/build.ps1` | Build script: bundles Node.js + .NET publish, `-Package` zips, `-Installer` runs Inno Setup |
-| `linuxapp/jellyfin-mpv-play.desktop` | Desktop entry for application menus |
-| `linuxapp/headless/launch.sh` | Smart launcher: detects headless config, manages systemd service |
-| `linuxapp/headless/jellyfin-mpv-play.desktop` | Desktop entry with actions (Headless, InstallService, UninstallService) |
-| `linuxapp/headless/jellyfin-mpv-play.service` | Systemd user service for headless mode |
-| `windows/launch.bat` | Windows CLI/headless launcher with `--headless` flag support |
-| `.github/workflows/build.yml` | CI: tag-triggered, builds 3 platforms, creates GitHub Release |
-| `.github/workflows/test.yml` | CI: `npm test` on Linux + Windows compile-check and Fernet interop on PRs |
-| `.github/workflows/node-lts-bump.yml` | Weekly check of the bundled Node.js pin against the latest LTS; opens a bump PR (same major) or an evaluation issue (new LTS major) |
-| `.editorconfig` | 4-space indent for JS/Swift, 2-space for YAML, CRLF for .bat |
+| File                                          | Role                                                                                                                                               |
+| --------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `shim.js`                                     | Entire Node.js application — all Jellyfin API, MPV control, queue, OSD, subtitle sync, headless logic                                              |
+| `config.js`                                   | User config with credentials (gitignored)                                                                                                          |
+| `config.example.js`                           | Template for `config.js`                                                                                                                           |
+| `package.json`                                | Version source of truth (single source — `clientVersion` reads from here at runtime)                                                               |
+| `.node-version`                               | Bundled Node.js pin (single source — read at build time by `macapp/build.sh` and `.github/workflows/build.yml`; never hardcoded in workflow files) |
+| `data/`                                       | Runtime state: auth tokens, playback positions, device ID (gitignored)                                                                             |
+| `data/shim-<configname>.log`                  | Headless mode log output (created when `headless: true`)                                                                                           |
+| `macapp/Sources/*.swift`                      | Native macOS menubar app (11 files)                                                                                                                |
+| `macapp/build.sh`                             | Compile Swift, bundle Node.js 26 LTS, deploy to `/Applications`                                                                                    |
+| `macapp/Info.plist`                           | App version — auto-synced by CI from `package.json`; don't edit manually                                                                           |
+| `linuxapp/src/*.py`                           | Native Linux system tray app (10 files, Python/GTK3)                                                                                               |
+| `linuxapp/build.sh`                           | Build script: bundles Node.js + shim + Python, creates launcher + installer                                                                        |
+| `winapp/`                                     | Native Windows tray app (C#/WPF); `winapp/DESIGN.md` is the full spec                                                                              |
+| `winapp/Core/NodeProcessManager.cs`           | Shim child process + log-line contract parser (Windows port of `NodeProcessManager.swift`)                                                         |
+| `winapp/Core/Fernet.cs`                       | Fernet config-secret encryption; interop pinned by `tests/fernet-interop.test.mjs`                                                                 |
+| `winapp/build.ps1`                            | Build script: bundles Node.js + .NET publish, `-Package` zips, `-Installer` runs Inno Setup                                                        |
+| `linuxapp/jellyfin-mpv-play.desktop`          | Desktop entry for application menus                                                                                                                |
+| `linuxapp/headless/launch.sh`                 | Smart launcher: detects headless config, manages systemd service                                                                                   |
+| `linuxapp/headless/jellyfin-mpv-play.desktop` | Desktop entry with actions (Headless, InstallService, UninstallService)                                                                            |
+| `linuxapp/headless/jellyfin-mpv-play.service` | Systemd user service for headless mode                                                                                                             |
+| `windows/launch.bat`                          | Windows CLI/headless launcher with `--headless` flag support                                                                                       |
+| `.github/workflows/build.yml`                 | CI: tag-triggered, builds 3 platforms, creates GitHub Release                                                                                      |
+| `.github/workflows/test.yml`                  | CI: `npm test` on Linux + Windows compile-check and Fernet interop on PRs                                                                          |
+| `.github/workflows/node-lts-bump.yml`         | Weekly check of the bundled Node.js pin against the latest LTS; opens a bump PR (same major) or an evaluation issue (new LTS major)                |
+| `.editorconfig`                               | 4-space indent for JS/Swift, 2-space for YAML, CRLF for .bat                                                                                       |
 
 ## Architecture
 
@@ -138,6 +140,7 @@ No lint or typecheck steps exist. Tests run via `npm test`.
 ## Disconnect diagnosis
 
 When WebSocket disconnects occur, check:
+
 1. **Close code** — 1006 = network-level drop, 1000 = normal close, 1001 = going away
 2. **Time since last message** — <20s = network issue, >60s = keep-alive issue
 3. **Server logs** — `127.0.0.1` disconnects are the web UI, NOT our client. Our client's IP would be different.
@@ -164,46 +167,46 @@ mpv's JSON IPC protocol uses different command names than the input.conf system.
 
 ### Common mistakes
 
-| Wrong | Correct | Why |
-|-------|---------|-----|
-| `add_property` | `add` | `add` is an input command. `set_property`/`get_property`/`observe_property` are IPC-specific, but `add` has no `_property` variant. |
-| `insert-at-index` | `insert-at` | The flag is `insert-at`, index is a separate third argument. `insert-at-index` was never valid — mpv silently fell back to `replace`. |
-| `set_property playlist-pos` | `playlist-play-index` | Setting `playlist-pos` only *may* start playback. `playlist-play-index` explicitly guarantees it. Use `playlist-play-index` when loading a new playlist from idle. |
-| `loadfile` on an M3U URL | `loadlist` | `loadfile` on `memory://#EXTM3U...` drops the `#EXTINF` titles for `insert-at`/`append` entries (verified on mpv 0.41). `loadlist` keeps them in every mode. Only `loadfile`+`replace` retained titles. |
+| Wrong                       | Correct               | Why                                                                                                                                                                                                     |
+| --------------------------- | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `add_property`              | `add`                 | `add` is an input command. `set_property`/`get_property`/`observe_property` are IPC-specific, but `add` has no `_property` variant.                                                                     |
+| `insert-at-index`           | `insert-at`           | The flag is `insert-at`, index is a separate third argument. `insert-at-index` was never valid — mpv silently fell back to `replace`.                                                                   |
+| `set_property playlist-pos` | `playlist-play-index` | Setting `playlist-pos` only _may_ start playback. `playlist-play-index` explicitly guarantees it. Use `playlist-play-index` when loading a new playlist from idle.                                      |
+| `loadfile` on an M3U URL    | `loadlist`            | `loadfile` on `memory://#EXTM3U...` drops the `#EXTINF` titles for `insert-at`/`append` entries (verified on mpv 0.41). `loadlist` keeps them in every mode. Only `loadfile`+`replace` retained titles. |
 
 ### Valid IPC commands used in shim.js
 
-| Command | Type | Syntax | Notes |
-|---------|------|--------|-------|
-| `set_property` | IPC-only | `["set_property", "name", value]` | Sets a property |
-| `get_property` | IPC-only | `["get_property", "name"]` | Gets a property value |
-| `observe_property` | IPC-only | `["observe_property", id, "name"]` | Subscribes to property changes |
-| `add` | Input | `["add", "name", value]` | Adds value to property (e.g. volume) |
-| `cycle` | Input | `["cycle", "name"]` | Cycles property (e.g. fullscreen) |
-| `seek` | Input | `["seek", seconds, "flag"]` | Flags: `absolute`, `relative`, `absolute+keyframes` |
-| `loadfile` | Input | `["loadfile", "url", "flag", index]` | Flags: `replace`, `append`, `insert-at`. Add `+play` to force start (e.g. `append+play` — mpv ≥ 0.42; use `append-play` on older mpv). |
-| `loadlist` | Input | `["loadlist", "url", "flag", index]` | Same flags as `loadfile`; `url` may be a `memory://#EXTM3U` playlist whose `#EXTINF` titles become playlist entry titles + `media-title`. `loadfile` on an M3U URL does NOT preserve titles for `insert-at`/`append` — use `loadlist`. |
-| `sub-add` | Input | `["sub-add", "url", "flags", "title", "lang"]` | Adds an external subtitle stream. Flags: `select`, `auto` (don't hijack selection), `cached`. |
-| `audio-add` | Input | `["audio-add", "url", "flags", "title", "lang"]` | Adds an external audio stream (same shape as `sub-add`). |
-| `playlist-play-index` | Input | `["playlist-play-index", index]` | Explicitly starts playback at index |
-| `playlist-next` | Input | `["playlist-next"]` | Go to next playlist entry |
-| `playlist-prev` | Input | `["playlist-prev"]` | Go to previous playlist entry |
-| `playlist-clear` | Input | `["playlist-clear"]` | Clear playlist (except current file) |
-| `show-text` | Input | `["show-text", "text", duration_ms]` | Show OSD message |
-| `keybind` | Input | `["keybind", "key", "command"]` | Bind a key |
-| `script-message` | Input | `["script-message", "name", ...args]` | Send message to scripts |
-| `screenshot` | Input | `["screenshot"]` | Take screenshot |
-| `quit` | Input | `["quit"]` | Exit mpv |
+| Command               | Type     | Syntax                                           | Notes                                                                                                                                                                                                                                  |
+| --------------------- | -------- | ------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `set_property`        | IPC-only | `["set_property", "name", value]`                | Sets a property                                                                                                                                                                                                                        |
+| `get_property`        | IPC-only | `["get_property", "name"]`                       | Gets a property value                                                                                                                                                                                                                  |
+| `observe_property`    | IPC-only | `["observe_property", id, "name"]`               | Subscribes to property changes                                                                                                                                                                                                         |
+| `add`                 | Input    | `["add", "name", value]`                         | Adds value to property (e.g. volume)                                                                                                                                                                                                   |
+| `cycle`               | Input    | `["cycle", "name"]`                              | Cycles property (e.g. fullscreen)                                                                                                                                                                                                      |
+| `seek`                | Input    | `["seek", seconds, "flag"]`                      | Flags: `absolute`, `relative`, `absolute+keyframes`                                                                                                                                                                                    |
+| `loadfile`            | Input    | `["loadfile", "url", "flag", index]`             | Flags: `replace`, `append`, `insert-at`. Add `+play` to force start (e.g. `append+play` — mpv ≥ 0.42; use `append-play` on older mpv).                                                                                                 |
+| `loadlist`            | Input    | `["loadlist", "url", "flag", index]`             | Same flags as `loadfile`; `url` may be a `memory://#EXTM3U` playlist whose `#EXTINF` titles become playlist entry titles + `media-title`. `loadfile` on an M3U URL does NOT preserve titles for `insert-at`/`append` — use `loadlist`. |
+| `sub-add`             | Input    | `["sub-add", "url", "flags", "title", "lang"]`   | Adds an external subtitle stream. Flags: `select`, `auto` (don't hijack selection), `cached`.                                                                                                                                          |
+| `audio-add`           | Input    | `["audio-add", "url", "flags", "title", "lang"]` | Adds an external audio stream (same shape as `sub-add`).                                                                                                                                                                               |
+| `playlist-play-index` | Input    | `["playlist-play-index", index]`                 | Explicitly starts playback at index                                                                                                                                                                                                    |
+| `playlist-next`       | Input    | `["playlist-next"]`                              | Go to next playlist entry                                                                                                                                                                                                              |
+| `playlist-prev`       | Input    | `["playlist-prev"]`                              | Go to previous playlist entry                                                                                                                                                                                                          |
+| `playlist-clear`      | Input    | `["playlist-clear"]`                             | Clear playlist (except current file)                                                                                                                                                                                                   |
+| `show-text`           | Input    | `["show-text", "text", duration_ms]`             | Show OSD message                                                                                                                                                                                                                       |
+| `keybind`             | Input    | `["keybind", "key", "command"]`                  | Bind a key                                                                                                                                                                                                                             |
+| `script-message`      | Input    | `["script-message", "name", ...args]`            | Send message to scripts                                                                                                                                                                                                                |
+| `screenshot`          | Input    | `["screenshot"]`                                 | Take screenshot                                                                                                                                                                                                                        |
+| `quit`                | Input    | `["quit"]`                                       | Exit mpv                                                                                                                                                                                                                               |
 
 ### Verifying mpv changes
 
 We have no automated mpv tests. To verify IPC changes:
 
 1. **Check the output** — Run `npm start` and watch the terminal. On macOS, if using the app, check `~/Library/Application Support/JellyfinMpvPlay/data/jellyfin-mpv-play-*.log`. On Linux/Windows, check `data/shim-<config>.log` if using headless mode. After making a change, play an episode and look for:
-   - `📺 Episode detected` — confirms the right episode loaded
-   - `📋 Playlist changed: queuePosition=N` — confirms playlist navigation
-   - `▶️ Playback resumed` — confirms playback started
-   - No `⚠️ MPV Error` lines
+    - `📺 Episode detected` — confirms the right episode loaded
+    - `📋 Playlist changed: queuePosition=N` — confirms playlist navigation
+    - `▶️ Playback resumed` — confirms playback started
+    - No `⚠️ MPV Error` lines
 2. **Test queue scenarios** — Play episode 10 of a season (not episode 1), verify it starts at ep 10
 3. **Test PlayNext/PlayLast** — Queue items should insert at correct positions
 4. **Test volume controls** — VolumeUp/VolumeDown from Jellyfin dashboard should work
@@ -214,24 +217,24 @@ We have no automated mpv tests. To verify IPC changes:
 
 All options go in `config.js` (copy from `config.example.js`):
 
-| Option | Type | Default | Description |
-|--------|------|---------|-------------|
-| `serverUrl` | string | **required** | Jellyfin server URL (e.g. `http://192.168.1.10:8096`) |
-| `username` | string | **required** | Jellyfin username |
-| `password` | string | **required** | Jellyfin password |
-| `apiKey` | string | `''` (falls back to the access token) | Jellyfin API key (Dashboard → API Keys) used in media URLs handed to mpv — survives token reauth so a mid-session token invalidation can't kill the rest of the queue |
-| `mpvPath` | string | `"mpv"` | Path to MPV binary |
-| `deviceName` | string | `"Jellyfin MPV Play"` | Display name in Jellyfin session |
-| `deviceId` | string | auto-generated | Unique device ID (must differ from `deviceName` per Jellyfin) |
-| `ipcSocketPath` | string | `$XDG_RUNTIME_DIR/mpv-ipc.sock` (Linux), `/tmp/mpv-ipc.sock` (macOS), `\\.\pipe\mpv-ipc` (Windows) | Unix socket path |
-| `fullscreen` | boolean | `false` | Start MPV in fullscreen mode |
-| `autoClose` | boolean | `false` | Close shim when playback ends |
-| `mpvFlags` | array | `[]` | Additional MPV arguments (e.g. `["--hwdec=auto"]`). For HTTPS with self-signed certs on mpv 0.42+, add `--tls-verify=no` |
-| `headless` | boolean | `false` | Redirect logs to `data/shim-<configname>.log`, suppress stdout/stderr |
-| `autoSkipIntros` | boolean | `false` | Auto-skip intros/outros after 3s (or show "Press S to skip" OSD) |
-| `disableSkipIntro` | boolean | `false` | Completely disable intro/outro skip feature (hides prompts, no S key) |
-| `verbose` | boolean | `false` | Show debug-level logs with timestamps and component names |
-| `wsPresenceSocket` | boolean | `true` | Redundant second WebSocket so the session survives a single-socket drop (keeps the web UI's cast alive) |
+| Option             | Type    | Default                                                                                            | Description                                                                                                                                                           |
+| ------------------ | ------- | -------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `serverUrl`        | string  | **required**                                                                                       | Jellyfin server URL (e.g. `http://192.168.1.10:8096`)                                                                                                                 |
+| `username`         | string  | **required**                                                                                       | Jellyfin username                                                                                                                                                     |
+| `password`         | string  | **required**                                                                                       | Jellyfin password                                                                                                                                                     |
+| `apiKey`           | string  | `''` (falls back to the access token)                                                              | Jellyfin API key (Dashboard → API Keys) used in media URLs handed to mpv — survives token reauth so a mid-session token invalidation can't kill the rest of the queue |
+| `mpvPath`          | string  | `"mpv"`                                                                                            | Path to MPV binary                                                                                                                                                    |
+| `deviceName`       | string  | `"Jellyfin MPV Play"`                                                                              | Display name in Jellyfin session                                                                                                                                      |
+| `deviceId`         | string  | auto-generated                                                                                     | Unique device ID (must differ from `deviceName` per Jellyfin)                                                                                                         |
+| `ipcSocketPath`    | string  | `$XDG_RUNTIME_DIR/mpv-ipc.sock` (Linux), `/tmp/mpv-ipc.sock` (macOS), `\\.\pipe\mpv-ipc` (Windows) | Unix socket path                                                                                                                                                      |
+| `fullscreen`       | boolean | `false`                                                                                            | Start MPV in fullscreen mode                                                                                                                                          |
+| `autoClose`        | boolean | `false`                                                                                            | Close shim when playback ends                                                                                                                                         |
+| `mpvFlags`         | array   | `[]`                                                                                               | Additional MPV arguments (e.g. `["--hwdec=auto"]`). For HTTPS with self-signed certs on mpv 0.42+, add `--tls-verify=no`                                              |
+| `headless`         | boolean | `false`                                                                                            | Redirect logs to `data/shim-<configname>.log`, suppress stdout/stderr                                                                                                 |
+| `autoSkipIntros`   | boolean | `false`                                                                                            | Auto-skip intros/outros after 3s (or show "Press S to skip" OSD)                                                                                                      |
+| `disableSkipIntro` | boolean | `false`                                                                                            | Completely disable intro/outro skip feature (hides prompts, no S key)                                                                                                 |
+| `verbose`          | boolean | `false`                                                                                            | Show debug-level logs with timestamps and component names                                                                                                             |
+| `wsPresenceSocket` | boolean | `true`                                                                                             | Redundant second WebSocket so the session survives a single-socket drop (keeps the web UI's cast alive)                                                               |
 
 `config.js` is gitignored. Missing file → `MODULE_NOT_FOUND` on start.
 
@@ -245,103 +248,103 @@ All functions live in `shim.js`. There are no classes — the entire app is proc
 
 ### Lifecycle & auth
 
-| Function | Line | Description |
-|----------|------|-------------|
-| `main()` | 3849 | Entry point: creates `data/`, loads token or authenticates, connects WebSocket |
-| `authenticateUser()` | 755 | POSTs to `/Users/AuthenticateByName`, saves token |
-| `loadToken()` | 718 | Reads JWT from `data/jellyfin_token_{deviceId}.json` |
-| `saveToken(authResponse)` | 743 | Persists JWT to disk |
-| `getAuthHeaders()` | 814 | Returns `Authorization: MediaBrowser Token=...` header |
-| `generateOrLoadDeviceId()` | 688 | Reads or generates the per-config device ID from `data/.device-id-{config}` (one-time adopter of the legacy `data/.device-id`) |
+| Function                   | Line | Description                                                                                                                    |
+| -------------------------- | ---- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `main()`                   | 3849 | Entry point: creates `data/`, loads token or authenticates, connects WebSocket                                                 |
+| `authenticateUser()`       | 755  | POSTs to `/Users/AuthenticateByName`, saves token                                                                              |
+| `loadToken()`              | 718  | Reads JWT from `data/jellyfin_token_{deviceId}.json`                                                                           |
+| `saveToken(authResponse)`  | 743  | Persists JWT to disk                                                                                                           |
+| `getAuthHeaders()`         | 814  | Returns `Authorization: MediaBrowser Token=...` header                                                                         |
+| `generateOrLoadDeviceId()` | 688  | Reads or generates the per-config device ID from `data/.device-id-{config}` (one-time adopter of the legacy `data/.device-id`) |
 
 ### WebSocket & Jellyfin communication
 
-| Function | Line | Description |
-|----------|------|-------------|
-| `connectSocket(sock)` | 854 | Establishes one WS connection (primary/presence), message handler, keep-alive, watchdog |
-| `closeAllWs()` | 548 | Closes both WS connections |
-| `ensureSocketsConnected()` | 541 | Connects any socket that is down (boot, post-reauth) |
-| `sendWsMessage(obj)` / `sendOnSocket(sock, obj)` | 537/523 | Outbound WS traffic (primary preferred; per-socket for subscriptions) |
-| `scheduleReconnect(sock)` | 1037 | Reconnect backoff matching jellyfin-web's SDK (1s × 1.5, 30s cap) |
-| `handleMessage(sock, msg)` | 1161 | Main WS message dispatcher — handles Play, Playstate, GeneralCommand |
-| `reportCapabilities()` | 1122 | Registers session capabilities with Jellyfin |
-| `getEpisodeInfo(itemId, silent)` | 1650 | Fetches item metadata + season episode list |
-| `queryNextUp(seriesId, excludeItemId)` | 3005 | Queries `/Shows/NextUp` for next unwatched episode |
+| Function                                         | Line    | Description                                                                             |
+| ------------------------------------------------ | ------- | --------------------------------------------------------------------------------------- |
+| `connectSocket(sock)`                            | 854     | Establishes one WS connection (primary/presence), message handler, keep-alive, watchdog |
+| `closeAllWs()`                                   | 548     | Closes both WS connections                                                              |
+| `ensureSocketsConnected()`                       | 541     | Connects any socket that is down (boot, post-reauth)                                    |
+| `sendWsMessage(obj)` / `sendOnSocket(sock, obj)` | 537/523 | Outbound WS traffic (primary preferred; per-socket for subscriptions)                   |
+| `scheduleReconnect(sock)`                        | 1037    | Reconnect backoff matching jellyfin-web's SDK (1s × 1.5, 30s cap)                       |
+| `handleMessage(sock, msg)`                       | 1161    | Main WS message dispatcher — handles Play, Playstate, GeneralCommand                    |
+| `reportCapabilities()`                           | 1122    | Registers session capabilities with Jellyfin                                            |
+| `getEpisodeInfo(itemId, silent)`                 | 1650    | Fetches item metadata + season episode list                                             |
+| `queryNextUp(seriesId, excludeItemId)`           | 3005    | Queries `/Shows/NextUp` for next unwatched episode                                      |
 
 ### MPV control
 
-| Function | Line | Description |
-|----------|------|-------------|
-| `playMedia(itemId, startTicks)` | 2013 | Spawns fresh MPV process with IPC socket |
-| `loadNewQueue(itemId, startTicks)` | 1892 | Loads new queue into running MPV (clears playlist, reloads) |
-| `connectToMpvIpc(gen)` | 2214 | Connects to MPV Unix socket, observes properties, binds keys |
-| `killMpv()` | 2430 | Kills MPV, cleans up IPC, resolves pending queries |
-| `sendMpvCommand(command, args)` | 2474 | Sends JSON command to MPV via IPC |
-| `queryProperty(property, timeoutMs)` | 2500 | Queries MPV property (returns Promise) |
-| `startProgressPoll()` | 2523 | 1s interval: polls `time-pos`/`duration`, triggers next episode near end |
-| `stopProgressPoll()` | 2563 | Clears progress poll timer |
-| `handleMpvEvent(event)` | 2570 | Processes MPV IPC events (file-loaded, property changes, keybinds) |
+| Function                             | Line | Description                                                              |
+| ------------------------------------ | ---- | ------------------------------------------------------------------------ |
+| `playMedia(itemId, startTicks)`      | 2013 | Spawns fresh MPV process with IPC socket                                 |
+| `loadNewQueue(itemId, startTicks)`   | 1892 | Loads new queue into running MPV (clears playlist, reloads)              |
+| `connectToMpvIpc(gen)`               | 2214 | Connects to MPV Unix socket, observes properties, binds keys             |
+| `killMpv()`                          | 2430 | Kills MPV, cleans up IPC, resolves pending queries                       |
+| `sendMpvCommand(command, args)`      | 2474 | Sends JSON command to MPV via IPC                                        |
+| `queryProperty(property, timeoutMs)` | 2500 | Queries MPV property (returns Promise)                                   |
+| `startProgressPoll()`                | 2523 | 1s interval: polls `time-pos`/`duration`, triggers next episode near end |
+| `stopProgressPoll()`                 | 2563 | Clears progress poll timer                                               |
+| `handleMpvEvent(event)`              | 2570 | Processes MPV IPC events (file-loaded, property changes, keybinds)       |
 
 ### Queue & episode transitions
 
-| Function | Line | Description |
-|----------|------|-------------|
-| `playNextEpisode()` | 2844 | Advances to next episode (queue → season → NextUp → end) |
-| `playPreviousEpisode()` | 3032 | Goes to previous episode (restart if >30s, queue, or season prev) |
+| Function                         | Line | Description                                                                    |
+| -------------------------------- | ---- | ------------------------------------------------------------------------------ |
+| `playNextEpisode()`              | 2844 | Advances to next episode (queue → season → NextUp → end)                       |
+| `playPreviousEpisode()`          | 3032 | Goes to previous episode (restart if >30s, queue, or season prev)              |
 | `beginPlaybackReporting(itemId)` | 3122 | Start report + fresh playSessionId + progress interval for a transition target |
 
 ### Item info cache & queue construction
 
-| Function | Line | Description |
-|----------|------|-------------|
-| `buildStreamIndexMap(mediaStreams, mpvTracks, itemId)` | 154 | Explicit Jellyfin Index ↔ mpv track id map (embedded zipped by order, external by URL) |
-| `jellyfinStreamIndexToMpvId(streamIndex, type)` | 194 | Jellyfin stream index → mpv aid/sid (map first, then legacy fallbacks) |
-| `mpvTrackIdToJellyfinIndex(mpvId, type)` | 211 | mpv track id → Jellyfin stream index (inverse) |
-| `cacheItemInfo(item)` | 284 | Stores title/mediaStreams/mediaSourceId in `itemInfoCache` |
-| `fetchItemInfoBatch(ids)` | 299 | One `Ids=` batch request filling titles + streams for a queue |
-| `buildQueueM3u(ids)` | 323 | `memory://#EXTM3U` with `#EXTINF` titles + stream URLs (stock OSC playlist names) |
-| `externalStreamUrl(stream, itemId)` | 341 | Delivery URL for a sidecar subtitle/audio stream |
-| `loadExternalStreams(itemId, generation)` | 389 | `sub-add`/`audio-add` each external stream of the loaded file |
-| `applyRequestedStreamSelection()` | 439 | Re-applies the server-requested audio/subtitle track (covers late external adds) |
+| Function                                               | Line | Description                                                                            |
+| ------------------------------------------------------ | ---- | -------------------------------------------------------------------------------------- |
+| `buildStreamIndexMap(mediaStreams, mpvTracks, itemId)` | 154  | Explicit Jellyfin Index ↔ mpv track id map (embedded zipped by order, external by URL) |
+| `jellyfinStreamIndexToMpvId(streamIndex, type)`        | 194  | Jellyfin stream index → mpv aid/sid (map first, then legacy fallbacks)                 |
+| `mpvTrackIdToJellyfinIndex(mpvId, type)`               | 211  | mpv track id → Jellyfin stream index (inverse)                                         |
+| `cacheItemInfo(item)`                                  | 284  | Stores title/mediaStreams/mediaSourceId in `itemInfoCache`                             |
+| `fetchItemInfoBatch(ids)`                              | 299  | One `Ids=` batch request filling titles + streams for a queue                          |
+| `buildQueueM3u(ids)`                                   | 323  | `memory://#EXTM3U` with `#EXTINF` titles + stream URLs (stock OSC playlist names)      |
+| `externalStreamUrl(stream, itemId)`                    | 341  | Delivery URL for a sidecar subtitle/audio stream                                       |
+| `loadExternalStreams(itemId, generation)`              | 389  | `sub-add`/`audio-add` each external stream of the loaded file                          |
+| `applyRequestedStreamSelection()`                      | 439  | Re-applies the server-requested audio/subtitle track (covers late external adds)       |
 
 ### Auto-skip & OSD
 
-| Function | Line | Description |
-|----------|------|-------------|
-| `getIntroSegments(itemId)` | 1726 | Fetches intro/outro segments from Jellyfin MediaSegments API |
-| `skipIntro()` | 1766 | Seeks to end of current intro/outro segment |
-| `checkIntroSegment(positionTicks)` | 1784 | Checks if position is inside an intro/outro segment |
-| `showSkipOsd(text)` | 1818 | Shows bottom-right OSD (skip prompts, next-up notification) |
-| `showErrorOsd(text)` | 1856 | Shows top-right OSD (connection/auth errors, rate limited) |
+| Function                           | Line | Description                                                  |
+| ---------------------------------- | ---- | ------------------------------------------------------------ |
+| `getIntroSegments(itemId)`         | 1726 | Fetches intro/outro segments from Jellyfin MediaSegments API |
+| `skipIntro()`                      | 1766 | Seeks to end of current intro/outro segment                  |
+| `checkIntroSegment(positionTicks)` | 1784 | Checks if position is inside an intro/outro segment          |
+| `showSkipOsd(text)`                | 1818 | Shows bottom-right OSD (skip prompts, next-up notification)  |
+| `showErrorOsd(text)`               | 1856 | Shows top-right OSD (connection/auth errors, rate limited)   |
 
 ### Playback reporting
 
-| Function | Line | Description |
-|----------|------|-------------|
-| `reportPlaybackStart(itemId, positionTicks)` | 3128 | Reports start to `/Sessions/Playing` |
-| `reportPlaybackProgress(itemId, positionTicks)` | 3190 | Reports progress to `/Sessions/Playing/Progress` |
-| `reportPlaybackStop(itemId, positionTicks)` | 3235 | Reports stop to `/Sessions/Playing/Stopped` |
-| `startProgressReporting(itemId)` | 3169 | 10s interval: saves local playback positions |
-| `markItemAsUnwatched(itemId)` | 2385 | Resets item to unwatched in Jellyfin (`DELETE /PlayedItems`), clears local position |
-| `markItemAsWatched(itemId)` | 2406 | Marks item as played, clears local position |
-| `savePlaybackPosition(itemId, positionTicks)` | 800 | Persists position to `data/playback_positions_{deviceId}.json` |
-| `loadPlaybackPositions()` | 788 | Reads saved positions from disk |
+| Function                                        | Line | Description                                                                         |
+| ----------------------------------------------- | ---- | ----------------------------------------------------------------------------------- |
+| `reportPlaybackStart(itemId, positionTicks)`    | 3128 | Reports start to `/Sessions/Playing`                                                |
+| `reportPlaybackProgress(itemId, positionTicks)` | 3190 | Reports progress to `/Sessions/Playing/Progress`                                    |
+| `reportPlaybackStop(itemId, positionTicks)`     | 3235 | Reports stop to `/Sessions/Playing/Stopped`                                         |
+| `startProgressReporting(itemId)`                | 3169 | 10s interval: saves local playback positions                                        |
+| `markItemAsUnwatched(itemId)`                   | 2385 | Resets item to unwatched in Jellyfin (`DELETE /PlayedItems`), clears local position |
+| `markItemAsWatched(itemId)`                     | 2406 | Marks item as played, clears local position                                         |
+| `savePlaybackPosition(itemId, positionTicks)`   | 800  | Persists position to `data/playback_positions_{deviceId}.json`                      |
+| `loadPlaybackPositions()`                       | 788  | Reads saved positions from disk                                                     |
 
 ### Shutdown
 
-| Function | Line | Description |
-|----------|------|-------------|
+| Function           | Line | Description                                                                                         |
+| ------------------ | ---- | --------------------------------------------------------------------------------------------------- |
 | `shutdown(signal)` | 3594 | Graceful exit: saves positions (unless `isUnwatchedQuit`), kills MPV, sends SessionsStop, closes WS |
 
 ### jf-mpv-osc integration
 
-| Function | Line | Description |
-|----------|------|-------------|
-| `handleOscAction(verb, arg)` | 3284 | Handles actions from OSC. Verbs: `skip-segment`, `next-item`, `prev-item`, `set-sub`, `set-audio`, `set-sub-size`, `set-sub-position`, `set-sub-color`, `toggle-favorite`, `screenshot`, `set-fullscreen`, `unwatched-quit`, `syncplay-refresh`, `syncplay-join`, `syncplay-new`, `syncplay-disable`, `syncplay-toggle-pause` |
-| `pushOscState(hasMedia)` | 3389 | Pushes state blob to OSC (queue, favorites, tracks, subtitle styling) |
-| `pushOscSkipButton(label)` | 3515 | Pushes skip button label to OSC (or empty to hide) |
-| `toggleFavorite()` | 3575 | Toggles favorite via Jellyfin API and pushes updated state |
-| `setAssPrimaryColourOverride(colorOrNull)` | 620 | Sets/clears the `PrimaryColour` entry in `sub-ass-style-overrides` (ASS colour edit), preserving any entries from the user's mpv.conf |
+| Function                                   | Line | Description                                                                                                                                                                                                                                                                                                                   |
+| ------------------------------------------ | ---- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `handleOscAction(verb, arg)`               | 3284 | Handles actions from OSC. Verbs: `skip-segment`, `next-item`, `prev-item`, `set-sub`, `set-audio`, `set-sub-size`, `set-sub-position`, `set-sub-color`, `toggle-favorite`, `screenshot`, `set-fullscreen`, `unwatched-quit`, `syncplay-refresh`, `syncplay-join`, `syncplay-new`, `syncplay-disable`, `syncplay-toggle-pause` |
+| `pushOscState(hasMedia)`                   | 3389 | Pushes state blob to OSC (queue, favorites, tracks, subtitle styling)                                                                                                                                                                                                                                                         |
+| `pushOscSkipButton(label)`                 | 3515 | Pushes skip button label to OSC (or empty to hide)                                                                                                                                                                                                                                                                            |
+| `toggleFavorite()`                         | 3575 | Toggles favorite via Jellyfin API and pushes updated state                                                                                                                                                                                                                                                                    |
+| `setAssPrimaryColourOverride(colorOrNull)` | 620  | Sets/clears the `PrimaryColour` entry in `sub-ass-style-overrides` (ASS colour edit), preserving any entries from the user's mpv.conf                                                                                                                                                                                         |
 
 Note on `unwatched-quit`: quits without saving a resume position anywhere (no local save, stop report at position 0) and resets the item to unwatched in Jellyfin. The `sub_style` state reports MPV's live values, so mpv.conf settings show through as current; for ASS/SSA tracks the colour reads `Style` until one is forced, since their colour comes from the subtitle style rather than `sub-color`.
 
@@ -349,10 +352,10 @@ Note on Tier 1 track lists: the `subtitles`/`audio` arrays come from `currentEpi
 
 ### Utility functions
 
-| Function | Line | Description |
-|----------|------|-------------|
-| `normalizeSubColor(raw)` | 278 | Normalizes mpv's `#AARRGGBB` (or `r/g/b/a` float) colour form to `#RRGGBB` |
-| `redact(value)` | 124 | Masks `api_key` and `X-Emby-Token` in log output for security. |
+| Function                 | Line | Description                                                                |
+| ------------------------ | ---- | -------------------------------------------------------------------------- |
+| `normalizeSubColor(raw)` | 278  | Normalizes mpv's `#AARRGGBB` (or `r/g/b/a` float) colour form to `#RRGGBB` |
+| `redact(value)`          | 124  | Masks `api_key` and `X-Emby-Token` in log output for security.             |
 
 ## State management
 
@@ -360,100 +363,100 @@ All state is module-level variables. No state machine or stores — just mutable
 
 ### Core playback state
 
-| Variable | Type | Purpose |
-|----------|------|---------|
-| `currentItemId` | string | ID of currently playing item |
-| `currentPositionSeconds` | number | Current playback position in seconds |
-| `currentDuration` | number | Duration of current item |
-| `currentEpisodeInfo` | object | Episode metadata (series name, season/episode numbers, next/prev episodes) |
-| `playSessionId` | string | Unique session ID for Jellyfin progress reports |
+| Variable                 | Type   | Purpose                                                                    |
+| ------------------------ | ------ | -------------------------------------------------------------------------- |
+| `currentItemId`          | string | ID of currently playing item                                               |
+| `currentPositionSeconds` | number | Current playback position in seconds                                       |
+| `currentDuration`        | number | Duration of current item                                                   |
+| `currentEpisodeInfo`     | object | Episode metadata (series name, season/episode numbers, next/prev episodes) |
+| `playSessionId`          | string | Unique session ID for Jellyfin progress reports                            |
 
 ### Queue state
 
-| Variable | Type | Purpose |
-|----------|------|---------|
-| `playQueue` | array | Ordered list of item IDs |
+| Variable        | Type   | Purpose                                      |
+| --------------- | ------ | -------------------------------------------- |
+| `playQueue`     | array  | Ordered list of item IDs                     |
 | `queuePosition` | number | Index into `playQueue` (-1 when not playing) |
 
 ### MPV / IPC state
 
-| Variable | Type | Purpose |
-|----------|------|---------|
-| `mpvProcess` | Process | Spawned MPV child process |
-| `ipcClient` | Socket | Unix socket connection to MPV IPC |
-| `ipcCommandId` | number | Auto-incrementing request ID for IPC commands |
-| `isMpvPaused` | boolean | Current pause state |
-| `isMuted` | boolean | Current mute state |
-| `volumeLevel` | number | Current volume (0-100) |
-| `mpvTrackList` | array | mpv `track-list` snapshot (ff-index ↔ per-type id mapping, refreshed on `file-loaded`) |
-| `streamIndexMap` | object | `{toMpv, toJf}` explicit Jellyfin Index ↔ mpv track id maps (rebuilt on `file-loaded` and after external adds) |
-| `fileLoadGeneration` | number | Bumped per `file-loaded` AND at navigation via `invalidateFileGeneration()` — stale async continuations (external stream adds, track-map rebuilds) bail when superseded |
-| `queueLoadGeneration` | number | Bumped per `loadNewQueue` — a superseded queue run must not send playlist commands |
-| `itemInfoCache` | Map | itemId → `{title, mediaStreams, mediaSourceId}` for the current queue (batch-fetched) |
-| `externalStreamsAdded` | Set | Sidecar stream URLs already added for the loaded file (cleared per file) |
+| Variable               | Type    | Purpose                                                                                                                                                                 |
+| ---------------------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `mpvProcess`           | Process | Spawned MPV child process                                                                                                                                               |
+| `ipcClient`            | Socket  | Unix socket connection to MPV IPC                                                                                                                                       |
+| `ipcCommandId`         | number  | Auto-incrementing request ID for IPC commands                                                                                                                           |
+| `isMpvPaused`          | boolean | Current pause state                                                                                                                                                     |
+| `isMuted`              | boolean | Current mute state                                                                                                                                                      |
+| `volumeLevel`          | number  | Current volume (0-100)                                                                                                                                                  |
+| `mpvTrackList`         | array   | mpv `track-list` snapshot (ff-index ↔ per-type id mapping, refreshed on `file-loaded`)                                                                                  |
+| `streamIndexMap`       | object  | `{toMpv, toJf}` explicit Jellyfin Index ↔ mpv track id maps (rebuilt on `file-loaded` and after external adds)                                                          |
+| `fileLoadGeneration`   | number  | Bumped per `file-loaded` AND at navigation via `invalidateFileGeneration()` — stale async continuations (external stream adds, track-map rebuilds) bail when superseded |
+| `queueLoadGeneration`  | number  | Bumped per `loadNewQueue` — a superseded queue run must not send playlist commands                                                                                      |
+| `itemInfoCache`        | Map     | itemId → `{title, mediaStreams, mediaSourceId}` for the current queue (batch-fetched)                                                                                   |
+| `externalStreamsAdded` | Set     | Sidecar stream URLs already added for the loaded file (cleared per file)                                                                                                |
 
 ### Coordination flags
 
-| Variable | Type | Purpose |
-|----------|------|---------|
-| `isPlayingNext` | boolean | Prevents double-triggering episode transitions (30s timeout fallback) |
-| `isPlayingNextTimestamp` | number | Timestamp when `isPlayingNext` was set (for timeout) |
-| `isNewQueueLoad` | boolean | True during `loadNewQueue()` to suppress file-loaded handlers |
-| `isReportingStop` | boolean | Prevents duplicate stop reports; stays set until the next `reportPlaybackStart()`/`file-loaded` (clearing it when the stop lands lets a late progress report resurrect the session) |
-| `isStoppingPlayback` | boolean | Quit initiated/stop reported — suppresses progress reports until the next playback (mpv's phantom `pause=false` during exit must not outlive the stop report) |
-| `reportChain` | Promise | Serialized playback-report chain — progress/stop/start reach the server in call order (fire-and-forget over separate connections otherwise races) |
-| `isUnwatchedQuit` | boolean | Set by OSC `unwatched-quit`: suppress mark-watched and any resume save; item is reset to unwatched |
-| `isSettingSubtitleFromJellyfin` | boolean | Echo prevention: true when subtitle change came from Jellyfin (5s timeout) |
-| `pendingQueries` | Map | Tracks outstanding IPC queries (must resolve all before cleanup) |
-| `markedWatched` | Set | Prevents duplicate "mark as watched" API calls (cleared on new file) |
-| `skippedSegmentIds` | Set | Tracks skipped intro/outro segments (cleared on new file) |
+| Variable                        | Type    | Purpose                                                                                                                                                                             |
+| ------------------------------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `isPlayingNext`                 | boolean | Prevents double-triggering episode transitions (30s timeout fallback)                                                                                                               |
+| `isPlayingNextTimestamp`        | number  | Timestamp when `isPlayingNext` was set (for timeout)                                                                                                                                |
+| `isNewQueueLoad`                | boolean | True during `loadNewQueue()` to suppress file-loaded handlers                                                                                                                       |
+| `isReportingStop`               | boolean | Prevents duplicate stop reports; stays set until the next `reportPlaybackStart()`/`file-loaded` (clearing it when the stop lands lets a late progress report resurrect the session) |
+| `isStoppingPlayback`            | boolean | Quit initiated/stop reported — suppresses progress reports until the next playback (mpv's phantom `pause=false` during exit must not outlive the stop report)                       |
+| `reportChain`                   | Promise | Serialized playback-report chain — progress/stop/start reach the server in call order (fire-and-forget over separate connections otherwise races)                                   |
+| `isUnwatchedQuit`               | boolean | Set by OSC `unwatched-quit`: suppress mark-watched and any resume save; item is reset to unwatched                                                                                  |
+| `isSettingSubtitleFromJellyfin` | boolean | Echo prevention: true when subtitle change came from Jellyfin (5s timeout)                                                                                                          |
+| `pendingQueries`                | Map     | Tracks outstanding IPC queries (must resolve all before cleanup)                                                                                                                    |
+| `markedWatched`                 | Set     | Prevents duplicate "mark as watched" API calls (cleared on new file)                                                                                                                |
+| `skippedSegmentIds`             | Set     | Tracks skipped intro/outro segments (cleared on new file)                                                                                                                           |
 
 ### DisplayMessage state
 
-| Variable | Type | Purpose |
-|----------|------|---------|
-| `displayMessageTimeout` | Timer | Active OSD timeout (10s) |
-| `displayMessageOriginalPause` | boolean | Pause state before message (restored after) |
-| `displayMessageOriginalFontSize` | number | Font size before message (restored after) |
-| `displayMessageOriginalAlignX` | string | Alignment X before message (restored after) |
-| `displayMessageOriginalAlignY` | string | Alignment Y before message (restored after) |
+| Variable                         | Type    | Purpose                                     |
+| -------------------------------- | ------- | ------------------------------------------- |
+| `displayMessageTimeout`          | Timer   | Active OSD timeout (10s)                    |
+| `displayMessageOriginalPause`    | boolean | Pause state before message (restored after) |
+| `displayMessageOriginalFontSize` | number  | Font size before message (restored after)   |
+| `displayMessageOriginalAlignX`   | string  | Alignment X before message (restored after) |
+| `displayMessageOriginalAlignY`   | string  | Alignment Y before message (restored after) |
 
 ### Auto-skip & next-up state
 
-| Variable | Type | Purpose |
-|----------|------|---------|
-| `introSegments` | array | Cached intro/outro segments from MediaSegments API |
-| `skipIntroTimeout` | Timer | Auto-skip delay timeout (3s) |
-| `isInIntroSegment` | boolean | Currently inside an intro/outro segment |
-| `lastErrorOsdTime` | number | Timestamp of last error OSD (30s rate limiting) |
-| `nextUpShown` | boolean | Prevents duplicate next-up notifications per episode |
+| Variable           | Type    | Purpose                                              |
+| ------------------ | ------- | ---------------------------------------------------- |
+| `introSegments`    | array   | Cached intro/outro segments from MediaSegments API   |
+| `skipIntroTimeout` | Timer   | Auto-skip delay timeout (3s)                         |
+| `isInIntroSegment` | boolean | Currently inside an intro/outro segment              |
+| `lastErrorOsdTime` | number  | Timestamp of last error OSD (30s rate limiting)      |
+| `nextUpShown`      | boolean | Prevents duplicate next-up notifications per episode |
 
 ### Auth / connection state
 
-| Variable | Type | Purpose |
-|----------|------|---------|
-| `accessToken` | string | Jellyfin JWT token |
-| `userId` | string | Jellyfin user ID |
-| `wsSockets` | object | `{primary, presence}` socket records (ws, timers, per-socket backoff/diagnostic state) |
-| `seenMessageIds` | Set | MessageId LRU (cap 200) — dedupe guard for any cross-socket fan-out |
-| `reauthInFlight` | boolean | Prevents concurrent reauth when both sockets' probes hit 401 |
+| Variable         | Type    | Purpose                                                                                |
+| ---------------- | ------- | -------------------------------------------------------------------------------------- |
+| `accessToken`    | string  | Jellyfin JWT token                                                                     |
+| `userId`         | string  | Jellyfin user ID                                                                       |
+| `wsSockets`      | object  | `{primary, presence}` socket records (ws, timers, per-socket backoff/diagnostic state) |
+| `seenMessageIds` | Set     | MessageId LRU (cap 200) — dedupe guard for any cross-socket fan-out                    |
+| `reauthInFlight` | boolean | Prevents concurrent reauth when both sockets' probes hit 401                           |
 
 ### Constants
 
-| Constant | Value | Purpose |
-|----------|-------|---------|
+| Constant         | Value                                          | Purpose                                                                                                               |
+| ---------------- | ---------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
 | `NOISY_WS_TYPES` | `['KeepAlive', 'RefreshProgress', 'Sessions']` | Filtered from info-level logs to reduce noise. Used in both message handler and debug handler for unhandled messages. |
 
 ### Pending playback state (between command and MPV ready)
 
-| Variable | Type | Purpose |
-|----------|------|---------|
-| `pendingStreamUrl` | string | URL to load when IPC connects |
-| `pendingStartSeconds` | number | Start position for pending stream |
-| `pendingAudioStreamIndex` | number | Audio stream to set after load |
-| `pendingSubtitleStreamIndex` | number | Subtitle stream to set after load |
-| `requestedAudioStreamIndex` | number | Sticky last server-requested audio track (re-applied after external adds) |
-| `requestedSubtitleStreamIndex` | number | Sticky last server-requested subtitle track (same) |
+| Variable                       | Type   | Purpose                                                                   |
+| ------------------------------ | ------ | ------------------------------------------------------------------------- |
+| `pendingStreamUrl`             | string | URL to load when IPC connects                                             |
+| `pendingStartSeconds`          | number | Start position for pending stream                                         |
+| `pendingAudioStreamIndex`      | number | Audio stream to set after load                                            |
+| `pendingSubtitleStreamIndex`   | number | Subtitle stream to set after load                                         |
+| `requestedAudioStreamIndex`    | number | Sticky last server-requested audio track (re-applied after external adds) |
+| `requestedSubtitleStreamIndex` | number | Sticky last server-requested subtitle track (same)                        |
 
 ## Modification patterns
 
@@ -484,11 +487,13 @@ All state is module-level variables. No state machine or stores — just mutable
 ### Adding a new log line (macapp interaction)
 
 **⚠️ CRITICAL**: The macOS app parses stdout line-by-line. Every log line pattern must be:
+
 1. Added to this document's "Log line contracts" table
 2. Handled in all three parsers: `macapp/Sources/NodeProcessManager.swift:processLogLine`, `linuxapp/src/node_manager.py`, and `winapp/Core/NodeProcessManager.cs` (the "all platform apps parse the log line contracts" test fails until all three contain the string)
 3. Never changed after release (would silently break the macOS app)
 
 Use patterns like:
+
 - `console.log('▶️ Starting next episode: <title>')` — parsed by Swift
 - `console.log('ℹ️ ...')` — informational, not parsed
 - `console.error('⚠️ ...')` — error, parsed as error notification
@@ -525,6 +530,7 @@ Use patterns like:
 ### Linux (`linuxapp/`)
 
 **Tray app (`linuxapp/`)** — Python/GTK3 system tray application:
+
 - Uses AyatanaAppIndicator3 (falls back gracefully if `AyatanaAppIndicatorGlib` is available on newer distros)
 - 10 modules: `main.py` (App), `tray.py` (TrayController), `node_manager.py` (NodeProcessManager), `config_parser.py`, `preferences.py`, `setup_wizard.py`, `log_viewer.py`, `about.py`, `help_window.py`, `notifications.py`
 - Mirrors the macOS app: setup wizard, settings editor, log viewer, notifications, auto-restart on crash
@@ -532,6 +538,7 @@ Use patterns like:
 - `build.sh` bundles Node.js + shim + Python source; `install.sh` installs to `~/.local` with XDG paths
 
 **GTK3/PyGObject pitfalls learned during development:**
+
 - `Gtk.Box(orientation=..., spacing=...)` keyword constructor raises `RuntimeError: field is not writable` on some PyGObject versions. Use `Gtk.Box()` + `set_orientation()` + `set_spacing()`.
 - Setting `self.container = ...` on a `Gtk.Window` subclass triggers GObject property interception ("field is not writable"). Avoid attribute names that match GObject properties (`container`, `title`, `parent`, `child`, `visible`, `name`, etc.).
 - `GLib.idle_add()` is required for ALL cross-thread GTK mutations — `threading.Thread` callbacks must marshal through it.
@@ -543,6 +550,7 @@ Use patterns like:
 - Always overwrite managed files (`shim.js`, `package.json`) on startup — the macOS app's `setupApplicationSupport` pattern. Only `config.js` is user data.
 
 **Legacy launcher (`linuxapp/headless/`):**
+
 - `launch.sh` detects headless config via node (`require(config).headless`), re-opens terminal if needed
 - `--install-service` / `--uninstall-service` manages systemd user service
 - `jellyfin-mpv-play.desktop` has Terminal=false (launch.sh handles terminal detection)
@@ -563,12 +571,12 @@ Use patterns like:
 - `winapp/build.ps1` assembles the bundle (Node pin from `.node-version`, SHA-verified like the other platforms); `winapp/installer.iss` is the per-user Inno Setup installer. `winapp/tools/make-icons.mjs` (macOS-only maintainer tool) regenerates `winapp/Assets` from the repo SVGs.
 - Windows testing runs through `winapp/TEST-PLAN.md` (step IDs T01-T23) with `winapp/tests/smoke.ps1` collecting evidence. A scheduled automation in the maintainer's OpenCode session watches PR reports from the Windows machine and reacts; the test loop protocol is in the plan.
 - Windows rendering gotchas (found in the test rounds, verified on Windows 11):
-  - WinForms `ToolStrip` ignores `ThemeMode` entirely; the tray menu needs an explicit renderer (`winapp/Tray/DarkMenuRenderer.cs`). The base renderer paints hover/selection from the OS accent regardless of any color table.
-  - Win11 WPF theme parts paint checked fills from the OS accent and `SystemColors` overrides leak into borders; re-templating check box/radio (`winapp/App.xaml`) was the only reliable fix.
-  - GDI+ ClearType text on transparent bitmaps renders ghosted, and GDI `TextRenderer` smears icon fonts at small sizes. Vector-draw menu glyphs at 4x and downscale.
-  - Native ToolStrip check glyphs clip at display scaling. Show state as `Image`, keep `Checked` set for UIA, and suppress the native glyph in `OnRenderItemCheck`.
-  - Shell-executing `config.js` runs it in Windows Script Host. Use `ShellOpen.TextFile` (notepad) for config and log files.
-  - PID liveness lies after force-kills (Windows reuses PIDs). The shim's instance lock trusts a heartbeat (`shim.js`, touched every 5s, stale after 25s) in addition to the PID.
+    - WinForms `ToolStrip` ignores `ThemeMode` entirely; the tray menu needs an explicit renderer (`winapp/Tray/DarkMenuRenderer.cs`). The base renderer paints hover/selection from the OS accent regardless of any color table.
+    - Win11 WPF theme parts paint checked fills from the OS accent and `SystemColors` overrides leak into borders; re-templating check box/radio (`winapp/App.xaml`) was the only reliable fix.
+    - GDI+ ClearType text on transparent bitmaps renders ghosted, and GDI `TextRenderer` smears icon fonts at small sizes. Vector-draw menu glyphs at 4x and downscale.
+    - Native ToolStrip check glyphs clip at display scaling. Show state as `Image`, keep `Checked` set for UIA, and suppress the native glyph in `OnRenderItemCheck`.
+    - Shell-executing `config.js` runs it in Windows Script Host. Use `ShellOpen.TextFile` (notepad) for config and log files.
+    - PID liveness lies after force-kills (Windows reuses PIDs). The shim's instance lock trusts a heartbeat (`shim.js`, touched every 5s, stale after 25s) in addition to the PID.
 
 ### Windows CLI (`windows/`)
 
@@ -610,6 +618,7 @@ Use patterns like:
 ### Stop report vs. progress report ordering
 
 mpv emits a phantom `pause=false` ("Playback resumed") **while exiting** — the pause observer turns every pause change into a `POST /Sessions/Playing/Progress`, which can land AFTER `POST /Sessions/Playing/Stopped` (fire-and-forget over separate connections). Jellyfin's progress handler then re-stamps the session as playing and the server "disagrees" that playback stopped — intermittent, purely request-ordering. Defenses (all three needed):
+
 - `isStoppingPlayback` set at quit-initiation (`shim-close`, `unwatched-quit`, `shutdown`, auto-close quits, mpv close handler) suppresses further progress reports
 - `isReportingStop` stays set until the next `reportPlaybackStart()`/`file-loaded` — never clear it when the stop POST lands
 - all playback reports serialize through `chainReport` (`reportChain`) so the server always processes progress before stop — and so a transition's `start(new)` can never overtake `stop(old)`
@@ -617,7 +626,8 @@ mpv emits a phantom `pause=false` ("Playback resumed") **while exiting** — the
 
 ### Completed items leave NO resume position
 
-A finished episode must end `Played=true` with zero `PlaybackPositionTicks`, locally and server-side. Jellyfin's stop handler runs `UpdatePlayState`, which writes `PlaybackPositionTicks` verbatim unless the reported position is past **its** `MaxResumePct` of **its** `RunTimeTicks` — with wrong runtime metadata a 99%-watched episode lands in the resume band, so the stop report re-writes a resume position *after* `markItemAsWatched`'s `MarkPlayed(resetPosition:true)` cleared it: `Played=true + position>0`, which sticks in Continue Watching forever (jellyfin/jellyfin#17102). Defenses (all four needed):
+A finished episode must end `Played=true` with zero `PlaybackPositionTicks`, locally and server-side. Jellyfin's stop handler runs `UpdatePlayState`, which writes `PlaybackPositionTicks` verbatim unless the reported position is past **its** `MaxResumePct` of **its** `RunTimeTicks` — with wrong runtime metadata a 99%-watched episode lands in the resume band, so the stop report re-writes a resume position _after_ `markItemAsWatched`'s `MarkPlayed(resetPosition:true)` cleared it: `Played=true + position>0`, which sticks in Continue Watching forever (jellyfin/jellyfin#17102). Defenses (all four needed):
+
 - `reportPlaybackStop` reports `max(positionTicks, itemRuntimeTicks)` for completed items — i.e. at/over the item's own `RunTimeTicks`. That satisfies `pctIn > MaxResumePct || positionTicks >= RunTimeTicks - 1s` **regardless of whether the metadata matches the file**, so `UpdatePlayState` zeroes the position AND sets `playedToCompletion=true` on the `PlaybackStopped` event. Do NOT report 0 for completed items: `UpdatePlayState` skips every branch at 0 ticks and `playedToCompletion` stays false — scrobblers (jellyfin-ani-sync and friends) gate their entire sync on that flag and would silently never sync
 - `isItemCompleted()` uses `markedWatched` OR 90% of mpv's **measured** `currentDuration` (fallback `itemRuntime`) — metadata is not the completion signal, the played file is
 - `eof-reached` marks watched + reports stop for **every** finished file, not just the last in the playlist (the `playlist-pos` transition thresholds now call `isItemCompleted` too)
@@ -686,19 +696,19 @@ Both `uncaughtException` and `unhandledRejection` handlers call `shutdown()` to 
 
 `NodeProcessManager.swift:processLogLine` parses stdout from shim.js. It runs on the **main thread** (dispatched from background readability handler). Changing these patterns breaks the macOS app silently:
 
-| Pattern in stdout | What Swift code does |
-|---|---|
-| `WebSocket connection established` | Status → connected, notification |
-| `Episode detected: <title>` | Sets now-playing title, status → playing |
-| `Starting next episode: <title>` | Updates now-playing title |
-| `Starting previous episode: <title>` | Updates now-playing title |
-| `Starting episode: <title>` | Updates now-playing title (emitted for movies/music — non-episode items) |
-| `File loaded by MPV` | Status → playing (fallback) |
-| `Playback paused` | Pause state on |
-| `Playback resumed` | Pause state off |
-| `No more episodes` | Clears now-playing, status → connected |
-| `Closing application` / `MPV closed` / `Process terminated` | Clears now-playing, status → connected (`Process terminated` is logged by the macapp itself, not the shim) |
-| Lines containing `error` (case-insensitive) / `fatal` / `❌` / `⚠️` | Error notification (throttled to one per 30s) |
+| Pattern in stdout                                                   | What Swift code does                                                                                       |
+| ------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `WebSocket connection established`                                  | Status → connected, notification                                                                           |
+| `Episode detected: <title>`                                         | Sets now-playing title, status → playing                                                                   |
+| `Starting next episode: <title>`                                    | Updates now-playing title                                                                                  |
+| `Starting previous episode: <title>`                                | Updates now-playing title                                                                                  |
+| `Starting episode: <title>`                                         | Updates now-playing title (emitted for movies/music — non-episode items)                                   |
+| `File loaded by MPV`                                                | Status → playing (fallback)                                                                                |
+| `Playback paused`                                                   | Pause state on                                                                                             |
+| `Playback resumed`                                                  | Pause state off                                                                                            |
+| `No more episodes`                                                  | Clears now-playing, status → connected                                                                     |
+| `Closing application` / `MPV closed` / `Process terminated`         | Clears now-playing, status → connected (`Process terminated` is logged by the macapp itself, not the shim) |
+| Lines containing `error` (case-insensitive) / `fatal` / `❌` / `⚠️` | Error notification (throttled to one per 30s)                                                              |
 
 stderr is also routed through `processLogLine` (prefixed with `STDERR:`), so error markers in stderr trigger error notifications.
 
@@ -738,6 +748,7 @@ The shim handles three WebSocket message types: `Play`, `Playstate`, `GeneralCom
 **GeneralCommand** — SetAudioStreamIndex, SetSubtitleStreamIndex, SetVolume, VolumeUp/Down, Mute/Unmute/ToggleMute, SetRepeatMode, SetPlaybackOrder, DisplayMessage, PlayNext, ToggleFullscreen, SetShuffleQueue. (SkipIntro, SetSubtitleDelay and SetAudioDelay are ALSO handled, but they are NOT part of Jellyfin's `GeneralCommandType` enum as of Jellyfin 12.2 — the server can never send them; the handlers are kept only for forward compatibility and are reachable via the S key / jf-mpv-osc.)
 
 **SyncPlay** — Full support:
+
 - SyncPlayCommand: Unpause, Pause, Stop, Seek, SetPlaylistOrder, SetRepeatMode, SetShuffleMode
 - SyncPlayGroupUpdate: GroupJoined, GroupLeft, GroupDoesNotExist, NotInGroup, LibraryAccessDenied, PlayQueue, StateUpdate (waiting/ready states)
 - GetUTCTime: responds with UTC time for clock synchronization
@@ -771,6 +782,7 @@ This project started as a simple MPV shim for Jellyfin and grew significantly:
 - **v1.11.0**: Feature release — full SyncPlay support (commands, group updates, waiting/ready states, UTC time sync, OSC integration), SetShuffleQueue, SetSubtitleDelay, SetAudioDelay, ActivityLogEntry
 
 Key architectural decisions:
+
 - **No classes, no modules** — entire app is one procedural file with module-level state. This was intentional for simplicity and easy deployment (single file).
 - **MPV native playlist** — leveraging MPV's built-in playlist rather than manual loadfile calls for each transition.
 - **Log line contracts** — stdout parsing by macOS app created a hard API surface that must never change.
@@ -779,27 +791,27 @@ Key architectural decisions:
 ## Release workflow
 
 1. Increment version in `package.json` (use `npm version X.Y.Z`)
-   - **Important:** `npm version` automatically updates both `package.json` and `package-lock.json`. Always use this command instead of manually editing version numbers.
+    - **Important:** `npm version` automatically updates both `package.json` and `package-lock.json`. Always use this command instead of manually editing version numbers.
 2. Update `macapp/Info.plist` version to match:
-   - Use `sed -i '' 's/old-version/new-version/g' macapp/Info.plist` (preserves formatting)
-   - **Do NOT use PlistBuddy** — it reorders keys and changes indentation
-   - Update both `CFBundleVersion` and `CFBundleShortVersionString`
+    - Use `sed -i '' 's/old-version/new-version/g' macapp/Info.plist` (preserves formatting)
+    - **Do NOT use PlistBuddy** — it reorders keys and changes indentation
+    - Update both `CFBundleVersion` and `CFBundleShortVersionString`
 3. Update `CHANGELOG.md` with release notes
 4. Update `README.md` "Recent Releases" section:
-   - Add the new version at the top of the list
-   - Keep only the latest 4 releases in "Recent Releases"
-   - **Move** the 5th release into the `<details><summary><b>Older releases</b></summary>` collapsible section
-   - **NEVER delete a release entry** — always move it to the collapsible section
-   - Place it at the top of the older releases list (before the previous older release)
+    - Add the new version at the top of the list
+    - Keep only the latest 4 releases in "Recent Releases"
+    - **Move** the 5th release into the `<details><summary><b>Older releases</b></summary>` collapsible section
+    - **NEVER delete a release entry** — always move it to the collapsible section
+    - Place it at the top of the older releases list (before the previous older release)
 5. Commit, push to a branch, and merge via PR
 6. Create and push a version tag: `git tag -a vX.Y.Z -m "vX.Y.Z" && git push origin vX.Y.Z`
 7. The CI workflow (`.github/workflows/build.yml`) automatically:
-   - Reads version from `package.json`
-   - Generates release notes from CHANGELOG.md entries
-   - Builds macOS `.app` bundle (runs on `macos-latest`)
-   - Builds Linux bundle with bundled Node.js (runs on `ubuntu-latest`)
-   - Builds Windows bundle with bundled Node.js (runs on `windows-latest`)
-   - Creates a GitHub Release with auto-generated notes and all 3 platform artifacts
+    - Reads version from `package.json`
+    - Generates release notes from CHANGELOG.md entries
+    - Builds macOS `.app` bundle (runs on `macos-latest`)
+    - Builds Linux bundle with bundled Node.js (runs on `ubuntu-latest`)
+    - Builds Windows bundle with bundled Node.js (runs on `windows-latest`)
+    - Creates a GitHub Release with auto-generated notes and all 3 platform artifacts
 
 ### Release command gotchas
 
@@ -824,11 +836,13 @@ When using `gh pr create --body`, the shell will interpret backticks, `$()`, and
 - **No backticks in body** — use plain text instead of inline code formatting
 
 Example of what **NOT** to do (zsh will try to execute backtick contents):
+
 ```
 gh pr create --body "Fixed `loadfile` command"  # BROKEN — zsh runs "loadfile" as a command
 ```
 
 Example of correct approach:
+
 ```
 gh pr create --body 'Fixed loadfile command'    # OK — plain text
 ```
@@ -849,7 +863,7 @@ open "/Applications/Jellyfin MPV Play.app"
 - **Do NOT use `CI=true` for local testing** — that's only for CI pipelines. Local builds should deploy to `/Applications` so you can actually run and test the app.
 - **Test the built app** — Launch it, connect to Jellyfin, play an episode, verify the fix works.
 - **`npm test` is not enough** — Tests check syntax and contracts, but don't verify runtime behavior. A local build + manual test catches what tests can't.
-- **After merging, redeploy** — `./build.sh` keeps `/Applications` current with main; the deployed bundle can run ahead of the latest *release* (that is expected while fixes accumulate before tagging).
+- **After merging, redeploy** — `./build.sh` keeps `/Applications` current with main; the deployed bundle can run ahead of the latest _release_ (that is expected while fixes accumulate before tagging).
 
 **⚠️ Never delete releases to reorder them** — GitHub release assets (zip files, etc.) are permanently deleted when a release is deleted. If you need to reorder releases, use the GitHub API to update `published_at` dates instead. Always download assets before deleting a release.
 
@@ -876,6 +890,7 @@ When asked to audit the entire project, run ALL of the following checks. Fix eve
 Read EVERY file completely. Do not skip or summarize. Check for:
 
 **shim.js:**
+
 - Race conditions (state mutated across async boundaries)
 - Error handling gaps (silent catches, missing error paths)
 - Dead code, unused variables, unreachable branches
@@ -885,7 +900,8 @@ Read EVERY file completely. Do not skip or summarize. Check for:
 - Security (API keys in logs, token file permissions)
 - Version consistency (`clientVersion` vs `package.json`)
 
-**macapp/Sources/*.swift (all 11 files):**
+**macapp/Sources/\*.swift (all 11 files):**
+
 - NSObject inheritance for classes using @objc selectors
 - Thread safety (properties mutated from multiple threads)
 - Memory leaks (retain cycles in closures, missing [weak self])
@@ -895,27 +911,32 @@ Read EVERY file completely. Do not skip or summarize. Check for:
 - Logic bugs (state desync, unreachable code)
 
 **macapp/build.sh:**
+
 - curl flags (-f for fail on HTTP errors)
 - Architecture handling
 - Missing error messages
 
 **linuxapp/headless/launch.sh:**
+
 - Symlink resolution
 - Error handling (set -e interactions)
 - Exit codes on signals
 - File existence checks
 
 **windows/launch.bat:**
+
 - Path quoting (special characters)
 - Error handling
 - Line endings (should be CRLF)
 
 **linuxapp/headless/jellyfin-mpv-play.desktop:**
+
 - Exec line correctness (test with $0 = _)
 - Icon reference
 - Spec compliance (Version field, Categories)
 
 **config.example.js:**
+
 - Platform-specific defaults
 - Comment accuracy
 
@@ -924,6 +945,7 @@ Read EVERY file completely. Do not skip or summarize. Check for:
 Read ALL docs completely. Check for:
 
 **README structure:**
+
 - "Recent Releases" section shows only the latest 4 releases
 - All older releases are inside the `<details><summary><b>Older releases</b></summary>` collapsible section
 - Broken/superseded releases have strikethrough (`~~text~~`)
@@ -931,6 +953,7 @@ Read ALL docs completely. Check for:
 - Never create duplicate collapsible sections
 
 **Version consistency:**
+
 - package.json version matches Info.plist (auto-synced by CI)
 - shim.js reads from package.json (no hardcoded version)
 - CHANGELOG.md has entry for current version
@@ -939,6 +962,7 @@ Read ALL docs completely. Check for:
 - CONTRIBUTING.md references are accurate
 
 **Content accuracy:**
+
 - Line counts match actual file sizes
 - Release workflow matches actual CI behavior
 - All links are valid (format-wise)
@@ -946,6 +970,7 @@ Read ALL docs completely. Check for:
 - Platform-specific instructions are correct
 
 **Files to check:**
+
 - README.md
 - AGENTS.md
 - CHANGELOG.md
@@ -963,12 +988,14 @@ Read ALL docs completely. Check for:
 Check all GitHub features:
 
 **Workflows:**
+
 - Build & Release: does it trigger on tags? Does it build all 3 platforms? Are release notes correct?
 - Labeler: are all file patterns correct? Any overlaps? Any missing patterns?
 - CodeQL: is it running? 0 alerts? Correct languages?
 - Dependabot: correct ecosystems (npm + github-actions)?
 
 **Run these commands:**
+
 ```
 gh api repos/MrGameVlogger/jellyfin-mpv-play/actions/workflows -q '.workflows[] | "\(.name) [\(.state)]"'
 gh run list -R MrGameVlogger/jellyfin-mpv-play --limit 10
@@ -978,6 +1005,7 @@ gh api repos/MrGameVlogger/jellyfin-mpv-play -q '.security_and_analysis'
 ```
 
 **Check for:**
+
 - Stale branches (should only be `main`)
 - Open PRs (should be none unless work is in progress)
 - Failed workflow runs and their error logs
@@ -987,6 +1015,7 @@ gh api repos/MrGameVlogger/jellyfin-mpv-play -q '.security_and_analysis'
 ### 4. Version release check
 
 If a release was recently created, verify:
+
 - Tag points to the correct commit
 - Release notes match what's actually in the build
 - All 3 platform bundles are present
@@ -996,6 +1025,7 @@ If a release was recently created, verify:
 ### 5. Post-audit
 
 After fixing everything:
+
 - All fixes go through PRs (never push to main)
 - Update CHANGELOG.md if code changes were made
 - If version was bumped, update Info.plist, CHANGELOG.md, README.md in the same PR

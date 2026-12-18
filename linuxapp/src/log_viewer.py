@@ -2,9 +2,11 @@
 """Log viewer window for Jellyfin MPV Play.
 Port of macapp/Sources/LogWindowController.swift for Linux/GTK3.
 """
+
 import time
 
 import gi
+
 gi.require_version("Gtk", "3.0")
 from gi.repository import Gtk, Gdk, Pango
 
@@ -63,7 +65,9 @@ class LogViewerWindow:
         for hex_color, _markers in LINE_COLORS:
             tag = self.buffer.create_tag(foreground=hex_color)
             self._tag_names[hex_color] = tag
-        self._tag_names[DEFAULT_COLOR] = self.buffer.create_tag(foreground=DEFAULT_COLOR)
+        self._tag_names[DEFAULT_COLOR] = self.buffer.create_tag(
+            foreground=DEFAULT_COLOR
+        )
 
         # --- Bottom button bar ---
         bottom = Gtk.Box()
@@ -138,8 +142,10 @@ class LogViewerWindow:
             action=Gtk.FileChooserAction.SAVE,
         )
         dialog.add_buttons(
-            "_Cancel", Gtk.ResponseType.CANCEL,
-            "_Save", Gtk.ResponseType.OK,
+            "_Cancel",
+            Gtk.ResponseType.CANCEL,
+            "_Save",
+            Gtk.ResponseType.OK,
         )
         dialog.set_do_overwrite_confirmation(True)
         stamp = time.strftime("%Y%m%d-%H%M%S")

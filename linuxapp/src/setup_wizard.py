@@ -1,10 +1,12 @@
 """First-run setup wizard window.
 Port of macapp/Sources/SetupWindowController.swift for Linux/GTK.
 """
+
 import os
 import threading
 
 import gi
+
 gi.require_version("Gtk", "3.0")
 from gi.repository import Gtk, GLib, Gdk, GdkPixbuf
 
@@ -74,7 +76,9 @@ class SetupWizardWindow(Gtk.Window):
     def _load_icon(self):
         icon_path = os.path.join(
             os.path.dirname(os.path.abspath(__file__)),
-            "..", "resources", "icon-light.svg",
+            "..",
+            "resources",
+            "icon-light.svg",
         )
         if os.path.exists(icon_path):
             try:
@@ -140,7 +144,9 @@ class SetupWizardWindow(Gtk.Window):
 
         self.continue_btn = Gtk.Button()
         self.continue_btn.connect("clicked", self._on_continue)
-        self.continue_btn.get_style_context().add_class(Gtk.STYLE_CLASS_SUGGESTED_ACTION)
+        self.continue_btn.get_style_context().add_class(
+            Gtk.STYLE_CLASS_SUGGESTED_ACTION
+        )
         btn_row.pack_start(self.continue_btn, False, False, 0)
 
         outer.pack_start(btn_row, False, False, 0)
@@ -172,15 +178,30 @@ class SetupWizardWindow(Gtk.Window):
         # overwrite values already captured during those steps.
         if self.server_field is not None and self.server_field.get_parent() is not None:
             self._server = self.server_field.get_text()
-        if self.username_field is not None and self.username_field.get_parent() is not None:
+        if (
+            self.username_field is not None
+            and self.username_field.get_parent() is not None
+        ):
             self._username = self.username_field.get_text()
-        if self.password_field is not None and self.password_field.get_parent() is not None:
+        if (
+            self.password_field is not None
+            and self.password_field.get_parent() is not None
+        ):
             self._password = self.password_field.get_text()
-        if self.mpv_path_field is not None and self.mpv_path_field.get_parent() is not None:
+        if (
+            self.mpv_path_field is not None
+            and self.mpv_path_field.get_parent() is not None
+        ):
             self._mpv_path = self.mpv_path_field.get_text()
-        if self.device_name_field is not None and self.device_name_field.get_parent() is not None:
+        if (
+            self.device_name_field is not None
+            and self.device_name_field.get_parent() is not None
+        ):
             self._device_name = self.device_name_field.get_text()
-        if self.device_id_field is not None and self.device_id_field.get_parent() is not None:
+        if (
+            self.device_id_field is not None
+            and self.device_id_field.get_parent() is not None
+        ):
             self._device_id = self.device_id_field.get_text()
 
     def _show_step(self, step):
@@ -396,12 +417,12 @@ class SetupWizardWindow(Gtk.Window):
             card.set_orientation(Gtk.Orientation.HORIZONTAL)
             card.set_spacing(10)
             card.get_style_context().add_class("tip-card")
-            img = Gtk.Image.new_from_icon_name("emblem-ok-symbolic", Gtk.IconSize.BUTTON)
+            img = Gtk.Image.new_from_icon_name(
+                "emblem-ok-symbolic", Gtk.IconSize.BUTTON
+            )
             card.pack_start(img, False, False, 0)
             lbl = Gtk.Label()
-            lbl.set_markup(
-                '<span foreground="#2e7d32">%s</span>' % self._esc(tip)
-            )
+            lbl.set_markup('<span foreground="#2e7d32">%s</span>' % self._esc(tip))
             lbl.set_xalign(0)
             lbl.set_line_wrap(True)
             card.pack_start(lbl, True, True, 0)
@@ -424,7 +445,9 @@ class SetupWizardWindow(Gtk.Window):
             self._server = url
         elif step == 2:
             ok = True
-            if not (self.username_field.get_text() if self.username_field else "").strip():
+            if not (
+                self.username_field.get_text() if self.username_field else ""
+            ).strip():
                 self._shake(self.username_field)
                 ok = False
             if not (self.password_field.get_text() if self.password_field else ""):
@@ -455,8 +478,10 @@ class SetupWizardWindow(Gtk.Window):
             action=Gtk.FileChooserAction.OPEN,
         )
         dialog.add_buttons(
-            "_Cancel", Gtk.ResponseType.CANCEL,
-            "_Open", Gtk.ResponseType.OK,
+            "_Cancel",
+            Gtk.ResponseType.CANCEL,
+            "_Open",
+            Gtk.ResponseType.OK,
         )
         if self.mpv_path_field and self.mpv_path_field.get_text():
             start = os.path.dirname(self.mpv_path_field.get_text())
@@ -468,7 +493,9 @@ class SetupWizardWindow(Gtk.Window):
         dialog.destroy()
 
     def _on_test_connection(self, *_):
-        server = self._server or (self.server_field.get_text() if self.server_field else "")
+        server = self._server or (
+            self.server_field.get_text() if self.server_field else ""
+        )
         user = self.username_field.get_text() if self.username_field else ""
         pw = self.password_field.get_text() if self.password_field else ""
         if not server or not user or not pw:
@@ -516,14 +543,19 @@ class SetupWizardWindow(Gtk.Window):
         # Don't call _capture_fields() here — the widgets were detached by
         # _clear_container() and reading them may return stale/empty values.
         managed_keys = {
-            "serverUrl", "username", "password",
-            "mpvPath", "deviceName", "deviceId",
+            "serverUrl",
+            "username",
+            "password",
+            "mpvPath",
+            "deviceName",
+            "deviceId",
         }
         e = escape_config_value
         lines = [
             "    serverUrl: '%s'," % e(self._server),
             "    username: '%s'," % e(self._username),
-            "    password: 'enc:%s'," % get_fernet().encrypt(self._password.encode()).decode(),
+            "    password: 'enc:%s',"
+            % get_fernet().encrypt(self._password.encode()).decode(),
             "    mpvPath: '%s'," % e(self._mpv_path),
             "    deviceName: '%s'," % e(self._device_name),
             "    deviceId: '%s'," % e(self._device_id),

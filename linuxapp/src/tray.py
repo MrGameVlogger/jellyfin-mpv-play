@@ -1,10 +1,12 @@
 """System tray icon and menu.
 Port of macapp/Sources/StatusBarController.swift for Linux/GTK.
 """
+
 import os
 import subprocess
 
 import gi
+
 gi.require_version("Gtk", "3.0")
 
 # Prefer libayatana-appindicator-glib (AyatanaAppIndicatorGlib) over the
@@ -24,6 +26,7 @@ from node_manager import DISCONNECTED, CONNECTED, PLAYING
 
 class TrayController:
     """System tray icon and menu, mirrors playback state to the panel."""
+
     def __init__(self, node_manager, log_viewer, config_dir):
         self.node_manager = node_manager
         self.log_viewer = log_viewer
@@ -197,7 +200,9 @@ class TrayController:
         if os.path.exists(path):
             self._open_path(path)
         else:
-            self._show_alert("Config file not found", "Run the app once to create config.js")
+            self._show_alert(
+                "Config file not found", "Run the app once to create config.js"
+            )
 
     def _on_open_folder(self, _):
         if os.path.isdir(self.config_dir):
@@ -224,7 +229,9 @@ class TrayController:
             self.on_show_help()
 
     def _open_path(self, path):
-        subprocess.Popen(["xdg-open", path], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        subprocess.Popen(
+            ["xdg-open", path], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
+        )
 
     def _show_alert(self, title, message):
         dialog = Gtk.MessageDialog(

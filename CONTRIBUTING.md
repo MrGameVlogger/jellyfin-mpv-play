@@ -106,12 +106,12 @@ The queue system manages playback of multiple items using MPV's native playlist.
 
 The macOS app parses stdout from shim.js. These patterns must be preserved:
 
-| Pattern | What Swift code does |
-|---------|---------------------|
-| `Episode detected: <title>` | Sets now-playing title |
-| `Starting next episode: <title>` | Updates now-playing title |
+| Pattern                              | What Swift code does      |
+| ------------------------------------ | ------------------------- |
+| `Episode detected: <title>`          | Sets now-playing title    |
+| `Starting next episode: <title>`     | Updates now-playing title |
 | `Starting previous episode: <title>` | Updates now-playing title |
-| `No more episodes` | Clears now-playing |
+| `No more episodes`                   | Clears now-playing        |
 
 ### Common Pitfalls
 
@@ -125,33 +125,33 @@ The native macOS menubar app (`macapp/`) spawns the Node.js shim and parses its 
 
 ### File Map (11 files)
 
-| File | Role |
-|------|------|
-| `main.swift` | Entry point — creates NSApplication, assigns AppDelegate |
-| `AppDelegate.swift` | Lifecycle: checks setup needed, starts/stops shim, prompts before quit during playback |
-| `ConfigParser.swift` | Shared utility: config path, regex extraction, value escaping, Jellyfin auth test |
-| `NodeProcessManager.swift` | Spawns `node shim.js`, captures stdout/stderr, parses log lines, sends MPV IPC commands |
-| `StatusBarController.swift` | Menu bar icon (dynamic SF Symbols), dropdown menu, dispatches all actions |
+| File                                | Role                                                                                             |
+| ----------------------------------- | ------------------------------------------------------------------------------------------------ |
+| `main.swift`                        | Entry point — creates NSApplication, assigns AppDelegate                                         |
+| `AppDelegate.swift`                 | Lifecycle: checks setup needed, starts/stops shim, prompts before quit during playback           |
+| `ConfigParser.swift`                | Shared utility: config path, regex extraction, value escaping, Jellyfin auth test                |
+| `NodeProcessManager.swift`          | Spawns `node shim.js`, captures stdout/stderr, parses log lines, sends MPV IPC commands          |
+| `StatusBarController.swift`         | Menu bar icon (dynamic SF Symbols), dropdown menu, dispatches all actions                        |
 | `PreferencesWindowController.swift` | Reads/writes config.js, "Test Connection" button, restarts shim on save (window title: Settings) |
-| `SetupWindowController.swift` | 5-step wizard on first launch: server, credentials, MPV path, device info |
-| `NotificationManager.swift` | UNUserNotificationCenter wrapper for connection/error banners |
-| `LogWindowController.swift` | Timestamped, color-coded log viewer with auto-scroll, export, copy |
-| `HelpWindowController.swift` | Scrollable reference guide (Getting Started, Controls, Shortcuts, Troubleshooting) |
-| `AboutWindowController.swift` | Version, features, fork attribution, links |
+| `SetupWindowController.swift`       | 5-step wizard on first launch: server, credentials, MPV path, device info                        |
+| `NotificationManager.swift`         | UNUserNotificationCenter wrapper for connection/error banners                                    |
+| `LogWindowController.swift`         | Timestamped, color-coded log viewer with auto-scroll, export, copy                               |
+| `HelpWindowController.swift`        | Scrollable reference guide (Getting Started, Controls, Shortcuts, Troubleshooting)               |
+| `AboutWindowController.swift`       | Version, features, fork attribution, links                                                       |
 
 ### How It Works
 
 1. `AppDelegate` checks if config is complete via `ConfigParser`
 2. If incomplete → shows `SetupWindowController` wizard
 3. If complete → calls `NodeProcessManager.start()`:
-   - Copies shim.js + package.json to `~/Library/Application Support/JellyfinMpvPlay/`
-   - Finds node binary (bundled → system → nvm)
-   - Spawns `node shim.js` with `NODE_PATH` pointing to bundle's node_modules
-   - Captures stdout/stderr via Pipe, dispatches to main thread
+    - Copies shim.js + package.json to `~/Library/Application Support/JellyfinMpvPlay/`
+    - Finds node binary (bundled → system → nvm)
+    - Spawns `node shim.js` with `NODE_PATH` pointing to bundle's node_modules
+    - Captures stdout/stderr via Pipe, dispatches to main thread
 4. `processLogLine()` runs on main thread, parses each line:
-   - Updates `isPlaying`, `isPaused`, `nowPlaying` state
-   - Fires callbacks → `StatusBarController` updates icon/menu
-   - Fires `notificationHandler` for errors and connection events
+    - Updates `isPlaying`, `isPaused`, `nowPlaying` state
+    - Fires callbacks → `StatusBarController` updates icon/menu
+    - Fires `notificationHandler` for errors and connection events
 5. `StatusBarController` manages the NSStatusItem with dynamic SF Symbol icons
 
 ### Key Design Decisions
@@ -167,14 +167,14 @@ The native macOS menubar app (`macapp/`) spawns the Node.js shim and parses its 
 2. **Create a branch** from `main`
 3. **Make your changes** — follow the code style above
 4. **Test** on your platform (macOS, Windows, or Linux)
-   - `npm test` — fast contract/quality checks (run always)
-   - `npm run test:e2e` — live end-to-end suite against your own Jellyfin
-     server + real mpv (opt-in, slow). **Never run it as your real Jellyfin
-     user**: completed test playback reports `playedToCompletion`, which
-     scrobbler plugins (e.g. jellyfin-ani-sync) sync to AniList/MAL for every
-     user configured in the plugin. The suite auto-provisions a dedicated
-     throwaway user (`jellyfin-mpv-play-e2e`) for exactly this reason — leave
-     that user out of any scrobbler plugin's config.
+    - `npm test` — fast contract/quality checks (run always)
+    - `npm run test:e2e` — live end-to-end suite against your own Jellyfin
+      server + real mpv (opt-in, slow). **Never run it as your real Jellyfin
+      user**: completed test playback reports `playedToCompletion`, which
+      scrobbler plugins (e.g. jellyfin-ani-sync) sync to AniList/MAL for every
+      user configured in the plugin. The suite auto-provisions a dedicated
+      throwaway user (`jellyfin-mpv-play-e2e`) for exactly this reason — leave
+      that user out of any scrobbler plugin's config.
 5. **Submit a Pull Request** — fill out the PR template
 
 ## Pull Request Guidelines
@@ -187,6 +187,7 @@ The native macOS menubar app (`macapp/`) spawns the Node.js shim and parses its 
 ## Reporting Bugs
 
 Use the [Bug Report](https://github.com/MrGameVlogger/jellyfin-mpv-play/issues/new?template=bug_report.md) template. Include:
+
 - Platform and OS version
 - App version (menu bar → About)
 - Steps to reproduce

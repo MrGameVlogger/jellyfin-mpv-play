@@ -17,68 +17,109 @@ const require = createRequire(import.meta.url);
 
 let hasDotnet = true;
 try {
-  const version = execSync('dotnet --version', { encoding: 'utf8' }).trim();
-  // The tool targets net10.0; an older SDK cannot build it and an older
-  // runtime cannot run it (RollForward only goes up).
-  if (Number(version.split('.')[0]) < 10) hasDotnet = false;
+    const version = execSync('dotnet --version', { encoding: 'utf8' }).trim();
+    // The tool targets net10.0; an older SDK cannot build it and an older
+    // runtime cannot run it (RollForward only goes up).
+    if (Number(version.split('.')[0]) < 10) hasDotnet = false;
 } catch {
-  hasDotnet = false;
+    hasDotnet = false;
 }
 
-const toolDll = path.join('winapp', 'InteropCheck', 'bin', 'Release', 'net10.0', 'InteropCheck.dll');
+const toolDll = path.join(
+    'winapp',
+    'InteropCheck',
+    'bin',
+    'Release',
+    'net10.0',
+    'InteropCheck.dll',
+);
 
 before(() => {
-  if (!hasDotnet) return;
-  execSync('dotnet build winapp/InteropCheck/InteropCheck.csproj -c Release --nologo -v q', { stdio: 'pipe' });
+    if (!hasDotnet) return;
+    execSync(
+        'dotnet build winapp/InteropCheck/InteropCheck.csproj -c Release --nologo -v q',
+        { stdio: 'pipe' },
+    );
 });
 
 function csharp(mode, value) {
-  return execFileSync('dotnet', [toolDll, mode, value], { encoding: 'utf8' });
+    return execFileSync('dotnet', [toolDll, mode, value], { encoding: 'utf8' });
 }
 
 // Same key derivation as windows/encrypt-config.js and shim.js.
 function deriveKey() {
-  const os = require('os');
-  const material = `${os.hostname()}:${os.userInfo().username}:jf-mpv-play`;
-  const raw = crypto.pbkdf2Sync(material, 'jf-mpv-play-config-key-v1', 390000, 32, 'sha256');
-  const b64 = raw.toString('base64url');
-  return b64 + '='.repeat((4 - b64.length % 4) % 4);
+    const os = require('os');
+    const material = `${os.hostname()}:${os.userInfo().username}:jf-mpv-play`;
+    const raw = crypto.pbkdf2Sync(
+        material,
+        'jf-mpv-play-config-key-v1',
+        390000,
+        32,
+        'sha256',
+    );
+    const b64 = raw.toString('base64url');
+    return b64 + '='.repeat((4 - (b64.length % 4)) % 4);
 }
 
 function nodeEncrypt(message) {
-  const fernet = require('fernet');
-  const secret = new fernet.Secret(deriveKey());
-  const token = new fernet.Token({ secret, message, time: new Date(), ttl: 0 });
-  return 'enc:' + token.encode();
+    const fernet = require('fernet');
+    const secret = new fernet.Secret(deriveKey());
+    const token = new fernet.Token({
+        secret,
+        message,
+        time: new Date(),
+        ttl: 0,
+    });
+    return 'enc:' + token.encode();
 }
 
 function nodeDecrypt(token) {
-  const fernet = require('fernet');
-  const secret = new fernet.Secret(deriveKey());
-  return new fernet.Token({ secret, token: token.replace(/^enc:/, ''), ttl: 0 }).decode();
+    const fernet = require('fernet');
+    const secret = new fernet.Secret(deriveKey());
+    return new fernet.Token({
+        secret,
+        token: token.replace(/^enc:/, ''),
+        ttl: 0,
+    }).decode();
 }
 
-test('C# encrypts values the shim (fernet npm) can decrypt', { skip: !hasDotnet }, () => {
-  const plaintext = 's3cret-value-ünïcode';
-  const token = csharp('encrypt', plaintext);
-  assert.ok(token.startsWith('enc:'), `expected enc: token, got: ${token.slice(0, 20)}`);
-  assert.strictEqual(nodeDecrypt(token), plaintext);
-});
+test(
+    'C# encrypts values the shim (fernet npm) can decrypt',
+    { skip: !hasDotnet },
+    () => {
+        const plaintext = 's3cret-value-ünïcode';
+        const token = csharp('encrypt', plaintext);
+        assert.ok(
+            token.startsWith('enc:'),
+            `expected enc: token, got: ${token.slice(0, 20)}`,
+        );
+        assert.strictEqual(nodeDecrypt(token), plaintext);
+    },
+);
 
-test('C# decrypts values written by the shim side', { skip: !hasDotnet }, () => {
-  const plaintext = 'another-secret-2026';
-  const token = nodeEncrypt(plaintext);
-  assert.strictEqual(csharp('decrypt', token), plaintext);
-});
+test(
+    'C# decrypts values written by the shim side',
+    { skip: !hasDotnet },
+    () => {
+        const plaintext = 'another-secret-2026';
+        const token = nodeEncrypt(plaintext);
+        assert.strictEqual(csharp('decrypt', token), plaintext);
+    },
+);
 
-test('C# rejects tampered tokens instead of returning garbage', { skip: !hasDotnet }, () => {
-  const token = nodeEncrypt('will-be-tampered');
-  const tampered = token.slice(0, -4) + (token.endsWith('AAAA') ? 'BBBB' : 'AAAA');
-  let failed = false;
-  try {
-    csharp('decrypt', tampered);
-  } catch {
-    failed = true;
-  }
-  assert.ok(failed, 'tampered token must not decrypt');
-});
+test(
+    'C# rejects tampered tokens instead of returning garbage',
+    { skip: !hasDotnet },
+    () => {
+        const token = nodeEncrypt('will-be-tampered');
+        const tampered =
+            token.slice(0, -4) + (token.endsWith('AAAA') ? 'BBBB' : 'AAAA');
+        let failed = false;
+        try {
+            csharp('decrypt', tampered);
+        } catch {
+            failed = true;
+        }
+        assert.ok(failed, 'tampered token must not decrypt');
+    },
+);

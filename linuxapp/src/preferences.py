@@ -531,6 +531,7 @@ class PreferencesWindow(Gtk.Window):
             return stored
         plain = decrypt_value(stored)
         return "" if plain == stored else plain
+
     @staticmethod
     def _parse_mpv_flags(text):
         # Split on commas first (flag values may contain spaces); fall back

@@ -11,12 +11,17 @@ const path = require('path');
 // EPIPE — without these handlers every log line became an uncaughtException.
 const isBrokenPipe = (err) => {
     if (!err) return false;
-    if (err.code === 'EPIPE' || err.code === 'ERR_STREAM_DESTROYED') return true;
+    if (err.code === 'EPIPE' || err.code === 'ERR_STREAM_DESTROYED')
+        return true;
     const msg = String(err.message || '');
     return msg.includes('EPIPE') || msg.includes('ERR_STREAM_DESTROYED');
 };
-process.stdout.on('error', (err) => { if (!isBrokenPipe(err)) console.error('stdout error:', err.message); });
-process.stderr.on('error', () => { /* stderr is dead too — nothing to log to */ });
+process.stdout.on('error', (err) => {
+    if (!isBrokenPipe(err)) console.error('stdout error:', err.message);
+});
+process.stderr.on('error', () => {
+    /* stderr is dead too — nothing to log to */
+});
 
 // Which config to load. Lets you run one instance per Jellyfin account:
 //   node shim.js config.work.js
@@ -24,11 +29,18 @@ process.stderr.on('error', () => { /* stderr is dead too — nothing to log to *
 //   JELLYFIN_MPV_CONFIG=config.work.js node shim.js
 // Defaults to config.js for the single-account case.
 const args = process.argv.slice(2);
-const configFile = process.env.JELLYFIN_MPV_CONFIG || args.find(a => !a.startsWith('--')) || 'config.js';
-const configPath = path.isAbsolute(configFile) ? configFile : path.join(__dirname, configFile);
+const configFile =
+    process.env.JELLYFIN_MPV_CONFIG ||
+    args.find((a) => !a.startsWith('--')) ||
+    'config.js';
+const configPath = path.isAbsolute(configFile)
+    ? configFile
+    : path.join(__dirname, configFile);
 if (!fs.existsSync(configPath)) {
     console.error(`❌ Config file not found: ${configPath}`);
-    console.error('   Create one from the template, e.g.:  cp config.example.js config.js');
+    console.error(
+        '   Create one from the template, e.g.:  cp config.example.js config.js',
+    );
     process.exit(1);
 }
 const userConfig = require(configPath);
@@ -44,7 +56,8 @@ const TICKS_PER_SECOND = 10000000;
 // 'fernet' npm package for decryption. Values without the enc: prefix
 // are returned as-is (backward compatible with plain text).
 function decryptConfigValue(value) {
-    if (!value || typeof value !== 'string' || !value.startsWith('enc:')) return value;
+    if (!value || typeof value !== 'string' || !value.startsWith('enc:'))
+        return value;
     // Heal tokens whose prefix was written twice by an early winapp build:
     // keep exactly one enc: marker before the fernet token body.
     let body = value.slice(4);
@@ -53,9 +66,15 @@ function decryptConfigValue(value) {
         const fernet = require('fernet');
         const os = require('os');
         const material = `${os.hostname()}:${os.userInfo().username}:jf-mpv-play`;
-        const rawKey = crypto.pbkdf2Sync(material, 'jf-mpv-play-config-key-v1', 390000, 32, 'sha256');
+        const rawKey = crypto.pbkdf2Sync(
+            material,
+            'jf-mpv-play-config-key-v1',
+            390000,
+            32,
+            'sha256',
+        );
         const b64 = rawKey.toString('base64url');
-        const fernetKey = b64 + '='.repeat((4 - b64.length % 4) % 4);
+        const fernetKey = b64 + '='.repeat((4 - (b64.length % 4)) % 4);
         const secret = new fernet.Secret(fernetKey);
         const token = new fernet.Token({ secret, token: body, ttl: 0 });
         return token.decode();
@@ -72,9 +91,15 @@ const CONFIG = {
     mpvPath: userConfig.mpvPath,
     deviceName: userConfig.deviceName,
     deviceId: userConfig.deviceId || generateOrLoadDeviceId(),
-    
+
     clientVersion: pkg.version,
-    ipcSocketPath: userConfig.ipcSocketPath || (process.platform === 'win32' ? '\\\\.\\pipe\\mpv-ipc' : (process.env.XDG_RUNTIME_DIR ? path.join(process.env.XDG_RUNTIME_DIR, 'mpv-ipc.sock') : '/tmp/mpv-ipc.sock')),
+    ipcSocketPath:
+        userConfig.ipcSocketPath ||
+        (process.platform === 'win32'
+            ? '\\\\.\\pipe\\mpv-ipc'
+            : process.env.XDG_RUNTIME_DIR
+              ? path.join(process.env.XDG_RUNTIME_DIR, 'mpv-ipc.sock')
+              : '/tmp/mpv-ipc.sock'),
     mpvLoadDelayMs: 100,
     fullscreen: userConfig.fullscreen || false,
     autoClose: userConfig.autoClose || false,
@@ -83,11 +108,13 @@ const CONFIG = {
     autoSkipIntros: userConfig.autoSkipIntros || false,
     disableSkipIntro: userConfig.disableSkipIntro || false,
     verbose: userConfig.verbose || false,
-    wsPresenceSocket: userConfig.wsPresenceSocket !== false
+    wsPresenceSocket: userConfig.wsPresenceSocket !== false,
 };
 
 if (CONFIG.autoSkipIntros && CONFIG.disableSkipIntro) {
-    console.error('⚠️ autoSkipIntros and disableSkipIntro are mutually exclusive — disabling autoSkipIntros');
+    console.error(
+        '⚠️ autoSkipIntros and disableSkipIntro are mutually exclusive — disabling autoSkipIntros',
+    );
     CONFIG.autoSkipIntros = false;
 }
 
@@ -102,7 +129,7 @@ if (CONFIG.headless) {
     if (!fs.existsSync(logDir)) fs.mkdirSync(logDir, { recursive: true });
     const configBase = path.basename(configFile, path.extname(configFile));
     const allowDuplicates = args.includes('--allow-duplicates');
-    
+
     // Determine log file name
     let logFile;
     if (allowDuplicates) {
@@ -113,10 +140,17 @@ if (CONFIG.headless) {
         // append mode, and real duplicate detection is the lock file in main().
         logFile = path.join(logDir, `shim-${configBase}.log`);
     }
-    
+
     const logStream = fs.createWriteStream(logFile, { flags: 'a' });
     const timestamp = () => new Date().toISOString();
-    const fmtArgs = (args) => args.map(a => (typeof a === 'object' && a !== null) ? JSON.stringify(a) : String(a)).join(' ');
+    const fmtArgs = (args) =>
+        args
+            .map((a) =>
+                typeof a === 'object' && a !== null
+                    ? JSON.stringify(a)
+                    : String(a),
+            )
+            .join(' ');
     console.log = (...args) => {
         const msg = `[${timestamp()}] ${fmtArgs(args)}\n`;
         logStream.write(msg);
@@ -146,7 +180,9 @@ function log(level, component, ...args) {
             console.log(prefix, ...args);
         }
     } catch (e) {
-        if (!isBrokenPipe(e)) { /* nothing left to log to */ }
+        if (!isBrokenPipe(e)) {
+            /* nothing left to log to */
+        }
     }
 }
 
@@ -184,12 +220,12 @@ function buildStreamIndexMap(mediaStreams, mpvTracks, itemId = currentItemId) {
     const toJf = new Map();
     for (const type of ['Audio', 'Subtitle']) {
         const mpvType = MPV_TYPE_OF[type] || type;
-        const jfSame = (mediaStreams || []).filter(s => s.Type === type);
-        const mpvSame = (mpvTracks || []).filter(t => t.type === mpvType);
-        const jfEmb = jfSame.filter(s => !s.IsExternal);
-        const jfExt = jfSame.filter(s => s.IsExternal);
-        const mpvEmb = mpvSame.filter(t => !t.external);
-        const mpvExt = mpvSame.filter(t => t.external);
+        const jfSame = (mediaStreams || []).filter((s) => s.Type === type);
+        const mpvSame = (mpvTracks || []).filter((t) => t.type === mpvType);
+        const jfEmb = jfSame.filter((s) => !s.IsExternal);
+        const jfExt = jfSame.filter((s) => s.IsExternal);
+        const mpvEmb = mpvSame.filter((t) => !t.external);
+        const mpvExt = mpvSame.filter((t) => t.external);
         // Embedded: both sides list tracks in container order — zip positionally.
         for (let i = 0; i < Math.min(jfEmb.length, mpvEmb.length); i++) {
             toMpv.set(streamMapKey(type, jfEmb[i].Index), mpvEmb[i].id);
@@ -200,7 +236,9 @@ function buildStreamIndexMap(mediaStreams, mpvTracks, itemId = currentItemId) {
         const unmatched = [...mpvExt];
         for (const s of jfExt) {
             const url = externalStreamUrl(s, itemId);
-            let t = url ? unmatched.find(x => x['external-filename'] === url) : undefined;
+            let t = url
+                ? unmatched.find((x) => x['external-filename'] === url)
+                : undefined;
             if (t) unmatched.splice(unmatched.indexOf(t), 1);
             else t = unmatched.shift();
             if (t) {
@@ -213,9 +251,10 @@ function buildStreamIndexMap(mediaStreams, mpvTracks, itemId = currentItemId) {
 }
 
 function refreshStreamIndexMap(itemId) {
-    const streams = (itemId && itemInfoCache.has(itemId))
-        ? (itemInfoCache.get(itemId).mediaStreams || [])
-        : (currentEpisodeInfo && currentEpisodeInfo.mediaStreams);
+    const streams =
+        itemId && itemInfoCache.has(itemId)
+            ? itemInfoCache.get(itemId).mediaStreams || []
+            : currentEpisodeInfo && currentEpisodeInfo.mediaStreams;
     buildStreamIndexMap(streams, mpvTrackList);
 }
 
@@ -224,15 +263,21 @@ function jellyfinStreamIndexToMpvId(streamIndex, type) {
     const mapped = streamIndexMap.toMpv.get(streamMapKey(type, streamIndex));
     if (mapped !== undefined) return mapped;
     const mpvType = MPV_TYPE_OF[type] || type;
-    const byList = mpvTrackList.find(t => t.type === mpvType && t['ff-index'] === streamIndex);
+    const byList = mpvTrackList.find(
+        (t) => t.type === mpvType && t['ff-index'] === streamIndex,
+    );
     if (byList) return byList.id;
     const streams = currentEpisodeInfo && currentEpisodeInfo.mediaStreams;
     if (Array.isArray(streams)) {
-        const sameType = streams.filter(s => s.Type === type);
-        const ordinal = sameType.findIndex(s => s.Index === streamIndex);
+        const sameType = streams.filter((s) => s.Type === type);
+        const ordinal = sameType.findIndex((s) => s.Index === streamIndex);
         if (ordinal >= 0) return ordinal + 1;
     }
-    log('warn', 'mpv', `⚠️ Cannot map Jellyfin stream index ${streamIndex} (${type}) to an mpv track — passing value through`);
+    log(
+        'warn',
+        'mpv',
+        `⚠️ Cannot map Jellyfin stream index ${streamIndex} (${type}) to an mpv track — passing value through`,
+    );
     return streamIndex;
 }
 
@@ -241,12 +286,16 @@ function mpvTrackIdToJellyfinIndex(mpvId, type) {
     const mapped = streamIndexMap.toJf.get(streamMapKey(type, mpvId));
     if (mapped !== undefined) return mapped;
     const mpvType = MPV_TYPE_OF[type] || type;
-    const byList = mpvTrackList.find(t => t.type === mpvType && t.id === mpvId);
-    if (byList && typeof byList['ff-index'] === 'number') return byList['ff-index'];
+    const byList = mpvTrackList.find(
+        (t) => t.type === mpvType && t.id === mpvId,
+    );
+    if (byList && typeof byList['ff-index'] === 'number')
+        return byList['ff-index'];
     const streams = currentEpisodeInfo && currentEpisodeInfo.mediaStreams;
     if (Array.isArray(streams)) {
-        const sameType = streams.filter(s => s.Type === type);
-        if (mpvId >= 1 && mpvId <= sameType.length) return sameType[mpvId - 1].Index;
+        const sameType = streams.filter((s) => s.Type === type);
+        if (mpvId >= 1 && mpvId <= sameType.length)
+            return sameType[mpvId - 1].Index;
     }
     return undefined;
 }
@@ -265,7 +314,9 @@ async function resyncQueueFromPlaylist() {
     if (typeof count !== 'number' || count <= 0) return;
     const ids = [];
     for (let i = 0; i < count; i++) {
-        const id = itemIdFromPlaylistEntry(await queryProperty(`playlist/${i}/filename`));
+        const id = itemIdFromPlaylistEntry(
+            await queryProperty(`playlist/${i}/filename`),
+        );
         if (!id) return; // unknown entry — keep the existing queue
         ids.push(id);
     }
@@ -303,8 +354,13 @@ function queueItemUrl(id) {
 
 function buildItemTitle(item) {
     if (item.Type === 'Episode') {
-        return [item.SeriesName, `${item.ParentIndexNumber}x${item.IndexNumber}`, item.Name]
-            .filter(Boolean).join(' - ');
+        return [
+            item.SeriesName,
+            `${item.ParentIndexNumber}x${item.IndexNumber}`,
+            item.Name,
+        ]
+            .filter(Boolean)
+            .join(' - ');
     }
     return item.Name || 'Movie/Music';
 }
@@ -317,30 +373,45 @@ function cacheItemInfo(item) {
         // Only trust MediaStreams/MediaSources when the caller actually fetched
         // them (season episode lists don't) — a cached empty array would block
         // the fetch that loads external streams.
-        mediaStreams: item.MediaStreams !== undefined ? (item.MediaStreams || []) : prev.mediaStreams,
-        mediaSourceId: (item.MediaSources && item.MediaSources[0] && item.MediaSources[0].Id) || prev.mediaSourceId || item.Id
+        mediaStreams:
+            item.MediaStreams !== undefined
+                ? item.MediaStreams || []
+                : prev.mediaStreams,
+        mediaSourceId:
+            (item.MediaSources &&
+                item.MediaSources[0] &&
+                item.MediaSources[0].Id) ||
+            prev.mediaSourceId ||
+            item.Id,
     });
 }
 
 // One batch request fills titles + streams for a whole queue (Ids= is a
 // comma-separated filter on /Users/{userId}/Items).
 async function fetchItemInfoBatch(ids) {
-    const missing = [...new Set(ids)].filter(id => {
+    const missing = [...new Set(ids)].filter((id) => {
         if (!id) return false;
         const cached = itemInfoCache.get(id);
         return !cached || !cached.mediaStreams; // title-only entries still need streams
     });
     if (!missing.length) return;
     try {
-        const response = await apiGet(`${CONFIG.serverUrl}/Users/${userId}/Items`, {
-            params: {
-                Ids: missing.join(','),
-                Fields: 'MediaStreams,MediaSources,SeriesName,IndexNumber,ParentIndexNumber'
-            }
-        });
-        for (const item of (response.data.Items || [])) cacheItemInfo(item);
+        const response = await apiGet(
+            `${CONFIG.serverUrl}/Users/${userId}/Items`,
+            {
+                params: {
+                    Ids: missing.join(','),
+                    Fields: 'MediaStreams,MediaSources,SeriesName,IndexNumber,ParentIndexNumber',
+                },
+            },
+        );
+        for (const item of response.data.Items || []) cacheItemInfo(item);
     } catch (error) {
-        log('warn', 'queue', `⚠️ Could not fetch item titles (${missing.length} items): ${error.message}`);
+        log(
+            'warn',
+            'queue',
+            `⚠️ Could not fetch item titles (${missing.length} items): ${error.message}`,
+        );
     }
 }
 
@@ -364,7 +435,15 @@ function buildQueueM3u(ids) {
 // static container stream does not carry, so mpv only sees them if we add them
 // ourselves (sub-add/audio-add). Format mirrors jellyfin-web's getSubtitleUrl:
 // /Videos/{itemId}/{mediaSourceId}/Subtitles/{index}/Stream.{format}
-const SUB_FORMAT_OF = { subrip: 'srt', srt: 'srt', ass: 'ass', ssa: 'ssa', webvtt: 'vtt', vtt: 'vtt', mov_text: 'srt' };
+const SUB_FORMAT_OF = {
+    subrip: 'srt',
+    srt: 'srt',
+    ass: 'ass',
+    ssa: 'ssa',
+    webvtt: 'vtt',
+    vtt: 'vtt',
+    mov_text: 'srt',
+};
 
 function externalStreamUrl(stream, itemId = currentItemId) {
     const info = itemInfoCache.get(itemId) || {};
@@ -375,10 +454,15 @@ function externalStreamUrl(stream, itemId = currentItemId) {
         if (!stream.IsTextSubtitleStream) {
             // The conversion endpoint only outputs text formats (verified: srt/
             // ass/vtt 200, sup/pgs 400). Bitmap sidecars have no delivery path.
-            log('info', 'mpv', `ℹ️ Skipping external bitmap subtitle ${stream.Index} (${stream.Codec}) — no text conversion available`);
+            log(
+                'info',
+                'mpv',
+                `ℹ️ Skipping external bitmap subtitle ${stream.Index} (${stream.Codec}) — no text conversion available`,
+            );
             return null;
         }
-        const format = SUB_FORMAT_OF[String(stream.Codec || '').toLowerCase()] || 'srt';
+        const format =
+            SUB_FORMAT_OF[String(stream.Codec || '').toLowerCase()] || 'srt';
         return `${CONFIG.serverUrl}/Videos/${itemId}/${mediaSourceId}/Subtitles/${stream.Index}/Stream.${format}?${token}`;
     }
     if (stream.Type === 'Audio') {
@@ -422,8 +506,9 @@ async function loadExternalStreams(itemId, generation) {
         info = itemInfoCache.get(itemId);
     }
     if (generation !== fileLoadGeneration) return; // superseded by a newer file
-    const externals = (info && info.mediaStreams || [])
-        .filter(s => s.IsExternal && (s.Type === 'Subtitle' || s.Type === 'Audio'));
+    const externals = ((info && info.mediaStreams) || []).filter(
+        (s) => s.IsExternal && (s.Type === 'Subtitle' || s.Type === 'Audio'),
+    );
     if (!externals.length) return;
 
     let added = 0;
@@ -432,7 +517,8 @@ async function loadExternalStreams(itemId, generation) {
         if (!url || externalStreamsAdded.has(url)) continue;
         externalStreamsAdded.add(url);
         added++;
-        const title = s.DisplayTitle || s.Title || s.Language || `Track ${s.Index}`;
+        const title =
+            s.DisplayTitle || s.Title || s.Language || `Track ${s.Index}`;
         const lang = s.Language || 'und';
         if (s.Type === 'Subtitle') {
             sendMpvCommand('sub-add', [url, 'auto', title, lang]);
@@ -467,24 +553,44 @@ async function loadExternalStreams(itemId, generation) {
 function applyRequestedStreamSelection(itemId = currentItemId) {
     if (requestedTrackItemId !== itemId) return;
     if (requestedAudioStreamIndex !== undefined) {
-        const aid = requestedAudioStreamIndex === -1
-            ? 'no'
-            : jellyfinStreamIndexToMpvId(requestedAudioStreamIndex, 'Audio');
+        const aid =
+            requestedAudioStreamIndex === -1
+                ? 'no'
+                : jellyfinStreamIndexToMpvId(
+                      requestedAudioStreamIndex,
+                      'Audio',
+                  );
         sendMpvCommand('set_property', ['aid', aid]);
     }
     if (requestedSubtitleStreamIndex !== undefined) {
         isSettingSubtitleFromJellyfin = true;
         if (subtitleFlagTimeout) clearTimeout(subtitleFlagTimeout);
-        subtitleFlagTimeout = setTimeout(() => { isSettingSubtitleFromJellyfin = false; subtitleFlagTimeout = null; }, 5000);
-        const sid = requestedSubtitleStreamIndex === 'no' || requestedSubtitleStreamIndex === -1
-            ? 'no'
-            : jellyfinStreamIndexToMpvId(requestedSubtitleStreamIndex, 'Subtitle');
+        subtitleFlagTimeout = setTimeout(() => {
+            isSettingSubtitleFromJellyfin = false;
+            subtitleFlagTimeout = null;
+        }, 5000);
+        const sid =
+            requestedSubtitleStreamIndex === 'no' ||
+            requestedSubtitleStreamIndex === -1
+                ? 'no'
+                : jellyfinStreamIndexToMpvId(
+                      requestedSubtitleStreamIndex,
+                      'Subtitle',
+                  );
         sendMpvCommand('set_property', ['sid', sid]);
     }
 }
 
-const TOKEN_FILE = path.join(__dirname, 'data', `jellyfin_token_${CONFIG.deviceId}.json`);
-const POSITIONS_FILE = path.join(__dirname, 'data', `playback_positions_${CONFIG.deviceId}.json`);
+const TOKEN_FILE = path.join(
+    __dirname,
+    'data',
+    `jellyfin_token_${CONFIG.deviceId}.json`,
+);
+const POSITIONS_FILE = path.join(
+    __dirname,
+    'data',
+    `playback_positions_${CONFIG.deviceId}.json`,
+);
 
 let mpvProcess = null;
 let currentItemId = null;
@@ -525,7 +631,7 @@ function createWsSocket(role) {
         isReconnecting: false,
         reconnectAttempts: 0,
         lastMessageReceivedAt: 0,
-        lastKeepAliveSentAt: 0
+        lastKeepAliveSentAt: 0,
     };
 }
 
@@ -539,13 +645,15 @@ function createWsSocket(role) {
 // broadcast, and it never re-attaches on its own.
 const wsSockets = {
     primary: createWsSocket('primary'),
-    presence: createWsSocket('presence')
+    presence: createWsSocket('presence'),
 };
 const seenMessageIds = new Set();
 let reauthPromise = null;
 
 function anyWsOpen() {
-    return Object.values(wsSockets).some(s => s.ws && s.ws.readyState === WebSocket.OPEN);
+    return Object.values(wsSockets).some(
+        (s) => s.ws && s.ws.readyState === WebSocket.OPEN,
+    );
 }
 
 function sendOnSocket(sock, obj) {
@@ -563,21 +671,36 @@ function sendOnSocket(sock, obj) {
 // Outbound traffic may ride either socket — the server itself routes commands to
 // whichever socket was active most recently (WebSocketController.SendMessage).
 function sendWsMessage(obj) {
-    return sendOnSocket(wsSockets.primary, obj) || sendOnSocket(wsSockets.presence, obj);
+    return (
+        sendOnSocket(wsSockets.primary, obj) ||
+        sendOnSocket(wsSockets.presence, obj)
+    );
 }
 
 function ensureSocketsConnected() {
     for (const sock of Object.values(wsSockets)) {
-        const live = sock.ws && (sock.ws.readyState === WebSocket.OPEN || sock.ws.readyState === WebSocket.CONNECTING);
+        const live =
+            sock.ws &&
+            (sock.ws.readyState === WebSocket.OPEN ||
+                sock.ws.readyState === WebSocket.CONNECTING);
         if (!live && !sock.isReconnecting) connectSocket(sock);
     }
 }
 
 function closeAllWs() {
     for (const sock of Object.values(wsSockets)) {
-        if (sock.keepAliveInterval) { clearInterval(sock.keepAliveInterval); sock.keepAliveInterval = null; }
-        if (sock.heartbeatInterval) { clearInterval(sock.heartbeatInterval); sock.heartbeatInterval = null; }
-        if (sock.reconnectInterval) { clearInterval(sock.reconnectInterval); sock.reconnectInterval = null; }
+        if (sock.keepAliveInterval) {
+            clearInterval(sock.keepAliveInterval);
+            sock.keepAliveInterval = null;
+        }
+        if (sock.heartbeatInterval) {
+            clearInterval(sock.heartbeatInterval);
+            sock.heartbeatInterval = null;
+        }
+        if (sock.reconnectInterval) {
+            clearInterval(sock.reconnectInterval);
+            sock.reconnectInterval = null;
+        }
         if (sock.ws) {
             try {
                 sock.ws.removeAllListeners();
@@ -647,20 +770,32 @@ let subStylePushTimer = null;
 // and manage only our own PrimaryColour entry.
 function setAssPrimaryColourOverride(colorOrNull) {
     return queryProperty('sub-ass-style-overrides')
-        .then(cur => (Array.isArray(cur) ? cur : []))
+        .then((cur) => (Array.isArray(cur) ? cur : []))
         .catch(() => [])
-        .then(kept => {
-            const ours = kept.filter(e => !/^(?:[^.=]+\.)?PrimaryColour=/i.test(String(e)));
+        .then((kept) => {
+            const ours = kept.filter(
+                (e) => !/^(?:[^.=]+\.)?PrimaryColour=/i.test(String(e)),
+            );
             if (colorOrNull) {
                 // ASS colours are &HAABBGGRR with inverted alpha (00 = opaque)
                 const hex = normalizeSubColor(String(colorOrNull)).slice(1);
-                const bb = hex.slice(4, 6), gg = hex.slice(2, 4), rr = hex.slice(0, 2);
+                const bb = hex.slice(4, 6),
+                    gg = hex.slice(2, 4),
+                    rr = hex.slice(0, 2);
                 ours.push(`PrimaryColour=&H00${bb}${gg}${rr}`);
             }
-            sendMpvCommand('set_property', ['sub-ass-style-overrides', ours.join(',')]);
+            sendMpvCommand('set_property', [
+                'sub-ass-style-overrides',
+                ours.join(','),
+            ]);
         })
-        .catch(err => {
-            log('warn', 'osd', '⚠️ Error setting ASS colour override:', err.message);
+        .catch((err) => {
+            log(
+                'warn',
+                'osd',
+                '⚠️ Error setting ASS colour override:',
+                err.message,
+            );
         });
 }
 
@@ -674,12 +809,22 @@ function normalizeSubColor(raw) {
     if (m) {
         const digits = m[1];
         // 8 hex digits = #AARRGGBB -> drop alpha; 6 = #RRGGBB as-is
-        return '#' + (digits.length === 8 ? digits.slice(2) : digits).toUpperCase();
+        return (
+            '#' + (digits.length === 8 ? digits.slice(2) : digits).toUpperCase()
+        );
     }
     const floats = raw.split('/').map(Number);
-    if (floats.length >= 3 && floats.every(n => !Number.isNaN(n))) {
-        const toHex = (n) => Math.round(Math.max(0, Math.min(1, n)) * 255).toString(16).padStart(2, '0');
-        return ('#' + toHex(floats[0]) + toHex(floats[1]) + toHex(floats[2])).toUpperCase();
+    if (floats.length >= 3 && floats.every((n) => !Number.isNaN(n))) {
+        const toHex = (n) =>
+            Math.round(Math.max(0, Math.min(1, n)) * 255)
+                .toString(16)
+                .padStart(2, '0');
+        return (
+            '#' +
+            toHex(floats[0]) +
+            toHex(floats[1]) +
+            toHex(floats[2])
+        ).toUpperCase();
     }
     return '#FFFFFF';
 }
@@ -734,7 +879,9 @@ function generateOrLoadDeviceId() {
             const id = fs.readFileSync(legacyIdFile, 'utf8').trim();
             if (id) {
                 fs.writeFileSync(idFile, id, { mode: 0o600 });
-                try { fs.unlinkSync(legacyIdFile); } catch {}
+                try {
+                    fs.unlinkSync(legacyIdFile);
+                } catch {}
                 return id;
             }
         }
@@ -757,7 +904,11 @@ function loadToken() {
             // file), so this check misfires on every start there and forces a
             // re-auth. NTFS ACLs already scope the file to the user profile.
             if (process.platform !== 'win32' && mode !== 0o600) {
-                log('warn', 'auth', '⚠️ Token file has insecure permissions, re-authenticating');
+                log(
+                    'warn',
+                    'auth',
+                    '⚠️ Token file has insecure permissions, re-authenticating',
+                );
                 return false;
             }
             const data = fs.readFileSync(TOKEN_FILE, 'utf8');
@@ -768,7 +919,11 @@ function loadToken() {
                 log('info', 'auth', '✅ Saved token loaded successfully');
                 return true;
             }
-            log('warn', 'auth', '⚠️ Token file missing required fields, re-authenticating');
+            log(
+                'warn',
+                'auth',
+                '⚠️ Token file missing required fields, re-authenticating',
+            );
         }
     } catch (error) {
         log('error', 'auth', '⚠️ Error loading saved token:', error.message);
@@ -791,26 +946,30 @@ function saveToken(authResponse) {
 async function authenticateUser() {
     try {
         log('info', 'auth', '🔐 Authenticating user...');
-        
+
         const authHeader = `MediaBrowser Client="${CONFIG.deviceName}", Device="${CONFIG.deviceName}", DeviceId="${CONFIG.deviceId}", Version="${CONFIG.clientVersion}"`;
-        
+
         const response = await axios.post(
             `${CONFIG.serverUrl}/Users/AuthenticateByName`,
             {
                 Username: CONFIG.username,
-                Pw: CONFIG.password
+                Pw: CONFIG.password,
             },
             {
                 headers: {
                     'Content-Type': 'application/json',
-                    'Authorization': authHeader
+                    Authorization: authHeader,
                 },
-                timeout: 15000
-            }
+                timeout: 15000,
+            },
         );
 
         saveToken(response.data);
-        log('info', 'auth', `✅ Authentication successful for user: ${CONFIG.username}`);
+        log(
+            'info',
+            'auth',
+            `✅ Authentication successful for user: ${CONFIG.username}`,
+        );
         log('info', 'auth', `🆔 User ID: ${userId}`);
         return true;
     } catch (error) {
@@ -829,7 +988,12 @@ function loadPlaybackPositions() {
             return JSON.parse(data);
         }
     } catch (error) {
-        log('error', 'position', '⚠️ Error loading saved positions:', error.message);
+        log(
+            'error',
+            'position',
+            '⚠️ Error loading saved positions:',
+            error.message,
+        );
     }
     return {};
 }
@@ -839,10 +1003,14 @@ function savePlaybackPosition(itemId, positionTicks) {
         const positions = loadPlaybackPositions();
         positions[itemId] = {
             positionTicks: positionTicks,
-            lastUpdated: new Date().toISOString()
+            lastUpdated: new Date().toISOString(),
         };
         fs.writeFileSync(POSITIONS_FILE, JSON.stringify(positions, null, 2));
-        log('info', 'position', `💾 Position saved locally: ${(positionTicks / TICKS_PER_SECOND).toFixed(2)}s for ${itemId}`);
+        log(
+            'info',
+            'position',
+            `💾 Position saved locally: ${(positionTicks / TICKS_PER_SECOND).toFixed(2)}s for ${itemId}`,
+        );
     } catch (error) {
         log('error', 'position', '⚠️ Error saving position:', error.message);
     }
@@ -850,7 +1018,7 @@ function savePlaybackPosition(itemId, positionTicks) {
 
 function getAuthHeaders() {
     return {
-        'Authorization': `MediaBrowser Token="${accessToken}", Client="${CONFIG.deviceName}", Device="${CONFIG.deviceName}", DeviceId="${CONFIG.deviceId}", Version="${CONFIG.clientVersion}"`
+        Authorization: `MediaBrowser Token="${accessToken}", Client="${CONFIG.deviceName}", Device="${CONFIG.deviceName}", DeviceId="${CONFIG.deviceId}", Version="${CONFIG.clientVersion}"`,
     };
 }
 
@@ -861,7 +1029,9 @@ function reauthenticate() {
     if (!reauthPromise) {
         log('info', 'auth', '🔐 Token expired, reauthenticating...');
         showErrorOsd('Authentication expired — reconnecting...');
-        reauthPromise = authenticateUser().finally(() => { reauthPromise = null; });
+        reauthPromise = authenticateUser().finally(() => {
+            reauthPromise = null;
+        });
     }
     return reauthPromise;
 }
@@ -874,7 +1044,8 @@ function reauthenticate() {
 // One reauth + one retry per request; the retry sees the fresh token because
 // getAuthHeaders() is re-evaluated inside send().
 async function apiRequest(method, url, opts = {}) {
-    const send = () => axios({ method, url, ...opts, headers: getAuthHeaders() });
+    const send = () =>
+        axios({ method, url, ...opts, headers: getAuthHeaders() });
     try {
         return await send();
     } catch (e) {
@@ -911,15 +1082,23 @@ function connectSocket(sock) {
             // async 'error' after the listeners are gone — swallow it.
             sock.ws.on('error', () => {});
             sock.ws.close();
-        } catch (e) {
-        }
+        } catch (e) {}
         sock.ws = null;
     }
 
-    const wsUrl = CONFIG.serverUrl.replace(/^http/, 'ws') + `/socket?ApiKey=${accessToken}&deviceId=${CONFIG.deviceId}`;
-    const label = sock.role === 'presence' ? 'presence socket' : 'primary socket';
+    const wsUrl =
+        CONFIG.serverUrl.replace(/^http/, 'ws') +
+        `/socket?ApiKey=${accessToken}&deviceId=${CONFIG.deviceId}`;
+    const label =
+        sock.role === 'presence' ? 'presence socket' : 'primary socket';
 
-    log('info', 'ws', sock.role === 'presence' ? '🔌 Connecting presence socket...' : '🔌 Connecting to Jellyfin...');
+    log(
+        'info',
+        'ws',
+        sock.role === 'presence'
+            ? '🔌 Connecting presence socket...'
+            : '🔌 Connecting to Jellyfin...',
+    );
 
     try {
         sock.connectedAt = Date.now();
@@ -928,7 +1107,13 @@ function connectSocket(sock) {
         sock.ws.on('open', () => {
             // "WebSocket connection established" is a macapp log-line contract —
             // emit it for the primary only; the presence socket logs its own line.
-            log('info', 'ws', sock.role === 'presence' ? '✅ Presence WebSocket established.' : '✅ WebSocket connection established.');
+            log(
+                'info',
+                'ws',
+                sock.role === 'presence'
+                    ? '✅ Presence WebSocket established.'
+                    : '✅ WebSocket connection established.',
+            );
             const wasReconnecting = sock.reconnectAttempts > 0;
             sock.isReconnecting = false;
             sock.reconnectAttempts = 0;
@@ -941,7 +1126,10 @@ function connectSocket(sock) {
             }
 
             // NAT insurance: OS-level TCP keepalives on the raw socket.
-            if (sock.ws._socket && typeof sock.ws._socket.setKeepAlive === 'function') {
+            if (
+                sock.ws._socket &&
+                typeof sock.ws._socket.setKeepAlive === 'function'
+            ) {
                 sock.ws._socket.setKeepAlive(true, 20000);
             }
 
@@ -955,25 +1143,39 @@ function connectSocket(sock) {
             sock.heartbeatInterval = setInterval(() => {
                 if (!sock.ws || sock.ws.readyState !== WebSocket.OPEN) return;
                 if (Date.now() - sock.lastMessageReceivedAt > 35000) {
-                    log('info', 'ws', `💀 No inbound traffic for 35s — terminating dead ${label}`);
-                    try { sock.ws.terminate(); } catch (e) {}
+                    log(
+                        'info',
+                        'ws',
+                        `💀 No inbound traffic for 35s — terminating dead ${label}`,
+                    );
+                    try {
+                        sock.ws.terminate();
+                    } catch (e) {}
                     return;
                 }
-                try { sock.ws.ping(); } catch (e) {}
+                try {
+                    sock.ws.ping();
+                } catch (e) {}
             }, 15000);
 
             // Only announce recovery (and rehydrate) when this socket restored the
             // last surviving link — a single-socket swap is invisible to the user
             // and to the web UI, which never saw the session leave.
-            const other = sock.role === 'primary' ? wsSockets.presence : wsSockets.primary;
-            const otherOpen = other.ws && other.ws.readyState === WebSocket.OPEN;
+            const other =
+                sock.role === 'primary'
+                    ? wsSockets.presence
+                    : wsSockets.primary;
+            const otherOpen =
+                other.ws && other.ws.readyState === WebSocket.OPEN;
             if (wasReconnecting && !otherOpen) {
                 showErrorOsd('Reconnected');
                 // Rehydrate immediately so the web UI's cast menu and remote
                 // controls show correct state the moment the session reappears.
                 if (currentItemId && mpvProcess) {
                     try {
-                        const posTicks = Math.round((currentPositionSeconds || 0) * TICKS_PER_SECOND);
+                        const posTicks = Math.round(
+                            (currentPositionSeconds || 0) * TICKS_PER_SECOND,
+                        );
                         reportPlaybackProgress(currentItemId, posTicks);
                     } catch (e) {}
                 }
@@ -983,7 +1185,10 @@ function connectSocket(sock) {
             // pushes to subscribed sockets) — subscribe on the primary so Sessions
             // broadcasts arrive as a single copy.
             if (sock.role === 'primary') {
-                sendOnSocket(sock, { MessageType: 'SessionsStart', Data: '0,1500' });
+                sendOnSocket(sock, {
+                    MessageType: 'SessionsStart',
+                    Data: '0,1500',
+                });
                 log('info', 'ws', '📤 SessionsStart message sent');
                 reportCapabilities();
             }
@@ -994,11 +1199,18 @@ function connectSocket(sock) {
             sock.keepAliveInterval = setInterval(() => {
                 if (sock.ws && sock.ws.readyState === WebSocket.OPEN) {
                     try {
-                        sock.ws.send(JSON.stringify({ MessageType: 'KeepAlive' }));
+                        sock.ws.send(
+                            JSON.stringify({ MessageType: 'KeepAlive' }),
+                        );
                         sock.lastKeepAliveSentAt = Date.now();
                         log('debug', 'ws', '💓 Keep-alive sent');
                     } catch (e) {
-                        log('error', 'ws', 'Error sending keep-alive:', e.message);
+                        log(
+                            'error',
+                            'ws',
+                            'Error sending keep-alive:',
+                            e.message,
+                        );
                     }
                 }
             }, 30000);
@@ -1020,13 +1232,17 @@ function connectSocket(sock) {
                     if (seenMessageIds.has(msg.MessageId)) return;
                     seenMessageIds.add(msg.MessageId);
                     if (seenMessageIds.size > 200) {
-                        seenMessageIds.delete(seenMessageIds.values().next().value);
+                        seenMessageIds.delete(
+                            seenMessageIds.values().next().value,
+                        );
                     }
                 }
                 if (!NOISY_WS_TYPES.includes(msg.MessageType)) {
                     log('info', 'ws', 'Message received:', msg.MessageType);
                 }
-                handleMessage(sock, msg).catch(e => log('error', 'ws', 'Error handling message:', e.message));
+                handleMessage(sock, msg).catch((e) =>
+                    log('error', 'ws', 'Error handling message:', e.message),
+                );
             } catch (e) {
                 log('error', 'ws', 'Error parsing message:', e.message);
             }
@@ -1034,7 +1250,11 @@ function connectSocket(sock) {
 
         sock.ws.on('ping', (data) => {
             sock.lastMessageReceivedAt = Date.now();
-            log('debug', 'ws', '🏓 Server ping received (ws auto-responds with pong)');
+            log(
+                'debug',
+                'ws',
+                '🏓 Server ping received (ws auto-responds with pong)',
+            );
         });
 
         sock.ws.on('pong', () => {
@@ -1042,29 +1262,56 @@ function connectSocket(sock) {
         });
 
         sock.ws.on('error', (error) => {
-            log('error', 'ws', `WebSocket error: ${error.message} (code: ${error.code || 'none'})`);
+            log(
+                'error',
+                'ws',
+                `WebSocket error: ${error.message} (code: ${error.code || 'none'})`,
+            );
             sock.isReconnecting = false;
         });
 
         sock.ws.on('close', (code, reason) => {
             const now = Date.now();
-            const sinceLastMessage = sock.lastMessageReceivedAt ? Math.round((now - sock.lastMessageReceivedAt) / 1000) : 'unknown';
-            const sinceLastKeepAlive = sock.lastKeepAliveSentAt ? Math.round((now - sock.lastKeepAliveSentAt) / 1000) : 'unknown';
-            const connectionAge = sock.connectedAt ? (now - sock.connectedAt) : Infinity;
-            log('info', 'ws', `${sock.role === 'presence' ? 'Presence socket disconnected' : 'Disconnected from server'} — code: ${code}, reason: "${reason || 'none'}", since last message: ${sinceLastMessage}s, since last keepalive: ${sinceLastKeepAlive}s`);
+            const sinceLastMessage = sock.lastMessageReceivedAt
+                ? Math.round((now - sock.lastMessageReceivedAt) / 1000)
+                : 'unknown';
+            const sinceLastKeepAlive = sock.lastKeepAliveSentAt
+                ? Math.round((now - sock.lastKeepAliveSentAt) / 1000)
+                : 'unknown';
+            const connectionAge = sock.connectedAt
+                ? now - sock.connectedAt
+                : Infinity;
+            log(
+                'info',
+                'ws',
+                `${sock.role === 'presence' ? 'Presence socket disconnected' : 'Disconnected from server'} — code: ${code}, reason: "${reason || 'none'}", since last message: ${sinceLastMessage}s, since last keepalive: ${sinceLastKeepAlive}s`,
+            );
             sock.isReconnecting = false;
 
             // Detect duplicate-session conflict: if we get "System Shutdown"
             // within 3 seconds of connecting, another instance is likely using
             // the same deviceId and the server is kicking us. After 2 consecutive
             // conflicts, rename the deviceId to avoid the collision.
-            if (code === 1000 && reason && reason.toString().includes('System Shutdown') && connectionAge < 3000) {
+            if (
+                code === 1000 &&
+                reason &&
+                reason.toString().includes('System Shutdown') &&
+                connectionAge < 3000
+            ) {
                 sessionConflictCount++;
-                log('warn', 'ws', `⚠️ Session conflict detected (kicked ${Math.round(connectionAge/1000*10)/10}s after connect) — conflict #${sessionConflictCount}`);
+                log(
+                    'warn',
+                    'ws',
+                    `⚠️ Session conflict detected (kicked ${Math.round((connectionAge / 1000) * 10) / 10}s after connect) — conflict #${sessionConflictCount}`,
+                );
                 if (sessionConflictCount >= 2 && !deviceIdRenamed) {
                     const baseId = CONFIG.deviceId.replace(/-\d+$/, '');
                     const newId = `${baseId}-${Math.floor(Math.random() * 900) + 100}`;
-                    log('warn', 'ws', `⚠️ Another instance is using deviceId "${CONFIG.deviceId}" — switching to "${newId}"`);
+                    log(
+                        'warn',
+                        'ws',
+                        `⚠️ Another instance is using deviceId "${CONFIG.deviceId}" — switching to "${newId}"`,
+                    );
                     CONFIG.deviceId = newId;
                     deviceIdRenamed = true;
                     sessionConflictCount = 0;
@@ -1084,7 +1331,6 @@ function connectSocket(sock) {
 
             scheduleReconnect(sock);
         });
-
     } catch (error) {
         log('error', 'ws', '❌ Error creating WebSocket:', error.message);
         sock.isReconnecting = false;
@@ -1108,7 +1354,11 @@ function scheduleReconnect(sock) {
         showErrorOsd('Connection lost — reconnecting...');
     }
 
-    log('info', 'ws', `🔄 Reconnecting ${sock.role} socket — probing server every 1s (Attempt ${sock.reconnectAttempts})...`);
+    log(
+        'info',
+        'ws',
+        `🔄 Reconnecting ${sock.role} socket — probing server every 1s (Attempt ${sock.reconnectAttempts})...`,
+    );
 
     // Hot recovery: the drops we see are short server-side outages (5-30s).
     // Probing every 1s means we escape within ~1s of the server coming back,
@@ -1137,7 +1387,7 @@ function scheduleReconnect(sock) {
             const headers = getAuthHeaders();
             await axios.get(`${CONFIG.serverUrl}/System/Info`, {
                 headers,
-                timeout: 800
+                timeout: 800,
             });
 
             if (serverSeenDown) {
@@ -1147,9 +1397,16 @@ function scheduleReconnect(sock) {
 
             if (Date.now() >= connectNotBefore) {
                 connectFailures++;
-                const paceSeconds = Math.min(30, Math.pow(1.5, connectFailures - 1));
+                const paceSeconds = Math.min(
+                    30,
+                    Math.pow(1.5, connectFailures - 1),
+                );
                 connectNotBefore = Date.now() + paceSeconds * 1000;
-                log('info', 'ws', '✅ Network connection active. Attempting WebSocket reconnection...');
+                log(
+                    'info',
+                    'ws',
+                    '✅ Network connection active. Attempting WebSocket reconnection...',
+                );
                 connectSocket(sock);
             }
         } catch (error) {
@@ -1160,7 +1417,11 @@ function scheduleReconnect(sock) {
                 if (authenticated) {
                     ensureSocketsConnected();
                 } else {
-                    log('error', 'auth', '❌ Reauthentication failed. Waiting for next attempt.');
+                    log(
+                        'error',
+                        'auth',
+                        '❌ Reauthentication failed. Waiting for next attempt.',
+                    );
                     showErrorOsd('Authentication failed');
                     scheduleReconnect(sock);
                 }
@@ -1168,8 +1429,13 @@ function scheduleReconnect(sock) {
             }
             if (!serverSeenDown) {
                 serverSeenDown = true;
-                log('warn', 'ws', '⚠️ Server unavailable or network down. Probing every 1s...');
-                if (!anyWsOpen()) showErrorOsd('Server unreachable — retrying...');
+                log(
+                    'warn',
+                    'ws',
+                    '⚠️ Server unavailable or network down. Probing every 1s...',
+                );
+                if (!anyWsOpen())
+                    showErrorOsd('Server unreachable — retrying...');
             }
         } finally {
             probeBusy = false;
@@ -1185,51 +1451,62 @@ function reportCapabilities() {
     // SupportedCommands values must be exact GeneralCommandType enum names —
     // any other name makes the server reject the whole request with 400.
     const payload = {
-        PlayableMediaTypes: ["Audio", "Video"],
+        PlayableMediaTypes: ['Audio', 'Video'],
         SupportedCommands: [
-            "Play",
-            "PlayState",
-            "PlayNext",
-            "SetShuffleQueue",
-            "SetAudioStreamIndex",
-            "SetSubtitleStreamIndex",
-            "SetRepeatMode",
-            "SetPlaybackOrder",
-            "Mute",
-            "Unmute",
-            "ToggleMute",
-            "VolumeUp",
-            "VolumeDown",
-            "SetVolume",
-            "DisplayMessage",
-            "ToggleFullscreen"
+            'Play',
+            'PlayState',
+            'PlayNext',
+            'SetShuffleQueue',
+            'SetAudioStreamIndex',
+            'SetSubtitleStreamIndex',
+            'SetRepeatMode',
+            'SetPlaybackOrder',
+            'Mute',
+            'Unmute',
+            'ToggleMute',
+            'VolumeUp',
+            'VolumeDown',
+            'SetVolume',
+            'DisplayMessage',
+            'ToggleFullscreen',
         ],
         SupportsMediaControl: true,
-        SupportsPersistentIdentifier: true
+        SupportsPersistentIdentifier: true,
     };
 
-    apiPost(`${CONFIG.serverUrl}/Sessions/Capabilities/Full`, payload, { timeout: 10000 })
-        .catch(err => {
-            if (err.response && err.response.status !== 401) {
-                log('error', 'ws', '❌ Error registering capabilities:', err.message);
-            }
-        });
+    apiPost(`${CONFIG.serverUrl}/Sessions/Capabilities/Full`, payload, {
+        timeout: 10000,
+    }).catch((err) => {
+        if (err.response && err.response.status !== 401) {
+            log(
+                'error',
+                'ws',
+                '❌ Error registering capabilities:',
+                err.message,
+            );
+        }
+    });
 }
 
 async function handleMessage(sock, msg) {
-    if (msg.MessageType === "KeepAlive") {
+    if (msg.MessageType === 'KeepAlive') {
         log('debug', 'ws', '💓 Server echoed our KeepAlive back');
         return;
     }
-    if (msg.MessageType === "ForceKeepAlive") {
+    if (msg.MessageType === 'ForceKeepAlive') {
         const rawInterval = msg.Data ?? 30;
-        const interval = typeof rawInterval === 'number' ? rawInterval
-            : typeof rawInterval === 'string' ? parseInt(rawInterval, 10)
-            : typeof rawInterval === 'object' && rawInterval !== null ? (rawInterval.Timeout ?? rawInterval.timeout ?? 30)
-            : 30;
-        const safeInterval = Number.isFinite(interval) && interval > 0 ? interval : 30;
+        const interval =
+            typeof rawInterval === 'number'
+                ? rawInterval
+                : typeof rawInterval === 'string'
+                  ? parseInt(rawInterval, 10)
+                  : typeof rawInterval === 'object' && rawInterval !== null
+                    ? (rawInterval.Timeout ?? rawInterval.timeout ?? 30)
+                    : 30;
+        const safeInterval =
+            Number.isFinite(interval) && interval > 0 ? interval : 30;
         log('info', 'ws', `Server requested keep-alive every ${safeInterval}s`);
-        
+
         // Immediately respond to ForceKeepAlive on the socket that received it
         if (sock.ws && sock.ws.readyState === WebSocket.OPEN) {
             try {
@@ -1240,7 +1517,7 @@ async function handleMessage(sock, msg) {
                 log('error', 'ws', 'Error sending keep-alive:', e.message);
             }
         }
-        
+
         // Set up periodic keep-alive at half the server's requested interval
         // to avoid race conditions with server timeout checks
         if (sock.keepAliveInterval) clearInterval(sock.keepAliveInterval);
@@ -1258,16 +1535,21 @@ async function handleMessage(sock, msg) {
         }, keepAliveMs);
         return;
     }
-    if (msg.MessageType === "Play") {
+    if (msg.MessageType === 'Play') {
         log('info', 'handler', '▶️ PLAY command received from web!');
         const data = msg.Data || {};
         const itemIds = data.ItemIds || [];
         const hasStartPosition = 'StartPositionTicks' in data;
         const startPosition = hasStartPosition ? data.StartPositionTicks : null;
         const playCommand = data.PlayCommand || 'PlayNow';
-        
-        log('info', 'handler', '📋 Play command data:', { itemIds, startPositionTicks: startPosition, hasStartPosition, playCommand });
-        
+
+        log('info', 'handler', '📋 Play command data:', {
+            itemIds,
+            startPositionTicks: startPosition,
+            hasStartPosition,
+            playCommand,
+        });
+
         if (itemIds.length > 0) {
             let finalStartPosition = 0;
             if (hasStartPosition) {
@@ -1275,42 +1557,72 @@ async function handleMessage(sock, msg) {
                 if (startPosition === 0) {
                     log('info', 'handler', '🎯 Playing from beginning');
                 } else {
-                    log('info', 'handler', `🎯 Resume position from server: ${(startPosition / TICKS_PER_SECOND).toFixed(2)}s`);
+                    log(
+                        'info',
+                        'handler',
+                        `🎯 Resume position from server: ${(startPosition / TICKS_PER_SECOND).toFixed(2)}s`,
+                    );
                 }
             } else {
-                log('info', 'handler', '🎯 No start position in message, playing from beginning');
+                log(
+                    'info',
+                    'handler',
+                    '🎯 No start position in message, playing from beginning',
+                );
             }
-            
+
             let orderedItems = [...itemIds];
             if (playCommand === 'PlayShuffle') {
                 for (let i = orderedItems.length - 1; i > 0; i--) {
                     const j = Math.floor(Math.random() * (i + 1));
-                    [orderedItems[i], orderedItems[j]] = [orderedItems[j], orderedItems[i]];
+                    [orderedItems[i], orderedItems[j]] = [
+                        orderedItems[j],
+                        orderedItems[i],
+                    ];
                 }
                 log('info', 'queue', '🔀 Shuffled playlist');
             } else if (playCommand === 'PlayInstantMix') {
-                log('info', 'queue', 'ℹ️ PlayInstantMix not supported, playing first item');
+                log(
+                    'info',
+                    'queue',
+                    'ℹ️ PlayInstantMix not supported, playing first item',
+                );
             }
-            
+
             const startIndex = data.StartIndex || 0;
             let targetId = orderedItems[startIndex] || orderedItems[0];
-            
+
             if (startIndex > 0) {
                 log('info', 'queue', `🎯 Starting from index ${startIndex}`);
             }
-            
+
             await fetchItemInfoBatch(orderedItems);
             if (playCommand === 'PlayNext') {
                 const insertAt = queuePosition + 1;
                 playQueue.splice(insertAt, 0, ...orderedItems);
-                sendMpvCommand('loadlist', [buildQueueM3u(orderedItems), 'insert-at', insertAt]);
-                log('info', 'queue', `➕ Added ${orderedItems.length} item(s) to queue after position ${queuePosition}`);
+                sendMpvCommand('loadlist', [
+                    buildQueueM3u(orderedItems),
+                    'insert-at',
+                    insertAt,
+                ]);
+                log(
+                    'info',
+                    'queue',
+                    `➕ Added ${orderedItems.length} item(s) to queue after position ${queuePosition}`,
+                );
                 pushOscState();
                 return;
             } else if (playCommand === 'PlayLast') {
                 playQueue.push(...orderedItems);
-                sendMpvCommand('loadlist', [buildQueueM3u(orderedItems), 'append']);
-                log('info', 'queue', `➕ Appended ${orderedItems.length} item(s) to queue (total: ${playQueue.length})`);
+                sendMpvCommand('loadlist', [
+                    buildQueueM3u(orderedItems),
+                    'append',
+                ]);
+                log(
+                    'info',
+                    'queue',
+                    `➕ Appended ${orderedItems.length} item(s) to queue (total: ${playQueue.length})`,
+                );
                 pushOscState();
                 return;
             } else {
@@ -1321,10 +1633,24 @@ async function handleMessage(sock, msg) {
                         // Expand around the STARTED item (StartIndex), not the first
                         // id in the list — jellyfin-web sends the resolved queue with
                         // StartIndex pointing at what the user clicked.
-                        const startItemId = orderedItems[Math.min(Math.max(startIndex, 0), orderedItems.length - 1)];
+                        const startItemId =
+                            orderedItems[
+                                Math.min(
+                                    Math.max(startIndex, 0),
+                                    orderedItems.length - 1,
+                                )
+                            ];
                         const info = await getEpisodeInfo(startItemId, true);
-                        if (info && info.isSeries && info.seasonNumber === 0 && (info.episodes?.length || 0) > 0
-                            && orderedItems.some(id => !info.episodes.some(ep => ep.Id === id))) {
+                        if (
+                            info &&
+                            info.isSeries &&
+                            info.seasonNumber === 0 &&
+                            (info.episodes?.length || 0) > 0 &&
+                            orderedItems.some(
+                                (id) =>
+                                    !info.episodes.some((ep) => ep.Id === id),
+                            )
+                        ) {
                             // Series/season-level request whose expansion put a special
                             // first: the server expands folder children by SortName
                             // (SessionManager.TranslateItemForPlayback), so a series id
@@ -1335,57 +1661,105 @@ async function handleMessage(sock, msg) {
                             // that is entirely within the specials season is an explicit
                             // specials selection and is played as-is below.
                             playQueue = [...orderedItems];
-                            const specialsIds = new Set(info.episodes.map(ep => ep.Id));
+                            const specialsIds = new Set(
+                                info.episodes.map((ep) => ep.Id),
+                            );
                             const nextUpId = await queryNextUp(info.seriesId);
-                            let idx = nextUpId ? orderedItems.indexOf(nextUpId) : -1;
-                            if (idx < 0) idx = orderedItems.findIndex(id => !specialsIds.has(id));
+                            let idx = nextUpId
+                                ? orderedItems.indexOf(nextUpId)
+                                : -1;
+                            if (idx < 0)
+                                idx = orderedItems.findIndex(
+                                    (id) => !specialsIds.has(id),
+                                );
                             queuePosition = idx >= 0 ? idx : 0;
                             targetId = playQueue[queuePosition];
-                            log('info', 'queue', `\u{1F4CB} Queue set: ${playQueue.length} items, starting at index ${queuePosition} (series play — starting past specials)`);
-                        } else if (info && info.isSeries && info.episodes && info.episodes.length >= orderedItems.length) {
+                            log(
+                                'info',
+                                'queue',
+                                `\u{1F4CB} Queue set: ${playQueue.length} items, starting at index ${queuePosition} (series play — starting past specials)`,
+                            );
+                        } else if (
+                            info &&
+                            info.isSeries &&
+                            info.episodes &&
+                            info.episodes.length >= orderedItems.length
+                        ) {
                             // If the request already lists the whole season in a specific
                             // order, keep that order. jellyfin-web's Shuffle is transformed
                             // by the server into PlayNow with a shuffled id list — re-sorting
                             // to season order here would silently undo the shuffle.
-                            const seasonIds = new Set(info.episodes.map(ep => ep.Id));
-                            const isPermutation = orderedItems.length === info.episodes.length
-                                && new Set(orderedItems).size === orderedItems.length
-                                && orderedItems.every(id => seasonIds.has(id));
+                            const seasonIds = new Set(
+                                info.episodes.map((ep) => ep.Id),
+                            );
+                            const isPermutation =
+                                orderedItems.length === info.episodes.length &&
+                                new Set(orderedItems).size ===
+                                    orderedItems.length &&
+                                orderedItems.every((id) => seasonIds.has(id));
                             if (isPermutation) {
                                 playQueue = [...orderedItems];
-                                queuePosition = Math.min(Math.max(startIndex, 0), playQueue.length - 1);
+                                queuePosition = Math.min(
+                                    Math.max(startIndex, 0),
+                                    playQueue.length - 1,
+                                );
                             } else {
                                 // Specials (season 0) expand to the specials season like any
                                 // other season — the web client plays what was requested.
                                 // End-of-queue NextUp already continues into the regular
                                 // season afterwards, so no redirect is needed or wanted.
-                                playQueue = info.episodes.map(ep => ep.Id);
-                                queuePosition = info.currentIndex >= 0 ? info.currentIndex : 0;
+                                playQueue = info.episodes.map((ep) => ep.Id);
+                                queuePosition =
+                                    info.currentIndex >= 0
+                                        ? info.currentIndex
+                                        : 0;
                             }
                             targetId = playQueue[queuePosition];
-                            log('info', 'queue', `\u{1F4CB} Full season queue: ${playQueue.length} episodes, starting at ${queuePosition + 1} (${info.seriesName} S${info.seasonNumber})${isPermutation ? ' [requested order kept]' : ''}`);
+                            log(
+                                'info',
+                                'queue',
+                                `\u{1F4CB} Full season queue: ${playQueue.length} episodes, starting at ${queuePosition + 1} (${info.seriesName} S${info.seasonNumber})${isPermutation ? ' [requested order kept]' : ''}`,
+                            );
                         } else {
                             playQueue = [...orderedItems];
-                            queuePosition = Math.min(Math.max(startIndex, 0), playQueue.length - 1);
-                            log('info', 'queue', `\u{1F4CB} Queue set: ${playQueue.length} items, starting at index ${queuePosition}`);
+                            queuePosition = Math.min(
+                                Math.max(startIndex, 0),
+                                playQueue.length - 1,
+                            );
+                            log(
+                                'info',
+                                'queue',
+                                `\u{1F4CB} Queue set: ${playQueue.length} items, starting at index ${queuePosition}`,
+                            );
                         }
                     } catch (e) {
                         playQueue = [...orderedItems];
                         queuePosition = startIndex;
-                        log('info', 'queue', `📋 Queue set: ${playQueue.length} items, starting at index ${queuePosition}`);
+                        log(
+                            'info',
+                            'queue',
+                            `📋 Queue set: ${playQueue.length} items, starting at index ${queuePosition}`,
+                        );
                     }
                 } else {
                     playQueue = [...orderedItems];
                     queuePosition = startIndex;
-                    log('info', 'queue', `📋 Queue set: ${playQueue.length} items, starting at index ${queuePosition}`);
+                    log(
+                        'info',
+                        'queue',
+                        `📋 Queue set: ${playQueue.length} items, starting at index ${queuePosition}`,
+                    );
                 }
             }
-            
+
             if (data.AudioStreamIndex !== undefined) {
                 pendingAudioStreamIndex = data.AudioStreamIndex;
             }
             if (data.SubtitleStreamIndex !== undefined) {
-                pendingSubtitleStreamIndex = data.SubtitleStreamIndex === -1 ? 'no' : data.SubtitleStreamIndex;
+                pendingSubtitleStreamIndex =
+                    data.SubtitleStreamIndex === -1
+                        ? 'no'
+                        : data.SubtitleStreamIndex;
             }
             // Sticky request: overwritten every Play (a Play without track
             // fields means "no preference", not "keep the old one").
@@ -1394,33 +1768,43 @@ async function handleMessage(sock, msg) {
             requestedTrackItemId = targetId;
 
             if (ipcClient && !ipcClient.destroyed && mpvProcess) {
-                loadNewQueue(targetId, finalStartPosition).catch(err => {
-                    log('error', 'queue', '⚠️ Error loading new queue:', err.message);
+                loadNewQueue(targetId, finalStartPosition).catch((err) => {
+                    log(
+                        'error',
+                        'queue',
+                        '⚠️ Error loading new queue:',
+                        err.message,
+                    );
                 });
             } else {
-                playMedia(targetId, finalStartPosition).catch(err => {
+                playMedia(targetId, finalStartPosition).catch((err) => {
                     log('error', 'mpv', '⚠️ Error playing media:', err.message);
                 });
             }
         } else {
             log('error', 'handler', '⚠️ No ItemIds received in Play command');
         }
-    } 
-    else if (msg.MessageType === "Playstate") {
+    } else if (msg.MessageType === 'Playstate') {
         const data = msg.Data || {};
         const command = data.Command;
         log('info', 'handler', `⏯️ State command received: ${command}`);
-        
+
         if (command === 'Stop') {
             if (currentItemId && !isReportingStop) {
                 // Mark watched HERE, not at mpv-process exit: killing mpv is a
                 // graceful shutdown that can take seconds, and the user expects
                 // the watched state immediately. The close handler keeps its own
                 // check as backstop (the markedWatched set prevents double posts).
-                if (!isUnwatchedQuit && isItemCompleted(currentItemId, currentPositionSeconds)) {
+                if (
+                    !isUnwatchedQuit &&
+                    isItemCompleted(currentItemId, currentPositionSeconds)
+                ) {
                     markItemAsWatched(currentItemId);
                 }
-                reportPlaybackStop(currentItemId, Math.round(currentPositionSeconds * TICKS_PER_SECOND));
+                reportPlaybackStop(
+                    currentItemId,
+                    Math.round(currentPositionSeconds * TICKS_PER_SECOND),
+                );
             }
             killMpv();
         } else if (command === 'Pause') {
@@ -1437,9 +1821,17 @@ async function handleMessage(sock, msg) {
             if (data.SeekPositionTicks !== undefined) {
                 const seekSeconds = data.SeekPositionTicks / TICKS_PER_SECOND;
                 sendMpvCommand('seek', [seekSeconds, 'absolute+keyframes']);
-                log('info', 'handler', `⏩ Seek requested to ${seekSeconds.toFixed(2)}s`);
+                log(
+                    'info',
+                    'handler',
+                    `⏩ Seek requested to ${seekSeconds.toFixed(2)}s`,
+                );
                 currentPositionSeconds = seekSeconds;
-                if (currentItemId) reportPlaybackProgress(currentItemId, data.SeekPositionTicks);
+                if (currentItemId)
+                    reportPlaybackProgress(
+                        currentItemId,
+                        data.SeekPositionTicks,
+                    );
             }
         } else if (command === 'Rewind') {
             sendMpvCommand('seek', [-10, 'relative']);
@@ -1448,19 +1840,21 @@ async function handleMessage(sock, msg) {
             sendMpvCommand('seek', [10, 'relative']);
             log('info', 'handler', '⏩ Fast forward 10s');
         }
-    }
-    else if (msg.MessageType === "GeneralCommand") {
+    } else if (msg.MessageType === 'GeneralCommand') {
         const data = msg.Data || {};
         const command = data.Name;
         const args = data.Arguments || {};
         log('info', 'handler', `🎛️ General command received: ${command}`);
-        
+
         if (command === 'SetAudioStreamIndex') {
             const index = parseInt(args.Index, 10);
             if (!isNaN(index)) {
                 requestedAudioStreamIndex = index;
                 requestedTrackItemId = currentItemId;
-                sendMpvCommand('set_property', ['aid', jellyfinStreamIndexToMpvId(index, 'Audio')]);
+                sendMpvCommand('set_property', [
+                    'aid',
+                    jellyfinStreamIndexToMpvId(index, 'Audio'),
+                ]);
             }
         } else if (command === 'SetSubtitleStreamIndex') {
             const index = parseInt(args.Index, 10);
@@ -1470,8 +1864,16 @@ async function handleMessage(sock, msg) {
             }
             isSettingSubtitleFromJellyfin = true;
             if (subtitleFlagTimeout) clearTimeout(subtitleFlagTimeout);
-            subtitleFlagTimeout = setTimeout(() => { isSettingSubtitleFromJellyfin = false; subtitleFlagTimeout = null; }, 5000);
-            sendMpvCommand('set_property', ['sid', isNaN(index) || index === -1 ? 'no' : jellyfinStreamIndexToMpvId(index, 'Subtitle')]);
+            subtitleFlagTimeout = setTimeout(() => {
+                isSettingSubtitleFromJellyfin = false;
+                subtitleFlagTimeout = null;
+            }, 5000);
+            sendMpvCommand('set_property', [
+                'sid',
+                isNaN(index) || index === -1
+                    ? 'no'
+                    : jellyfinStreamIndexToMpvId(index, 'Subtitle'),
+            ]);
         } else if (command === 'SetVolume') {
             const vol = parseInt(args.Volume, 10);
             if (!isNaN(vol)) sendMpvCommand('set_property', ['volume', vol]);
@@ -1487,9 +1889,14 @@ async function handleMessage(sock, msg) {
             sendMpvCommand('set_property', ['mute', !isMuted]);
         } else if (command === 'SetRepeatMode') {
             const mode = args.RepeatMode;
-            if (mode === 'RepeatAll') sendMpvCommand('set_property', ['loop-playlist', 'inf']);
-            else if (mode === 'RepeatOne') sendMpvCommand('set_property', ['loop-file', 'inf']);
-            else { sendMpvCommand('set_property', ['loop-playlist', 'no']); sendMpvCommand('set_property', ['loop-file', 'no']); }
+            if (mode === 'RepeatAll')
+                sendMpvCommand('set_property', ['loop-playlist', 'inf']);
+            else if (mode === 'RepeatOne')
+                sendMpvCommand('set_property', ['loop-file', 'inf']);
+            else {
+                sendMpvCommand('set_property', ['loop-playlist', 'no']);
+                sendMpvCommand('set_property', ['loop-file', 'no']);
+            }
         } else if (command === 'SetPlaybackOrder') {
             const order = args.PlaybackOrder;
             // mpv has no runtime "shuffle" property — --shuffle only shuffles at load
@@ -1504,12 +1911,15 @@ async function handleMessage(sock, msg) {
             const header = args.Header || '';
             const text = args.Text || '';
             log('info', 'handler', `💬 Jellyfin message: ${header} - ${text}`);
-            const osdText = header ? `Message from Jellyfin Server\n${header}\n${text}` : `Message from Jellyfin Server\n${text}`;
+            const osdText = header
+                ? `Message from Jellyfin Server\n${header}\n${text}`
+                : `Message from Jellyfin Server\n${text}`;
             // jellyfin-web displays the message as a toast/alert and does NOT touch
             // playback (serverNotifications.js displayMessage) — match that. The
             // TimeoutMs argument (when sent) controls how long the message shows.
             const timeoutMs = parseInt(args.TimeoutMs, 10);
-            const duration = Number.isFinite(timeoutMs) && timeoutMs > 0 ? timeoutMs : 10000;
+            const duration =
+                Number.isFinite(timeoutMs) && timeoutMs > 0 ? timeoutMs : 10000;
             if (osdRestoreTimeout) {
                 // A skip/error OSD restore is pending — cancel it and fold its
                 // restore target into our originals. Otherwise the pending
@@ -1523,21 +1933,33 @@ async function handleMessage(sock, msg) {
                 clearTimeout(displayMessageTimeout);
                 displayMessageTimeout = null;
             } else {
-                displayMessageOriginalFontSize = await queryProperty('osd-font-size');
-                displayMessageOriginalAlignX = await queryProperty('osd-align-x');
-                displayMessageOriginalAlignY = await queryProperty('osd-align-y');
+                displayMessageOriginalFontSize =
+                    await queryProperty('osd-font-size');
+                displayMessageOriginalAlignX =
+                    await queryProperty('osd-align-x');
+                displayMessageOriginalAlignY =
+                    await queryProperty('osd-align-y');
             }
             sendMpvCommand('set_property', ['osd-font-size', 60]);
             sendMpvCommand('set_property', ['osd-align-x', 'center']);
             sendMpvCommand('set_property', ['osd-align-y', 'center']);
-            await new Promise(r => setTimeout(r, 50));
+            await new Promise((r) => setTimeout(r, 50));
             sendMpvCommand('show-text', [osdText, duration]);
             displayMessageTimeout = setTimeout(() => {
                 displayMessageTimeout = null;
                 // mpv defaults: osd-font-size=30, osd-align-x=left, osd-align-y=top
-                sendMpvCommand('set_property', ['osd-font-size', displayMessageOriginalFontSize ?? 30]);
-                sendMpvCommand('set_property', ['osd-align-x', displayMessageOriginalAlignX ?? 'left']);
-                sendMpvCommand('set_property', ['osd-align-y', displayMessageOriginalAlignY ?? 'top']);
+                sendMpvCommand('set_property', [
+                    'osd-font-size',
+                    displayMessageOriginalFontSize ?? 30,
+                ]);
+                sendMpvCommand('set_property', [
+                    'osd-align-x',
+                    displayMessageOriginalAlignX ?? 'left',
+                ]);
+                sendMpvCommand('set_property', [
+                    'osd-align-y',
+                    displayMessageOriginalAlignY ?? 'top',
+                ]);
                 displayMessageOriginalFontSize = null;
                 displayMessageOriginalAlignX = null;
                 displayMessageOriginalAlignY = null;
@@ -1567,10 +1989,24 @@ async function handleMessage(sock, msg) {
                 const before = playQueue.slice(0, queuePosition);
                 const after = playQueue.slice(queuePosition + 1);
                 sendMpvCommand('playlist-clear');
-                if (before.length) sendMpvCommand('loadlist', [buildQueueM3u(before), 'insert-at', 0]);
-                if (after.length) sendMpvCommand('loadlist', [buildQueueM3u(after), 'insert-at', queuePosition + 1]);
-                
-                log('info', 'queue', `🔀 Queue shuffled by server (${playQueue.length} items)`);
+                if (before.length)
+                    sendMpvCommand('loadlist', [
+                        buildQueueM3u(before),
+                        'insert-at',
+                        0,
+                    ]);
+                if (after.length)
+                    sendMpvCommand('loadlist', [
+                        buildQueueM3u(after),
+                        'insert-at',
+                        queuePosition + 1,
+                    ]);
+
+                log(
+                    'info',
+                    'queue',
+                    `🔀 Queue shuffled by server (${playQueue.length} items)`,
+                );
                 pushOscState();
             }
         } else if (command === 'SetSubtitleDelay') {
@@ -1582,8 +2018,7 @@ async function handleMessage(sock, msg) {
             sendMpvCommand('set_property', ['audio-delay', delay]);
             log('info', 'mpv', `🔊 Audio delay set to ${delay}s`);
         }
-    }
-    else if (msg.MessageType === "SyncPlayCommand") {
+    } else if (msg.MessageType === 'SyncPlayCommand') {
         const data = msg.Data || {};
         const command = data.Command || 'unknown';
         log('info', 'syncplay', `SyncPlay command: ${command}`);
@@ -1599,20 +2034,28 @@ async function handleMessage(sock, msg) {
                 break;
             case 'Seek':
                 if (data.StartPositionTicks !== undefined) {
-                    const seekSeconds = data.StartPositionTicks / TICKS_PER_SECOND;
+                    const seekSeconds =
+                        data.StartPositionTicks / TICKS_PER_SECOND;
                     sendMpvCommand('seek', [seekSeconds, 'absolute']);
                 }
                 break;
             case 'SetPlaylistOrder':
-                currentPlaybackOrder = data.PlaybackOrder === 'Shuffle' ? 'Shuffle' : 'Default';
-                if (data.PlaybackOrder === 'Shuffle') sendMpvCommand('playlist-shuffle');
+                currentPlaybackOrder =
+                    data.PlaybackOrder === 'Shuffle' ? 'Shuffle' : 'Default';
+                if (data.PlaybackOrder === 'Shuffle')
+                    sendMpvCommand('playlist-shuffle');
                 else sendMpvCommand('playlist-unshuffle');
                 resyncQueueFromPlaylist();
                 break;
             case 'SetRepeatMode':
-                if (data.RepeatMode === 'RepeatAll') sendMpvCommand('set_property', ['loop-playlist', 'inf']);
-                else if (data.RepeatMode === 'RepeatOne') sendMpvCommand('set_property', ['loop-file', 'inf']);
-                else { sendMpvCommand('set_property', ['loop-playlist', 'no']); sendMpvCommand('set_property', ['loop-file', 'no']); }
+                if (data.RepeatMode === 'RepeatAll')
+                    sendMpvCommand('set_property', ['loop-playlist', 'inf']);
+                else if (data.RepeatMode === 'RepeatOne')
+                    sendMpvCommand('set_property', ['loop-file', 'inf']);
+                else {
+                    sendMpvCommand('set_property', ['loop-playlist', 'no']);
+                    sendMpvCommand('set_property', ['loop-file', 'no']);
+                }
                 break;
             case 'SetShuffleMode':
                 if (data.ShuffleMode) sendMpvCommand('playlist-shuffle');
@@ -1622,8 +2065,7 @@ async function handleMessage(sock, msg) {
             default:
                 log('info', 'syncplay', `Unknown SyncPlay command: ${command}`);
         }
-    }
-    else if (msg.MessageType === "SyncPlayGroupUpdate") {
+    } else if (msg.MessageType === 'SyncPlayGroupUpdate') {
         const data = msg.Data || {};
         const updateType = data.Type || 'unknown';
         log('info', 'syncplay', `SyncPlay group update: ${updateType}`);
@@ -1631,7 +2073,11 @@ async function handleMessage(sock, msg) {
             case 'GroupJoined':
                 currentSyncPlayGroupId = data.GroupId || null;
                 currentSyncPlayGroupName = data.GroupName || 'Unknown Group';
-                log('info', 'syncplay', `Joined SyncPlay group: ${currentSyncPlayGroupName}`);
+                log(
+                    'info',
+                    'syncplay',
+                    `Joined SyncPlay group: ${currentSyncPlayGroupName}`,
+                );
                 pushOscState();
                 break;
             case 'GroupLeft':
@@ -1648,7 +2094,11 @@ async function handleMessage(sock, msg) {
                 pushOscState();
                 break;
             case 'LibraryAccessDenied':
-                log('warn', 'syncplay', 'SyncPlay: library access denied for this group');
+                log(
+                    'warn',
+                    'syncplay',
+                    'SyncPlay: library access denied for this group',
+                );
                 break;
             case 'PlayQueue':
                 log('debug', 'syncplay', 'SyncPlay playlist update');
@@ -1666,7 +2116,11 @@ async function handleMessage(sock, msg) {
                     // Ready to resume — seek to the specified position
                     const positionTicks = stateData.PositionTicks || 0;
                     const positionSeconds = positionTicks / TICKS_PER_SECOND;
-                    log('info', 'syncplay', `SyncPlay ready, seeking to ${positionSeconds.toFixed(1)}s`);
+                    log(
+                        'info',
+                        'syncplay',
+                        `SyncPlay ready, seeking to ${positionSeconds.toFixed(1)}s`,
+                    );
                     sendMpvCommand('seek', [positionSeconds, 'absolute']);
                     sendMpvCommand('set_property', ['pause', false]);
                 } else if (stateType === 'Playing') {
@@ -1678,27 +2132,25 @@ async function handleMessage(sock, msg) {
                 }
                 break;
         }
-    }
-    else if (msg.MessageType === "RestartRequired") {
+    } else if (msg.MessageType === 'RestartRequired') {
         log('info', 'ws', '🔄 Server requires restart');
-    }
-    else if (msg.MessageType === "ServerShuttingDown") {
+    } else if (msg.MessageType === 'ServerShuttingDown') {
         log('info', 'ws', '🔴 Server is shutting down');
-    }
-    else if (msg.MessageType === "ServerRestarting") {
+    } else if (msg.MessageType === 'ServerRestarting') {
         log('info', 'ws', '🔄 Server is restarting, will reconnect...');
-    }
-    else if (msg.MessageType === "GetUTCTime") {
+    } else if (msg.MessageType === 'GetUTCTime') {
         // Respond with current UTC time for SyncPlay clock synchronization
         const utcTime = new Date().toISOString();
         log('debug', 'syncplay', `GetUTCTime request, responding: ${utcTime}`);
         sendWsMessage({ MessageType: 'GetUTCTimeResponse', Data: utcTime });
-    }
-    else if (msg.MessageType === "ActivityLogEntry") {
+    } else if (msg.MessageType === 'ActivityLogEntry') {
         const entry = msg.Data || {};
-        log('debug', 'ws', `Activity: ${entry.Name || 'unknown'} — ${entry.Overview || ''}`);
-    }
-    else {
+        log(
+            'debug',
+            'ws',
+            `Activity: ${entry.Name || 'unknown'} — ${entry.Overview || ''}`,
+        );
+    } else {
         if (!NOISY_WS_TYPES.includes(msg.MessageType)) {
             log('debug', 'ws', `Received message type: ${msg.MessageType}`);
         }
@@ -1709,12 +2161,23 @@ async function getEpisodeInfo(itemId, silent = false) {
     try {
         return await fetchEpisodeInfo(itemId, silent);
     } catch (error) {
-        log('warn', 'episode', `⚠️ Error getting item info for ${itemId}:`, error.message, '— retrying once');
-        await new Promise(r => setTimeout(r, 500));
+        log(
+            'warn',
+            'episode',
+            `⚠️ Error getting item info for ${itemId}:`,
+            error.message,
+            '— retrying once',
+        );
+        await new Promise((r) => setTimeout(r, 500));
         try {
             return await fetchEpisodeInfo(itemId, silent);
         } catch (error2) {
-            log('error', 'episode', `⚠️ Error getting item info for ${itemId}:`, error2.message);
+            log(
+                'error',
+                'episode',
+                `⚠️ Error getting item info for ${itemId}:`,
+                error2.message,
+            );
             // null means the lookup FAILED (e.g. network/server error) — callers must
             // not confuse this with an item that is legitimately not playable.
             return null;
@@ -1723,9 +2186,12 @@ async function getEpisodeInfo(itemId, silent = false) {
 }
 
 async function fetchEpisodeInfo(itemId, silent = false) {
-    const response = await apiGet(`${CONFIG.serverUrl}/Users/${userId}/Items/${itemId}`, {
-        params: { fields: 'MediaStreams,MediaSources' }
-    });
+    const response = await apiGet(
+        `${CONFIG.serverUrl}/Users/${userId}/Items/${itemId}`,
+        {
+            params: { fields: 'MediaStreams,MediaSources' },
+        },
+    );
     const item = response.data;
     cacheItemInfo(item);
 
@@ -1733,31 +2199,56 @@ async function fetchEpisodeInfo(itemId, silent = false) {
     // below. Keep both branches returning this shape so no type is lopsided
     // (e.g. mediaStreams missing for movies broke the OSC track lists and the
     // stream index <-> mpv id mapping fallbacks).
-    const playableTypes = ['Episode', 'Movie', 'Video', 'MusicVideo', 'Audio', 'AudioBook', 'Trailer'];
+    const playableTypes = [
+        'Episode',
+        'Movie',
+        'Video',
+        'MusicVideo',
+        'Audio',
+        'AudioBook',
+        'Trailer',
+    ];
     const info = {
         isSeries: false,
         playable: playableTypes.includes(item.Type),
         type: item.Type,
         title: item.Name || 'Movie/Music',
-        itemRuntime: item.RunTimeTicks ? item.RunTimeTicks / TICKS_PER_SECOND : 0,
+        itemRuntime: item.RunTimeTicks
+            ? item.RunTimeTicks / TICKS_PER_SECOND
+            : 0,
         userData: item.UserData || {},
-        mediaStreams: item.MediaStreams || []
+        mediaStreams: item.MediaStreams || [],
     };
 
     if (item.Type === 'Episode') {
-        const seasonResponse = await apiGet(`${CONFIG.serverUrl}/Shows/${item.SeriesId}/Episodes`, {
-            params: {
-                seasonId: item.SeasonId,
-                userId: userId,
-                fields: 'Path,IndexNumber,ParentIndexNumber,SeriesName,Name,UserData'
-            }
-        });
+        const seasonResponse = await apiGet(
+            `${CONFIG.serverUrl}/Shows/${item.SeriesId}/Episodes`,
+            {
+                params: {
+                    seasonId: item.SeasonId,
+                    userId: userId,
+                    fields: 'Path,IndexNumber,ParentIndexNumber,SeriesName,Name,UserData',
+                },
+            },
+        );
 
-        const episodes = [...seasonResponse.data.Items].sort((a, b) => a.IndexNumber - b.IndexNumber);
-        const currentIndex = episodes.findIndex(ep => ep.Id === itemId);
-        const epName = currentIndex >= 0 ? (episodes[currentIndex].Name || '') : (item.Name || '');
-        const epLogTitle = [item.SeriesName, `${item.ParentIndexNumber}x${item.IndexNumber}`, epName].filter(Boolean).join(' - ');
-        if (!silent) log('info', 'episode', `📺 Episode detected: ${epLogTitle}`);
+        const episodes = [...seasonResponse.data.Items].sort(
+            (a, b) => a.IndexNumber - b.IndexNumber,
+        );
+        const currentIndex = episodes.findIndex((ep) => ep.Id === itemId);
+        const epName =
+            currentIndex >= 0
+                ? episodes[currentIndex].Name || ''
+                : item.Name || '';
+        const epLogTitle = [
+            item.SeriesName,
+            `${item.ParentIndexNumber}x${item.IndexNumber}`,
+            epName,
+        ]
+            .filter(Boolean)
+            .join(' - ');
+        if (!silent)
+            log('info', 'episode', `📺 Episode detected: ${epLogTitle}`);
 
         return {
             ...info,
@@ -1766,12 +2257,16 @@ async function fetchEpisodeInfo(itemId, silent = false) {
             seriesId: item.SeriesId,
             currentIndex,
             episodes,
-            nextEpisode: currentIndex >= 0 && currentIndex < episodes.length - 1 ? episodes[currentIndex + 1] : null,
-            previousEpisode: currentIndex > 0 ? episodes[currentIndex - 1] : null,
+            nextEpisode:
+                currentIndex >= 0 && currentIndex < episodes.length - 1
+                    ? episodes[currentIndex + 1]
+                    : null,
+            previousEpisode:
+                currentIndex > 0 ? episodes[currentIndex - 1] : null,
             seriesName: item.SeriesName,
             seasonNumber: item.ParentIndexNumber,
             episodeNumber: item.IndexNumber,
-            title: epName
+            title: epName,
         };
     }
 
@@ -1786,64 +2281,97 @@ async function getIntroSegments(itemId) {
         introSegments = [];
         skippedSegmentIds = new Set();
         isInIntroSegment = false;
-        if (skipIntroTimeout) { clearTimeout(skipIntroTimeout); skipIntroTimeout = null; }
+        if (skipIntroTimeout) {
+            clearTimeout(skipIntroTimeout);
+            skipIntroTimeout = null;
+        }
         return;
     }
     introSegments = [];
     skippedSegmentIds = new Set();
     isInIntroSegment = false;
-    if (skipIntroTimeout) { clearTimeout(skipIntroTimeout); skipIntroTimeout = null; }
+    if (skipIntroTimeout) {
+        clearTimeout(skipIntroTimeout);
+        skipIntroTimeout = null;
+    }
     try {
-        const response = await apiGet(`${CONFIG.serverUrl}/MediaSegments/${itemId}`, {
-            params: { includeSegmentTypes: ['Intro', 'Outro'] },
-            // Repeat the array keys (includeSegmentTypes=Intro&includeSegmentTypes=Outro).
-            // The axios default emits PHP-style includeSegmentTypes[]=... which ASP.NET
-            // does not bind — the server then returns ALL segment types (Preview, Recap,
-            // ...) and auto-skip would skip those too. Verified against Jellyfin 10.10.
-            paramsSerializer: { indexes: null }
-        });
+        const response = await apiGet(
+            `${CONFIG.serverUrl}/MediaSegments/${itemId}`,
+            {
+                params: { includeSegmentTypes: ['Intro', 'Outro'] },
+                // Repeat the array keys (includeSegmentTypes=Intro&includeSegmentTypes=Outro).
+                // The axios default emits PHP-style includeSegmentTypes[]=... which ASP.NET
+                // does not bind — the server then returns ALL segment types (Preview, Recap,
+                // ...) and auto-skip would skip those too. Verified against Jellyfin 10.10.
+                paramsSerializer: { indexes: null },
+            },
+        );
         if (response.data && response.data.Items) {
-            introSegments = response.data.Items.map(seg => ({
+            introSegments = response.data.Items.map((seg) => ({
                 startTicks: seg.StartTicks,
                 endTicks: seg.EndTicks,
-                type: seg.Type
+                type: seg.Type,
             }));
             if (introSegments.length > 0) {
-                log('info', 'segments', `🎬 Found ${introSegments.length} intro/outro segment(s)`);
+                log(
+                    'info',
+                    'segments',
+                    `🎬 Found ${introSegments.length} intro/outro segment(s)`,
+                );
             }
         }
     } catch (error) {
         if (error.response && error.response.status === 404) {
-            log('info', 'segments', 'ℹ️ Media segments API not available (server may not support it)');
+            log(
+                'info',
+                'segments',
+                'ℹ️ Media segments API not available (server may not support it)',
+            );
         } else {
-            log('error', 'segments', '⚠️ Error fetching intro segments:', error.message);
+            log(
+                'error',
+                'segments',
+                '⚠️ Error fetching intro segments:',
+                error.message,
+            );
         }
     }
 }
 
 function skipIntro() {
     const posTicks = Math.round(currentPositionSeconds * TICKS_PER_SECOND);
-    const segment = introSegments.find(seg => posTicks >= seg.startTicks && posTicks <= seg.endTicks);
+    const segment = introSegments.find(
+        (seg) => posTicks >= seg.startTicks && posTicks <= seg.endTicks,
+    );
     if (segment) {
         const seekTo = segment.endTicks / TICKS_PER_SECOND;
-        log('info', 'segments', `⏩ Skipping ${segment.type} segment (seeking to ${seekTo.toFixed(2)}s)`);
+        log(
+            'info',
+            'segments',
+            `⏩ Skipping ${segment.type} segment (seeking to ${seekTo.toFixed(2)}s)`,
+        );
         sendMpvCommand('seek', [seekTo, 'absolute+keyframes']);
         currentPositionSeconds = seekTo;
-        if (currentItemId) reportPlaybackProgress(currentItemId, segment.endTicks);
+        if (currentItemId)
+            reportPlaybackProgress(currentItemId, segment.endTicks);
         showSkipOsd(`Skipped ${segment.type.toLowerCase()}`);
         pushOscSkipButton('');
         // Mark this segment as skipped so we don't skip again
         skippedSegmentIds.add(segment.startTicks);
     }
     isInIntroSegment = false;
-    if (skipIntroTimeout) { clearTimeout(skipIntroTimeout); skipIntroTimeout = null; }
+    if (skipIntroTimeout) {
+        clearTimeout(skipIntroTimeout);
+        skipIntroTimeout = null;
+    }
 }
 
 function checkIntroSegment(positionTicks) {
-    const segment = introSegments.find(seg =>
-        positionTicks >= seg.startTicks &&
-        positionTicks <= seg.endTicks &&
-        !skippedSegmentIds.has(seg.startTicks)
+    const segment = introSegments.find(
+        (seg) =>
+            positionTicks >= seg.startTicks &&
+            positionTicks <= seg.endTicks &&
+            !skippedSegmentIds.has(seg.startTicks),
     );
     if (segment) {
         if (!isInIntroSegment) {
@@ -1852,18 +2380,29 @@ function checkIntroSegment(positionTicks) {
             pushOscSkipButton(skipLabel);
             // Don't auto-skip if the user is dragging the OSC seekbar
             if (CONFIG.autoSkipIntros && !oscSeekTimeout) {
-                log('info', 'segments', `🎬 Auto-skip: ${segment.type} detected, skipping in 3s...`);
+                log(
+                    'info',
+                    'segments',
+                    `🎬 Auto-skip: ${segment.type} detected, skipping in 3s...`,
+                );
                 showSkipOsd(`Skipping ${segment.type.toLowerCase()} in 3s...`);
                 skipIntroTimeout = setTimeout(skipIntro, 3000);
             } else {
-                log('info', 'segments', `🎬 ${segment.type} detected — press S to skip`);
+                log(
+                    'info',
+                    'segments',
+                    `🎬 ${segment.type} detected — press S to skip`,
+                );
                 showSkipOsd(`Press S to skip ${segment.type.toLowerCase()}`);
             }
         }
     } else if (isInIntroSegment) {
         isInIntroSegment = false;
         pushOscSkipButton('');
-        if (skipIntroTimeout) { clearTimeout(skipIntroTimeout); skipIntroTimeout = null; }
+        if (skipIntroTimeout) {
+            clearTimeout(skipIntroTimeout);
+            skipIntroTimeout = null;
+        }
     }
 }
 
@@ -1879,9 +2418,18 @@ function showSkipOsd(text) {
     if (osdRestoreTimeout) {
         clearTimeout(osdRestoreTimeout);
         osdRestoreTimeout = null;
-        sendMpvCommand('set_property', ['osd-font-size', osdRestoreTarget.size]);
-        sendMpvCommand('set_property', ['osd-align-x', osdRestoreTarget.alignX]);
-        sendMpvCommand('set_property', ['osd-align-y', osdRestoreTarget.alignY]);
+        sendMpvCommand('set_property', [
+            'osd-font-size',
+            osdRestoreTarget.size,
+        ]);
+        sendMpvCommand('set_property', [
+            'osd-align-x',
+            osdRestoreTarget.alignX,
+        ]);
+        sendMpvCommand('set_property', [
+            'osd-align-y',
+            osdRestoreTarget.alignY,
+        ]);
         // osdRestoreTarget stays — it's where the OSD just landed
     } else if (displayMessageTimeout) {
         // DisplayMessage active: its originals are the true pre-message state
@@ -1890,7 +2438,7 @@ function showSkipOsd(text) {
         osdRestoreTarget = {
             size: displayMessageOriginalFontSize ?? 30,
             alignX: displayMessageOriginalAlignX ?? 'left',
-            alignY: displayMessageOriginalAlignY ?? 'top'
+            alignY: displayMessageOriginalAlignY ?? 'top',
         };
         displayMessageOriginalFontSize = null;
         displayMessageOriginalAlignX = null;
@@ -1904,9 +2452,18 @@ function showSkipOsd(text) {
     sendMpvCommand('set_property', ['osd-align-y', 'bottom']);
     sendMpvCommand('show-text', [text, 3000]);
     osdRestoreTimeout = setTimeout(() => {
-        sendMpvCommand('set_property', ['osd-font-size', osdRestoreTarget.size]);
-        sendMpvCommand('set_property', ['osd-align-x', osdRestoreTarget.alignX]);
-        sendMpvCommand('set_property', ['osd-align-y', osdRestoreTarget.alignY]);
+        sendMpvCommand('set_property', [
+            'osd-font-size',
+            osdRestoreTarget.size,
+        ]);
+        sendMpvCommand('set_property', [
+            'osd-align-x',
+            osdRestoreTarget.alignX,
+        ]);
+        sendMpvCommand('set_property', [
+            'osd-align-y',
+            osdRestoreTarget.alignY,
+        ]);
         osdRestoreTimeout = null;
     }, 3100);
 }
@@ -1918,16 +2475,25 @@ function showErrorOsd(text) {
     if (osdRestoreTimeout) {
         clearTimeout(osdRestoreTimeout);
         osdRestoreTimeout = null;
-        sendMpvCommand('set_property', ['osd-font-size', osdRestoreTarget.size]);
-        sendMpvCommand('set_property', ['osd-align-x', osdRestoreTarget.alignX]);
-        sendMpvCommand('set_property', ['osd-align-y', osdRestoreTarget.alignY]);
+        sendMpvCommand('set_property', [
+            'osd-font-size',
+            osdRestoreTarget.size,
+        ]);
+        sendMpvCommand('set_property', [
+            'osd-align-x',
+            osdRestoreTarget.alignX,
+        ]);
+        sendMpvCommand('set_property', [
+            'osd-align-y',
+            osdRestoreTarget.alignY,
+        ]);
     } else if (displayMessageTimeout) {
         clearTimeout(displayMessageTimeout);
         displayMessageTimeout = null;
         osdRestoreTarget = {
             size: displayMessageOriginalFontSize ?? 30,
             alignX: displayMessageOriginalAlignX ?? 'left',
-            alignY: displayMessageOriginalAlignY ?? 'top'
+            alignY: displayMessageOriginalAlignY ?? 'top',
         };
         displayMessageOriginalFontSize = null;
         displayMessageOriginalAlignX = null;
@@ -1940,9 +2506,18 @@ function showErrorOsd(text) {
     sendMpvCommand('set_property', ['osd-align-y', 'top']);
     sendMpvCommand('show-text', [text, 3000]);
     osdRestoreTimeout = setTimeout(() => {
-        sendMpvCommand('set_property', ['osd-font-size', osdRestoreTarget.size]);
-        sendMpvCommand('set_property', ['osd-align-x', osdRestoreTarget.alignX]);
-        sendMpvCommand('set_property', ['osd-align-y', osdRestoreTarget.alignY]);
+        sendMpvCommand('set_property', [
+            'osd-font-size',
+            osdRestoreTarget.size,
+        ]);
+        sendMpvCommand('set_property', [
+            'osd-align-x',
+            osdRestoreTarget.alignX,
+        ]);
+        sendMpvCommand('set_property', [
+            'osd-align-y',
+            osdRestoreTarget.alignY,
+        ]);
         osdRestoreTimeout = null;
     }, 3100);
 }
@@ -1959,7 +2534,10 @@ async function loadNewQueue(itemId, startTicks) {
         if (isItemCompleted(currentItemId, currentPositionSeconds)) {
             markItemAsWatched(currentItemId);
         }
-        reportPlaybackStop(currentItemId, Math.round(currentPositionSeconds * TICKS_PER_SECOND));
+        reportPlaybackStop(
+            currentItemId,
+            Math.round(currentPositionSeconds * TICKS_PER_SECOND),
+        );
     }
     isNewQueueLoad = true;
 
@@ -1971,7 +2549,12 @@ async function loadNewQueue(itemId, startTicks) {
         currentEpisodeInfo = await getEpisodeInfo(itemId);
         await getIntroSegments(itemId);
     } catch (e) {
-        log('error', 'queue', '⚠️ Error getting episode info for new queue:', e.message);
+        log(
+            'error',
+            'queue',
+            '⚠️ Error getting episode info for new queue:',
+            e.message,
+        );
         currentItemId = null;
         currentEpisodeInfo = null;
         isPlayingNext = false;
@@ -1981,7 +2564,11 @@ async function loadNewQueue(itemId, startTicks) {
     if (qgen !== queueLoadGeneration) return; // superseded by a newer Play
 
     if (!currentEpisodeInfo) {
-        log('error', 'queue', `⚠️ Could not load item info for ${itemId} — aborting playback (server error, item not "non-playable")`);
+        log(
+            'error',
+            'queue',
+            `⚠️ Could not load item info for ${itemId} — aborting playback (server error, item not "non-playable")`,
+        );
         showErrorOsd('Failed to load item from server');
         currentItemId = null;
         currentEpisodeInfo = null;
@@ -1991,15 +2578,23 @@ async function loadNewQueue(itemId, startTicks) {
     }
 
     if (!ipcClient || ipcClient.destroyed || !mpvProcess) {
-        log('warn', 'queue', '⚠️ MPV/IPC no longer available after loading queue info, falling back to playMedia');
-        playMedia(itemId, startTicks).catch(err => {
+        log(
+            'warn',
+            'queue',
+            '⚠️ MPV/IPC no longer available after loading queue info, falling back to playMedia',
+        );
+        playMedia(itemId, startTicks).catch((err) => {
             log('error', 'mpv', '⚠️ Error playing media:', err.message);
         });
         return;
     }
 
     if (!currentEpisodeInfo.playable) {
-        log('info', 'queue', `⏭️ Skipping non-playable item: ${currentEpisodeInfo.title}`);
+        log(
+            'info',
+            'queue',
+            `⏭️ Skipping non-playable item: ${currentEpisodeInfo.title}`,
+        );
         currentItemId = null;
         currentEpisodeInfo = null;
         return;
@@ -2009,8 +2604,14 @@ async function loadNewQueue(itemId, startTicks) {
     markedWatched.clear();
 
     const titleText = currentEpisodeInfo.isSeries
-        ? [currentEpisodeInfo.seriesName, `${currentEpisodeInfo.seasonNumber}x${currentEpisodeInfo.episodeNumber}`, currentEpisodeInfo.title].filter(Boolean).join(' - ')
-        : (currentEpisodeInfo.title || String(itemId));
+        ? [
+              currentEpisodeInfo.seriesName,
+              `${currentEpisodeInfo.seasonNumber}x${currentEpisodeInfo.episodeNumber}`,
+              currentEpisodeInfo.title,
+          ]
+              .filter(Boolean)
+              .join(' - ')
+        : currentEpisodeInfo.title || String(itemId);
 
     log('info', 'queue', `📺 Loading new queue: ${titleText}`);
 
@@ -2031,26 +2632,55 @@ async function loadNewQueue(itemId, startTicks) {
         queuePosition = 0;
     } else {
         const itemIndex = playQueue.indexOf(itemId);
-        queuePosition = itemIndex >= 0 ? itemIndex : Math.min(Math.max(queuePosition, 0), playQueue.length - 1);
+        queuePosition =
+            itemIndex >= 0
+                ? itemIndex
+                : Math.min(Math.max(queuePosition, 0), playQueue.length - 1);
     }
     await fetchItemInfoBatch(playQueue);
     if (qgen !== queueLoadGeneration) return; // superseded during the fetch
-    sendMpvCommand('loadfile', [buildQueueM3u([playQueue[queuePosition]]), 'replace']);
+    sendMpvCommand('loadfile', [
+        buildQueueM3u([playQueue[queuePosition]]),
+        'replace',
+    ]);
     const before = playQueue.slice(0, queuePosition);
     const after = playQueue.slice(queuePosition + 1);
-    if (before.length) sendMpvCommand('loadlist', [buildQueueM3u(before), 'insert-at', 0]);
-    if (after.length) sendMpvCommand('loadlist', [buildQueueM3u(after), 'insert-at', queuePosition + 1]);
+    if (before.length)
+        sendMpvCommand('loadlist', [buildQueueM3u(before), 'insert-at', 0]);
+    if (after.length)
+        sendMpvCommand('loadlist', [
+            buildQueueM3u(after),
+            'insert-at',
+            queuePosition + 1,
+        ]);
     queueLoadCounter = 1;
-    log('info', 'queue', `📋 Loaded ${playQueue.length} items into MPV playlist (playing index ${queuePosition}).`);
+    log(
+        'info',
+        'queue',
+        `📋 Loaded ${playQueue.length} items into MPV playlist (playing index ${queuePosition}).`,
+    );
 
     if (savedAudioIndex !== undefined) {
-        sendMpvCommand('set_property', ['aid', savedAudioIndex === -1 ? 'no' : jellyfinStreamIndexToMpvId(savedAudioIndex, 'Audio')]);
+        sendMpvCommand('set_property', [
+            'aid',
+            savedAudioIndex === -1
+                ? 'no'
+                : jellyfinStreamIndexToMpvId(savedAudioIndex, 'Audio'),
+        ]);
     }
     if (savedSubIndex !== undefined) {
         isSettingSubtitleFromJellyfin = true;
         if (subtitleFlagTimeout) clearTimeout(subtitleFlagTimeout);
-        subtitleFlagTimeout = setTimeout(() => { isSettingSubtitleFromJellyfin = false; subtitleFlagTimeout = null; }, 5000);
-        sendMpvCommand('set_property', ['sid', savedSubIndex === 'no' || savedSubIndex === -1 ? 'no' : jellyfinStreamIndexToMpvId(savedSubIndex, 'Subtitle')]);
+        subtitleFlagTimeout = setTimeout(() => {
+            isSettingSubtitleFromJellyfin = false;
+            subtitleFlagTimeout = null;
+        }, 5000);
+        sendMpvCommand('set_property', [
+            'sid',
+            savedSubIndex === 'no' || savedSubIndex === -1
+                ? 'no'
+                : jellyfinStreamIndexToMpvId(savedSubIndex, 'Subtitle'),
+        ]);
     }
 
     if (startTicks > 0) {
@@ -2064,17 +2694,23 @@ async function loadNewQueue(itemId, startTicks) {
     pendingAudioStreamIndex = undefined;
     pendingSubtitleStreamIndex = undefined;
     startProgressReporting(itemId);
-    sendMpvCommand('set_property', ['force-media-title', `Jellyfin - ${titleText}`]);
+    sendMpvCommand('set_property', [
+        'force-media-title',
+        `Jellyfin - ${titleText}`,
+    ]);
     sendMpvCommand('set_property', ['title', `Jellyfin - ${titleText}`]);
 }
 
 async function playMedia(itemId, startTicks) {
     invalidateFileGeneration(); // stale file continuations die with this navigation
     if (currentItemId && !isReportingStop) {
-        reportPlaybackStop(currentItemId, Math.round(currentPositionSeconds * TICKS_PER_SECOND));
+        reportPlaybackStop(
+            currentItemId,
+            Math.round(currentPositionSeconds * TICKS_PER_SECOND),
+        );
     }
     killMpv();
-    
+
     playbackGeneration++;
     const gen = playbackGeneration;
 
@@ -2086,7 +2722,11 @@ async function playMedia(itemId, startTicks) {
     if (gen !== playbackGeneration) return;
 
     if (!currentEpisodeInfo) {
-        log('error', 'mpv', `⚠️ Could not load item info for ${itemId} — aborting playback (server error, item not "non-playable")`);
+        log(
+            'error',
+            'mpv',
+            `⚠️ Could not load item info for ${itemId} — aborting playback (server error, item not "non-playable")`,
+        );
         showErrorOsd('Failed to load item from server');
         currentItemId = null;
         currentEpisodeInfo = null;
@@ -2094,7 +2734,11 @@ async function playMedia(itemId, startTicks) {
     }
 
     if (!currentEpisodeInfo.playable) {
-        log('info', 'queue', `⏭️ Skipping non-playable item: ${currentEpisodeInfo.title} (type: ${currentEpisodeInfo.isSeries ? 'series' : 'other'})`);
+        log(
+            'info',
+            'queue',
+            `⏭️ Skipping non-playable item: ${currentEpisodeInfo.title} (type: ${currentEpisodeInfo.isSeries ? 'series' : 'other'})`,
+        );
         currentItemId = null;
         currentEpisodeInfo = null;
         return;
@@ -2110,10 +2754,16 @@ async function playMedia(itemId, startTicks) {
     log('info', 'mpv', `    Stream URL: ${redact(pendingStreamUrl)}`);
     log('info', 'mpv', `    MPV Path: ${CONFIG.mpvPath}`);
 
-    const titleText = currentEpisodeInfo.isSeries 
-        ? [currentEpisodeInfo.seriesName, `${currentEpisodeInfo.seasonNumber}x${currentEpisodeInfo.episodeNumber}`, currentEpisodeInfo.title].filter(Boolean).join(' - ')
-        : (currentEpisodeInfo.title || String(itemId));
-    
+    const titleText = currentEpisodeInfo.isSeries
+        ? [
+              currentEpisodeInfo.seriesName,
+              `${currentEpisodeInfo.seasonNumber}x${currentEpisodeInfo.episodeNumber}`,
+              currentEpisodeInfo.title,
+          ]
+              .filter(Boolean)
+              .join(' - ')
+        : currentEpisodeInfo.title || String(itemId);
+
     const args = [
         '--idle=yes',
         '--force-window=immediate',
@@ -2122,7 +2772,7 @@ async function playMedia(itemId, startTicks) {
         '--keep-open=yes',
         `--input-ipc-server=${CONFIG.ipcSocketPath}`,
         '--save-position-on-quit=no',
-        '--cache=yes'
+        '--cache=yes',
     ];
 
     if (CONFIG.fullscreen) {
@@ -2146,9 +2796,9 @@ async function playMedia(itemId, startTicks) {
     try {
         mpvProcess = spawn(CONFIG.mpvPath, args, {
             stdio: ['ignore', 'pipe', 'pipe'],
-            windowsHide: false
+            windowsHide: false,
         });
-        
+
         log('info', 'mpv', `✅ MPV started with PID: ${mpvProcess.pid}`);
 
         reportPlaybackStart(itemId, startTicks);
@@ -2160,55 +2810,92 @@ async function playMedia(itemId, startTicks) {
             }
         }, 500);
 
-        mpvProcess.stdout.on('data', (data) => { 
+        mpvProcess.stdout.on('data', (data) => {
             const line = data.toString().trim();
-            if (line && !line.startsWith('AV:') && !line.startsWith('(Paused)') && !line.startsWith('(...)') && !line.includes('Cache:')) {
+            if (
+                line &&
+                !line.startsWith('AV:') &&
+                !line.startsWith('(Paused)') &&
+                !line.startsWith('(...)') &&
+                !line.includes('Cache:')
+            ) {
                 log('debug', 'mpv', `MPV: ${redact(line)}`);
             }
         });
-        
+
         mpvProcess.stderr.on('data', (data) => {
             const line = data.toString().trim();
-            if (line && !line.startsWith('AV:') && !line.startsWith('(Paused)') && !line.startsWith('(...)') && !line.includes('Cache:') && !line.includes('File tags:')) {
+            if (
+                line &&
+                !line.startsWith('AV:') &&
+                !line.startsWith('(Paused)') &&
+                !line.startsWith('(...)') &&
+                !line.includes('Cache:') &&
+                !line.includes('File tags:')
+            ) {
                 log('debug', 'mpv', `MPV stderr: ${redact(line)}`);
             }
         });
 
         mpvProcess.on('error', (err) => {
             log('error', 'mpv', '❌ Error executing MPV:', err.message);
-            log('error', 'mpv', '   Check mpvPath configuration:', CONFIG.mpvPath);
+            log(
+                'error',
+                'mpv',
+                '   Check mpvPath configuration:',
+                CONFIG.mpvPath,
+            );
         });
 
         mpvProcess.on('close', (code, signal) => {
             if (gen !== playbackGeneration) return;
 
             if (code === 4) {
-                log('info', 'mpv', `🛑 MPV closed (code ${code}, signal: ${signal}) — normal for forced quit`);
+                log(
+                    'info',
+                    'mpv',
+                    `🛑 MPV closed (code ${code}, signal: ${signal}) — normal for forced quit`,
+                );
             } else if (code === 0) {
-                log('info', 'mpv', `🛑 MPV closed (code ${code}, signal: ${signal})`);
+                log(
+                    'info',
+                    'mpv',
+                    `🛑 MPV closed (code ${code}, signal: ${signal})`,
+                );
             } else {
-                log('info', 'mpv', `🛑 MPV closed (code ${code}, signal: ${signal})`);
+                log(
+                    'info',
+                    'mpv',
+                    `🛑 MPV closed (code ${code}, signal: ${signal})`,
+                );
             }
-            
+
             // A kill from killMpv() nulls mpvProcess first, so the block below
             // only fires for genuinely unexpected exits. The forced taskkill
             // exit code is 1, which used to log a false crash report for every
             // intentional stop.
             if (code === 1 && mpvProcess !== null) {
-                log('error', 'mpv', '⚠️ MPV closed with error. Possible causes:');
+                log(
+                    'error',
+                    'mpv',
+                    '⚠️ MPV closed with error. Possible causes:',
+                );
                 log('error', 'mpv', '   - Command line argument issue');
                 log('error', 'mpv', '   - Cannot create window');
                 log('error', 'mpv', '   - Video driver problem');
                 log('error', 'mpv', '   - Insufficient permissions');
             }
-            
+
             // mpv emits a phantom pause=false ("Playback resumed") while exiting —
             // suppress progress reports before anything else so none can race the
             // stop report below (the ordering fix in reportPlaybackStop covers the
             // one already in flight).
             isStoppingPlayback = true;
             stopProgressPoll();
-            if (progressInterval) { clearInterval(progressInterval); progressInterval = null; }
+            if (progressInterval) {
+                clearInterval(progressInterval);
+                progressInterval = null;
+            }
 
             if (currentItemId && isUnwatchedQuit) {
                 // "Quit and Mark Unwatched": leave no resume position anywhere —
@@ -2228,29 +2915,51 @@ async function playMedia(itemId, startTicks) {
                 // A completed item must leave NO resume position anywhere: the
                 // markItemAsWatched below already cleared the local entry, and
                 // re-saving here used to put it right back.
-                const completed = isItemCompleted(currentItemId, currentPositionSeconds);
+                const completed = isItemCompleted(
+                    currentItemId,
+                    currentPositionSeconds,
+                );
                 if (currentItemId && currentPositionSeconds > 0 && !completed) {
-                    const positionTicks = Math.round(currentPositionSeconds * TICKS_PER_SECOND);
+                    const positionTicks = Math.round(
+                        currentPositionSeconds * TICKS_PER_SECOND,
+                    );
                     savePlaybackPosition(currentItemId, positionTicks);
                 }
                 if (currentItemId && !isReportingStop) {
-                    reportPlaybackStop(currentItemId, Math.round(currentPositionSeconds * TICKS_PER_SECOND));
+                    reportPlaybackStop(
+                        currentItemId,
+                        Math.round(currentPositionSeconds * TICKS_PER_SECOND),
+                    );
                 }
             }
             // Mark watched independently of the stop-report guard: the Stop command
             // reports the stop first (isReportingStop=true) and then kills mpv —
             // tying these together meant stopping near the end never marked watched.
-            if (currentItemId && !isUnwatchedQuit && isItemCompleted(currentItemId, currentPositionSeconds)) {
+            if (
+                currentItemId &&
+                !isUnwatchedQuit &&
+                isItemCompleted(currentItemId, currentPositionSeconds)
+            ) {
                 markItemAsWatched(currentItemId);
             }
             isUnwatchedQuit = false;
             mpvProcess = null;
-            for (const [, q] of pendingQueries) { if (q.timer) clearTimeout(q.timer); q.resolve(null); }
+            for (const [, q] of pendingQueries) {
+                if (q.timer) clearTimeout(q.timer);
+                q.resolve(null);
+            }
             pendingQueries.clear();
-            if (ipcClient) { ipcClient.removeAllListeners(); ipcClient.destroy(); ipcClient = null; }
+            if (ipcClient) {
+                ipcClient.removeAllListeners();
+                ipcClient.destroy();
+                ipcClient = null;
+            }
             currentItemId = null;
             isSettingSubtitleFromJellyfin = false;
-            if (subtitleFlagTimeout) { clearTimeout(subtitleFlagTimeout); subtitleFlagTimeout = null; }
+            if (subtitleFlagTimeout) {
+                clearTimeout(subtitleFlagTimeout);
+                subtitleFlagTimeout = null;
+            }
             currentSubtitleTrack = undefined;
             currentAudioTrack = undefined;
             mpvTrackList = [];
@@ -2289,7 +2998,7 @@ function connectToMpvIpc(gen) {
     function attemptConnection() {
         if (gen !== playbackGeneration) return;
         connectionAttempts++;
-        
+
         if (!mpvProcess || mpvProcess.exitCode !== null) {
             log('info', 'ipc', '🔌 MPV not running, canceling IPC connection');
             return;
@@ -2301,18 +3010,25 @@ function connectToMpvIpc(gen) {
         // would exhaust its attempts and kill a healthy MPV (found on the
         // Windows test machine). The connect-error retry below covers
         // "mpv not up yet" on every platform.
-        if (process.platform !== 'win32' && !fs.existsSync(CONFIG.ipcSocketPath)) {
+        if (
+            process.platform !== 'win32' &&
+            !fs.existsSync(CONFIG.ipcSocketPath)
+        ) {
             if (connectionAttempts < maxAttempts) {
                 setTimeout(attemptConnection, retryDelay);
             } else {
-                log('error', 'ipc', '❌ Maximum IPC connection attempts reached — killing MPV');
+                log(
+                    'error',
+                    'ipc',
+                    '❌ Maximum IPC connection attempts reached — killing MPV',
+                );
                 killMpv();
             }
             return;
         }
 
         log('info', 'ipc', `🔗 Connecting to MPV IPC...`);
-        
+
         if (ipcClient) {
             ipcClient.removeAllListeners();
             ipcClient.destroy();
@@ -2330,20 +3046,48 @@ function connectToMpvIpc(gen) {
                     await fetchItemInfoBatch(playQueue);
                     // One titled M3U instead of N raw URLs: the stock OSC playlist
                     // then shows episode/movie names instead of stream URLs.
-                    sendMpvCommand('loadlist', [buildQueueM3u(playQueue), 'append']);
-                    log('info', 'ipc', `    ✅ Loaded ${playQueue.length} items into playlist.`);
+                    sendMpvCommand('loadlist', [
+                        buildQueueM3u(playQueue),
+                        'append',
+                    ]);
+                    log(
+                        'info',
+                        'ipc',
+                        `    ✅ Loaded ${playQueue.length} items into playlist.`,
+                    );
 
                     sendMpvCommand('playlist-play-index', [queuePosition]);
 
                     if (pendingAudioStreamIndex !== undefined) {
-                        sendMpvCommand('set_property', ['aid', pendingAudioStreamIndex === -1 ? 'no' : jellyfinStreamIndexToMpvId(pendingAudioStreamIndex, 'Audio')]);
+                        sendMpvCommand('set_property', [
+                            'aid',
+                            pendingAudioStreamIndex === -1
+                                ? 'no'
+                                : jellyfinStreamIndexToMpvId(
+                                      pendingAudioStreamIndex,
+                                      'Audio',
+                                  ),
+                        ]);
                         pendingAudioStreamIndex = undefined;
                     }
                     if (pendingSubtitleStreamIndex !== undefined) {
                         isSettingSubtitleFromJellyfin = true;
-                        if (subtitleFlagTimeout) clearTimeout(subtitleFlagTimeout);
-                        subtitleFlagTimeout = setTimeout(() => { isSettingSubtitleFromJellyfin = false; subtitleFlagTimeout = null; }, 5000);
-                        sendMpvCommand('set_property', ['sid', pendingSubtitleStreamIndex === 'no' || pendingSubtitleStreamIndex === -1 ? 'no' : jellyfinStreamIndexToMpvId(pendingSubtitleStreamIndex, 'Subtitle')]);
+                        if (subtitleFlagTimeout)
+                            clearTimeout(subtitleFlagTimeout);
+                        subtitleFlagTimeout = setTimeout(() => {
+                            isSettingSubtitleFromJellyfin = false;
+                            subtitleFlagTimeout = null;
+                        }, 5000);
+                        sendMpvCommand('set_property', [
+                            'sid',
+                            pendingSubtitleStreamIndex === 'no' ||
+                            pendingSubtitleStreamIndex === -1
+                                ? 'no'
+                                : jellyfinStreamIndexToMpvId(
+                                      pendingSubtitleStreamIndex,
+                                      'Subtitle',
+                                  ),
+                        ]);
                         pendingSubtitleStreamIndex = undefined;
                     }
                 }
@@ -2362,21 +3106,33 @@ function connectToMpvIpc(gen) {
             sendMpvCommand('observe_property', [11, 'loop-file']);
             sendMpvCommand('observe_property', [12, 'sub-scale']);
             sendMpvCommand('observe_property', [13, 'sub-pos']);
-            
+
             sendMpvCommand('keybind', ['>', 'script-message jellyfin-next']);
             sendMpvCommand('keybind', ['<', 'script-message jellyfin-prev']);
             if (!CONFIG.disableSkipIntro) {
-                sendMpvCommand('keybind', ['s', 'script-message jellyfin-skip-intro']);
-                log('info', 'ipc', '⌨️ Keys bound (>/< overridden for Jellyfin remote control, S for skip intro)');
+                sendMpvCommand('keybind', [
+                    's',
+                    'script-message jellyfin-skip-intro',
+                ]);
+                log(
+                    'info',
+                    'ipc',
+                    '⌨️ Keys bound (>/< overridden for Jellyfin remote control, S for skip intro)',
+                );
             } else {
-                log('info', 'ipc', '⌨️ Keys bound (>/< overridden for Jellyfin remote control)');
+                log(
+                    'info',
+                    'ipc',
+                    '⌨️ Keys bound (>/< overridden for Jellyfin remote control)',
+                );
             }
         });
 
         sock.on('data', (data) => {
             buffer += data.toString();
             // Prevent unbounded buffer growth
-            if (buffer.length > 1024 * 1024) { // 1MB limit
+            if (buffer.length > 1024 * 1024) {
+                // 1MB limit
                 log('warn', 'ipc', 'IPC buffer too large, clearing');
                 buffer = '';
                 return;
@@ -2384,26 +3140,46 @@ function connectToMpvIpc(gen) {
             const lines = buffer.split('\n');
             buffer = lines.pop();
 
-            lines.forEach(line => {
+            lines.forEach((line) => {
                 if (line.trim()) {
                     try {
                         const response = JSON.parse(line);
 
-                        if (response.request_id !== undefined && pendingQueries.has(response.request_id)) {
-                            const query = pendingQueries.get(response.request_id);
+                        if (
+                            response.request_id !== undefined &&
+                            pendingQueries.has(response.request_id)
+                        ) {
+                            const query = pendingQueries.get(
+                                response.request_id,
+                            );
                             if (query.timer) clearTimeout(query.timer);
                             pendingQueries.delete(response.request_id);
-                            query.resolve(response.error === 'success' ? response.data : null);
+                            query.resolve(
+                                response.error === 'success'
+                                    ? response.data
+                                    : null,
+                            );
                             return;
                         }
 
                         handleMpvEvent(response);
-                        
+
                         if (response.error && response.error !== 'success') {
-                            log('error', 'ipc', '⚠️ MPV Error:', response.error, JSON.stringify(response.command));
+                            log(
+                                'error',
+                                'ipc',
+                                '⚠️ MPV Error:',
+                                response.error,
+                                JSON.stringify(response.command),
+                            );
                         }
                     } catch (e) {
-                        log('error', 'ipc', '⚠️ Failed to parse MPV IPC response:', line.substring(0, 200));
+                        log(
+                            'error',
+                            'ipc',
+                            '⚠️ Failed to parse MPV IPC response:',
+                            line.substring(0, 200),
+                        );
                     }
                 }
             });
@@ -2414,21 +3190,35 @@ function connectToMpvIpc(gen) {
             // exits — the process exit event fires AFTER the socket drops, so
             // state flags aren't reliable here. Connection-reset codes are the
             // signal that the peer went away.
-            const isExpectedDrop = isStoppingPlayback || isShuttingDown ||
-                !mpvProcess || mpvProcess.exitCode !== null ||
+            const isExpectedDrop =
+                isStoppingPlayback ||
+                isShuttingDown ||
+                !mpvProcess ||
+                mpvProcess.exitCode !== null ||
                 /ECONNRESET|EPIPE|EOF|ERR_STREAM/.test(err.message);
             if (isExpectedDrop) {
                 log('info', 'ipc', `🔌 IPC socket closed: ${err.message}`);
             } else {
                 log('error', 'ipc', '⚠️ IPC error:', err.message);
             }
-            
-            if (connectionAttempts < maxAttempts && mpvProcess && mpvProcess.exitCode === null) {
+
+            if (
+                connectionAttempts < maxAttempts &&
+                mpvProcess &&
+                mpvProcess.exitCode === null
+            ) {
                 setTimeout(attemptConnection, retryDelay);
             } else if (connectionAttempts >= maxAttempts) {
-                log('error', 'ipc', '❌ Maximum IPC connection attempts reached');
+                log(
+                    'error',
+                    'ipc',
+                    '❌ Maximum IPC connection attempts reached',
+                );
                 if (currentItemId && !isReportingStop) {
-                    reportPlaybackStop(currentItemId, Math.round(currentPositionSeconds * TICKS_PER_SECOND));
+                    reportPlaybackStop(
+                        currentItemId,
+                        Math.round(currentPositionSeconds * TICKS_PER_SECOND),
+                    );
                 }
                 killMpv();
             }
@@ -2440,7 +3230,10 @@ function connectToMpvIpc(gen) {
             // a late close event from an old socket must not clobber a newer
             // connection or its outstanding queries.
             if (ipcClient !== sock) return;
-            for (const [, q] of pendingQueries) { if (q.timer) clearTimeout(q.timer); q.resolve(null); }
+            for (const [, q] of pendingQueries) {
+                if (q.timer) clearTimeout(q.timer);
+                q.resolve(null);
+            }
             pendingQueries.clear();
             ipcClient = null;
         });
@@ -2453,17 +3246,35 @@ async function markItemAsUnwatched(itemId) {
     // "Quit and Mark Unwatched" (OSC): reset the item to unwatched in Jellyfin
     // and drop any local resume position so quitting leaves no trace.
     try {
-        await apiDelete(`${CONFIG.serverUrl}/Users/${userId}/PlayedItems/${itemId}`);
-        log('info', 'report', `✅ Item marked as unwatched in Jellyfin (${itemId})`);
+        await apiDelete(
+            `${CONFIG.serverUrl}/Users/${userId}/PlayedItems/${itemId}`,
+        );
+        log(
+            'info',
+            'report',
+            `✅ Item marked as unwatched in Jellyfin (${itemId})`,
+        );
     } catch (error) {
-        log('error', 'report', '⚠️ Error marking item as unwatched:', error.message);
+        log(
+            'error',
+            'report',
+            '⚠️ Error marking item as unwatched:',
+            error.message,
+        );
     }
     try {
         const positions = loadPlaybackPositions();
         if (positions[itemId]) {
             delete positions[itemId];
-            fs.writeFileSync(POSITIONS_FILE, JSON.stringify(positions, null, 2));
-            log('info', 'report', '🗑️ Local position cleared (marked unwatched)');
+            fs.writeFileSync(
+                POSITIONS_FILE,
+                JSON.stringify(positions, null, 2),
+            );
+            log(
+                'info',
+                'report',
+                '🗑️ Local position cleared (marked unwatched)',
+            );
         }
     } catch (error) {
         log('error', 'position', '⚠️ Error clearing position:', error.message);
@@ -2477,18 +3288,39 @@ async function markItemAsWatched(itemId) {
         // Serialized on the shared report chain so MarkPlayed (Played=true +
         // position reset) is ordered against the stop report's UserData write
         // instead of racing it.
-        await chainReport(() => apiPost(`${CONFIG.serverUrl}/Users/${userId}/PlayedItems/${itemId}`, {}));
-        log('info', 'report', `✅ Item marked as watched in Jellyfin (${itemId})`);
+        await chainReport(() =>
+            apiPost(
+                `${CONFIG.serverUrl}/Users/${userId}/PlayedItems/${itemId}`,
+                {},
+            ),
+        );
+        log(
+            'info',
+            'report',
+            `✅ Item marked as watched in Jellyfin (${itemId})`,
+        );
 
         const positions = loadPlaybackPositions();
         if (positions[itemId]) {
             delete positions[itemId];
-            fs.writeFileSync(POSITIONS_FILE, JSON.stringify(positions, null, 2));
-            log('info', 'report', '🗑️ Local position cleared (content watched)');
+            fs.writeFileSync(
+                POSITIONS_FILE,
+                JSON.stringify(positions, null, 2),
+            );
+            log(
+                'info',
+                'report',
+                '🗑️ Local position cleared (content watched)',
+            );
         }
         return true;
     } catch (error) {
-        log('error', 'report', '⚠️ Error marking item as watched:', error.message);
+        log(
+            'error',
+            'report',
+            '⚠️ Error marking item as watched:',
+            error.message,
+        );
         markedWatched.delete(itemId); // Allow retry on next attempt
         return false;
     }
@@ -2504,9 +3336,18 @@ function killMpv() {
     mpvTrackList = [];
     streamIndexMap = { toMpv: new Map(), toJf: new Map() };
     externalStreamsAdded.clear();
-    if (skipIntroTimeout) { clearTimeout(skipIntroTimeout); skipIntroTimeout = null; }
-    if (osdRestoreTimeout) { clearTimeout(osdRestoreTimeout); osdRestoreTimeout = null; }
-    for (const [, q] of pendingQueries) { if (q.timer) clearTimeout(q.timer); q.resolve(null); }
+    if (skipIntroTimeout) {
+        clearTimeout(skipIntroTimeout);
+        skipIntroTimeout = null;
+    }
+    if (osdRestoreTimeout) {
+        clearTimeout(osdRestoreTimeout);
+        osdRestoreTimeout = null;
+    }
+    for (const [, q] of pendingQueries) {
+        if (q.timer) clearTimeout(q.timer);
+        q.resolve(null);
+    }
     pendingQueries.clear();
     if (displayMessageTimeout) {
         clearTimeout(displayMessageTimeout);
@@ -2523,9 +3364,16 @@ function killMpv() {
             // wrapper, and killing only the recorded PID left the real
             // player orphaned (found on the Windows test machine).
             try {
-                require('child_process').spawnSync('taskkill', ['/pid', String(mpvProcess.pid), '/T', '/F']);
+                require('child_process').spawnSync('taskkill', [
+                    '/pid',
+                    String(mpvProcess.pid),
+                    '/T',
+                    '/F',
+                ]);
             } catch (e) {
-                try { mpvProcess.kill(); } catch (e2) {}
+                try {
+                    mpvProcess.kill();
+                } catch (e2) {}
             }
         } else {
             mpvProcess.kill();
@@ -2557,7 +3405,7 @@ function sendMpvCommand(command, args = []) {
 
     const cmd = {
         command: [command, ...args],
-        request_id: ipcCommandId++
+        request_id: ipcCommandId++,
     };
 
     try {
@@ -2568,7 +3416,7 @@ function sendMpvCommand(command, args = []) {
         // branch carried the key to the logger (CodeQL js/clear-text-logging).
         // The barrier is the redact(...) call node itself, so the call must stay
         // explicit — args.map(redact) has no such node (callee name is "map").
-        const logArgs = args.map(arg => redact(arg));
+        const logArgs = args.map((arg) => redact(arg));
         log('debug', 'mpv', '→', command, ...logArgs);
         ipcClient.write(cmdStr);
     } catch (e) {
@@ -2583,12 +3431,18 @@ function queryProperty(property, timeoutMs = 5000) {
             return;
         }
         const requestId = ipcCommandId++;
-        const timer = timeoutMs > 0 ? setTimeout(() => {
-            pendingQueries.delete(requestId);
-            resolve(null);
-        }, timeoutMs) : null;
+        const timer =
+            timeoutMs > 0
+                ? setTimeout(() => {
+                      pendingQueries.delete(requestId);
+                      resolve(null);
+                  }, timeoutMs)
+                : null;
         pendingQueries.set(requestId, { property, resolve, timer });
-        const cmd = { command: ['get_property', property], request_id: requestId };
+        const cmd = {
+            command: ['get_property', property],
+            request_id: requestId,
+        };
         try {
             ipcClient.write(JSON.stringify(cmd) + '\n');
         } catch (e) {
@@ -2618,21 +3472,41 @@ function startProgressPoll() {
             currentDuration = 0;
         }
         if (introSegments.length > 0) {
-            checkIntroSegment(Math.round(currentPositionSeconds * TICKS_PER_SECOND));
+            checkIntroSegment(
+                Math.round(currentPositionSeconds * TICKS_PER_SECOND),
+            );
         }
-        if (!nextUpShown && !isMpvPaused && currentDuration > 0 && currentPositionSeconds >= currentDuration - 10 && currentEpisodeInfo?.nextEpisode) {
+        if (
+            !nextUpShown &&
+            !isMpvPaused &&
+            currentDuration > 0 &&
+            currentPositionSeconds >= currentDuration - 10 &&
+            currentEpisodeInfo?.nextEpisode
+        ) {
             nextUpShown = true;
             const next = currentEpisodeInfo.nextEpisode;
             const title = `${currentEpisodeInfo.seriesName} - ${next.ParentIndexNumber}x${next.IndexNumber} - ${next.Name}`;
             log('info', 'queue', `Next up: ${title}`);
             showSkipOsd(`Next up: ${title}`);
         }
-        if (currentDuration > 0 && currentPositionSeconds >= currentDuration - 1 && !isPlayingNext && currentItemId) {
+        if (
+            currentDuration > 0 &&
+            currentPositionSeconds >= currentDuration - 1 &&
+            !isPlayingNext &&
+            currentItemId
+        ) {
             const isLastInPlaylist = queuePosition >= playQueue.length - 1;
             if (isLastInPlaylist) {
-                log('info', 'queue', `🎬 Near end of last item (${currentPositionSeconds.toFixed(1)}s / ${currentDuration.toFixed(1)}s), querying NextUp`);
+                log(
+                    'info',
+                    'queue',
+                    `🎬 Near end of last item (${currentPositionSeconds.toFixed(1)}s / ${currentDuration.toFixed(1)}s), querying NextUp`,
+                );
                 markItemAsWatched(currentItemId);
-                reportPlaybackStop(currentItemId, Math.round(currentPositionSeconds * TICKS_PER_SECOND));
+                reportPlaybackStop(
+                    currentItemId,
+                    Math.round(currentPositionSeconds * TICKS_PER_SECOND),
+                );
                 playNextEpisode();
             }
         }
@@ -2662,7 +3536,11 @@ function handleMpvEvent(event) {
         // info fetch can fail).
         isReportingStop = false;
         isStoppingPlayback = false;
-        log('info', 'mpv', '✅ File loaded by MPV. Preparing Seek if necessary...');
+        log(
+            'info',
+            'mpv',
+            '✅ File loaded by MPV. Preparing Seek if necessary...',
+        );
         isPlayingNext = false;
         currentDuration = 0;
         nextUpShown = false;
@@ -2678,7 +3556,12 @@ function handleMpvEvent(event) {
         // may not have been updated yet (its resolver is also async).
         (async () => {
             const pos = await queryProperty('playlist-pos').catch(() => null);
-            const entry = typeof pos === 'number' ? await queryProperty(`playlist/${pos}/filename`).catch(() => null) : null;
+            const entry =
+                typeof pos === 'number'
+                    ? await queryProperty(`playlist/${pos}/filename`).catch(
+                          () => null,
+                      )
+                    : null;
             const itemId = itemIdFromPlaylistEntry(entry) || currentItemId;
             const tl = await queryProperty('track-list').catch(() => null);
             if (fileGen !== fileLoadGeneration) return; // a newer file won the race
@@ -2695,14 +3578,20 @@ function handleMpvEvent(event) {
             } else {
                 refreshStreamIndexMap();
             }
-        })().catch(err => log('warn', 'mpv', `⚠️ Track setup failed: ${err.message}`));
+        })().catch((err) =>
+            log('warn', 'mpv', `⚠️ Track setup failed: ${err.message}`),
+        );
 
         if (pendingStartSeconds > 0) {
             const seekTo = pendingStartSeconds;
             pendingStartSeconds = 0;
             setTimeout(() => {
                 sendMpvCommand('seek', [seekTo, 'absolute+keyframes']);
-                log('info', 'mpv', `⏩ Automatic seek to saved position: ${seekTo.toFixed(2)}s`);
+                log(
+                    'info',
+                    'mpv',
+                    `⏩ Automatic seek to saved position: ${seekTo.toFixed(2)}s`,
+                );
                 currentPositionSeconds = seekTo;
             }, 500);
         } else {
@@ -2716,29 +3605,53 @@ function handleMpvEvent(event) {
         return;
     }
 
-    if (event.event === 'property-change' && event.name === 'time-pos' && typeof event.data === 'number') {
+    if (
+        event.event === 'property-change' &&
+        event.name === 'time-pos' &&
+        typeof event.data === 'number'
+    ) {
         currentPositionSeconds = event.data;
         return;
     }
 
-    if (event.event === 'property-change' && event.name === 'pause' && typeof event.data === 'boolean') {
+    if (
+        event.event === 'property-change' &&
+        event.name === 'pause' &&
+        typeof event.data === 'boolean'
+    ) {
         isMpvPaused = event.data;
         // mpv emits a phantom pause=false ("Playback resumed") while exiting —
         // once a stop is in flight/reported that is exit noise, not a real
         // resume. Reporting it would re-write a resume position for an item
         // that just completed, and the log line lies about what happened.
         if (isStoppingPlayback || isReportingStop) return;
-        log('info', 'mpv', event.data ? '⏸️ Playback paused' : '▶️ Playback resumed');
-        if (currentItemId) reportPlaybackProgress(currentItemId, Math.round(currentPositionSeconds * TICKS_PER_SECOND));
+        log(
+            'info',
+            'mpv',
+            event.data ? '⏸️ Playback paused' : '▶️ Playback resumed',
+        );
+        if (currentItemId)
+            reportPlaybackProgress(
+                currentItemId,
+                Math.round(currentPositionSeconds * TICKS_PER_SECOND),
+            );
         return;
     }
 
-    if (event.event === 'property-change' && event.name === 'mute' && typeof event.data === 'boolean') {
+    if (
+        event.event === 'property-change' &&
+        event.name === 'mute' &&
+        typeof event.data === 'boolean'
+    ) {
         isMuted = event.data;
         return;
     }
 
-    if (event.event === 'property-change' && event.name === 'volume' && typeof event.data === 'number') {
+    if (
+        event.event === 'property-change' &&
+        event.name === 'volume' &&
+        typeof event.data === 'number'
+    ) {
         volumeLevel = Math.round(event.data);
         return;
     }
@@ -2758,18 +3671,29 @@ function handleMpvEvent(event) {
         return;
     }
 
-    if (event.event === 'property-change' && (event.name === 'loop-playlist' || event.name === 'loop-file')) {
+    if (
+        event.event === 'property-change' &&
+        (event.name === 'loop-playlist' || event.name === 'loop-file')
+    ) {
         // Keep the RepeatMode we report to Jellyfin truthful (mpv's own loop
         // button / L key change these without going through SetRepeatMode)
         if (event.name === 'loop-file') currentLoopFile = event.data;
         else currentLoopPlaylist = event.data;
-        const lf = currentLoopFile, lp = currentLoopPlaylist;
-        currentRepeatMode = (lf && lf !== 'no') ? 'RepeatOne'
-            : ((lp && lp !== 'no') ? 'RepeatAll' : 'RepeatNone');
+        const lf = currentLoopFile,
+            lp = currentLoopPlaylist;
+        currentRepeatMode =
+            lf && lf !== 'no'
+                ? 'RepeatOne'
+                : lp && lp !== 'no'
+                  ? 'RepeatAll'
+                  : 'RepeatNone';
         return;
     }
 
-    if (event.event === 'property-change' && (event.name === 'sub-scale' || event.name === 'sub-pos')) {
+    if (
+        event.event === 'property-change' &&
+        (event.name === 'sub-scale' || event.name === 'sub-pos')
+    ) {
         // jf-mpv-osc shows sub_style from the state blob; mpv's own G/F/r/R keys
         // change these without an OSC action — push (throttled: these fire in
         // bursts while a key is held)
@@ -2779,11 +3703,14 @@ function handleMpvEvent(event) {
             pushOscState();
         } else if (!subStylePushTimer) {
             // trailing push: the change that ends a burst must still land
-            subStylePushTimer = setTimeout(() => {
-                subStylePushTimer = null;
-                lastSubStylePushAt = Date.now();
-                pushOscState();
-            }, 500 - (now - lastSubStylePushAt));
+            subStylePushTimer = setTimeout(
+                () => {
+                    subStylePushTimer = null;
+                    lastSubStylePushAt = Date.now();
+                    pushOscState();
+                },
+                500 - (now - lastSubStylePushAt),
+            );
         }
         return;
     }
@@ -2793,101 +3720,191 @@ function handleMpvEvent(event) {
         pushOscState();
         if (isSettingSubtitleFromJellyfin) {
             isSettingSubtitleFromJellyfin = false;
-            if (subtitleFlagTimeout) { clearTimeout(subtitleFlagTimeout); subtitleFlagTimeout = null; }
+            if (subtitleFlagTimeout) {
+                clearTimeout(subtitleFlagTimeout);
+                subtitleFlagTimeout = null;
+            }
             return;
         }
         if (currentItemId) {
             const sid = event.data;
             log('info', 'mpv', `🔤 Subtitle changed in MPV: track ${sid}`);
-            reportPlaybackProgress(currentItemId, Math.round(currentPositionSeconds * TICKS_PER_SECOND));
+            reportPlaybackProgress(
+                currentItemId,
+                Math.round(currentPositionSeconds * TICKS_PER_SECOND),
+            );
         }
         return;
     }
 
-    if (event.event === 'property-change' && event.name === 'seeking' && event.data === false) {
-        if (currentItemId) reportPlaybackProgress(currentItemId, Math.round(currentPositionSeconds * TICKS_PER_SECOND));
+    if (
+        event.event === 'property-change' &&
+        event.name === 'seeking' &&
+        event.data === false
+    ) {
+        if (currentItemId)
+            reportPlaybackProgress(
+                currentItemId,
+                Math.round(currentPositionSeconds * TICKS_PER_SECOND),
+            );
         return;
     }
 
-    if (event.event === 'property-change' && event.name === 'playlist-pos' && typeof event.data === 'number') {
+    if (
+        event.event === 'property-change' &&
+        event.name === 'playlist-pos' &&
+        typeof event.data === 'number'
+    ) {
         const newPos = event.data;
         // Skip during new queue loads — file-loaded handler takes care of it
         if (isNewQueueLoad) return;
-        if (playQueue.length > 0 && newPos >= 0 && newPos < playQueue.length && newPos !== queuePosition) {
+        if (
+            playQueue.length > 0 &&
+            newPos >= 0 &&
+            newPos < playQueue.length &&
+            newPos !== queuePosition
+        ) {
             // Resolve the playing item from the PLAYLIST ENTRY, not playQueue[newPos]:
             // playlist reorders (SetShuffleQueue, playlist-shuffle) shift indexes
             // without changing the playing file, and the two lists may even be in
             // different orders. Treating an index shift as navigation caused bogus
             // "next episode" transitions and could clear the queue via NextUp.
-            queryProperty(`playlist/${newPos}/filename`).then(entry => {
-                const entryId = itemIdFromPlaylistEntry(entry) || playQueue[newPos];
-                if (entryId && currentItemId && entryId === currentItemId) {
-                    log('info', 'queue', `📋 Playlist reordered: queuePosition=${newPos} (same item)`);
-                    queuePosition = newPos;
-                    resyncQueueFromPlaylist();
-                    return;
-                }
-
-                const prevItemId = currentItemId;
-                const prevPos = currentPositionSeconds;
-
-                if (prevItemId && prevItemId !== entryId) {
-                    if (isItemCompleted(prevItemId, prevPos)) {
-                        markItemAsWatched(prevItemId);
+            queryProperty(`playlist/${newPos}/filename`)
+                .then((entry) => {
+                    const entryId =
+                        itemIdFromPlaylistEntry(entry) || playQueue[newPos];
+                    if (entryId && currentItemId && entryId === currentItemId) {
+                        log(
+                            'info',
+                            'queue',
+                            `📋 Playlist reordered: queuePosition=${newPos} (same item)`,
+                        );
+                        queuePosition = newPos;
+                        resyncQueueFromPlaylist();
+                        return;
                     }
-                    reportPlaybackStop(prevItemId, Math.round(prevPos * TICKS_PER_SECOND));
-                }
-                stopProgressPoll();
 
-                queuePosition = newPos;
-                currentItemId = entryId;
-                currentPositionSeconds = 0;
+                    const prevItemId = currentItemId;
+                    const prevPos = currentPositionSeconds;
 
-                log('info', 'queue', `📋 Playlist changed: queuePosition=${queuePosition}, itemId=${currentItemId}`);
+                    if (prevItemId && prevItemId !== entryId) {
+                        if (isItemCompleted(prevItemId, prevPos)) {
+                            markItemAsWatched(prevItemId);
+                        }
+                        reportPlaybackStop(
+                            prevItemId,
+                            Math.round(prevPos * TICKS_PER_SECOND),
+                        );
+                    }
+                    stopProgressPoll();
 
-                getEpisodeInfo(currentItemId).then(info => {
-                    if (!info) log('warn', 'episode', `⚠️ Could not load item info for ${currentItemId} — continuing with generic title`);
-                    currentEpisodeInfo = info;
-                    const titleText = info && info.isSeries
-                        ? [info.seriesName, `${info.seasonNumber}x${info.episodeNumber}`, info.title].filter(Boolean).join(' - ')
-                        : ((info && info.title) || String(currentItemId));
-                    log('info', 'queue', `▶️ Starting next episode: ${titleText}`);
-                    sendMpvCommand('set_property', ['force-media-title', `Jellyfin - ${titleText}`]);
-                    sendMpvCommand('set_property', ['title', `Jellyfin - ${titleText}`]);
-                    beginPlaybackReporting(currentItemId);
-                    getIntroSegments(currentItemId).catch(err => {
-                        log('error', 'segments', '⚠️ Error getting intro segments:', err.message);
-                    });
-                    startProgressPoll();
-                    pushOscState();
-                }).catch(err => {
-                    log('error', 'episode', '⚠️ Error getting episode info:', err.message);
-                    // The report must not depend on the info fetch — without it
-                    // the server hears STOP for the old item and only PROGRESS
-                    // for the new one (no PlaybackStart for scrobblers).
-                    beginPlaybackReporting(currentItemId);
-                    startProgressPoll();
+                    queuePosition = newPos;
+                    currentItemId = entryId;
+                    currentPositionSeconds = 0;
+
+                    log(
+                        'info',
+                        'queue',
+                        `📋 Playlist changed: queuePosition=${queuePosition}, itemId=${currentItemId}`,
+                    );
+
+                    getEpisodeInfo(currentItemId)
+                        .then((info) => {
+                            if (!info)
+                                log(
+                                    'warn',
+                                    'episode',
+                                    `⚠️ Could not load item info for ${currentItemId} — continuing with generic title`,
+                                );
+                            currentEpisodeInfo = info;
+                            const titleText =
+                                info && info.isSeries
+                                    ? [
+                                          info.seriesName,
+                                          `${info.seasonNumber}x${info.episodeNumber}`,
+                                          info.title,
+                                      ]
+                                          .filter(Boolean)
+                                          .join(' - ')
+                                    : (info && info.title) ||
+                                      String(currentItemId);
+                            log(
+                                'info',
+                                'queue',
+                                `▶️ Starting next episode: ${titleText}`,
+                            );
+                            sendMpvCommand('set_property', [
+                                'force-media-title',
+                                `Jellyfin - ${titleText}`,
+                            ]);
+                            sendMpvCommand('set_property', [
+                                'title',
+                                `Jellyfin - ${titleText}`,
+                            ]);
+                            beginPlaybackReporting(currentItemId);
+                            getIntroSegments(currentItemId).catch((err) => {
+                                log(
+                                    'error',
+                                    'segments',
+                                    '⚠️ Error getting intro segments:',
+                                    err.message,
+                                );
+                            });
+                            startProgressPoll();
+                            pushOscState();
+                        })
+                        .catch((err) => {
+                            log(
+                                'error',
+                                'episode',
+                                '⚠️ Error getting episode info:',
+                                err.message,
+                            );
+                            // The report must not depend on the info fetch — without it
+                            // the server hears STOP for the old item and only PROGRESS
+                            // for the new one (no PlaybackStart for scrobblers).
+                            beginPlaybackReporting(currentItemId);
+                            startProgressPoll();
+                        });
+                })
+                .catch((err) => {
+                    log(
+                        'error',
+                        'queue',
+                        '⚠️ Error resolving playlist entry:',
+                        err.message,
+                    );
                 });
-            }).catch(err => {
-                log('error', 'queue', '⚠️ Error resolving playlist entry:', err.message);
-            });
         }
         return;
     }
 
-    if (event.event === 'property-change' && event.name === 'eof-reached' && event.data === true) {
+    if (
+        event.event === 'property-change' &&
+        event.name === 'eof-reached' &&
+        event.data === true
+    ) {
         if (isNewQueueLoad) return; // Skip during new queue loads
         const isLastInPlaylist = queuePosition >= playQueue.length - 1;
-        const posStr = currentPositionSeconds ? currentPositionSeconds.toFixed(1) : '?';
+        const posStr = currentPositionSeconds
+            ? currentPositionSeconds.toFixed(1)
+            : '?';
         const durStr = currentDuration ? currentDuration.toFixed(1) : '?';
-        log('info', 'mpv', `End of file reached — itemId=${currentItemId || 'none'}, pos=${posStr}s/${durStr}s, queue=${queuePosition}/${playQueue.length - 1}, isLast=${isLastInPlaylist}`);
+        log(
+            'info',
+            'mpv',
+            `End of file reached — itemId=${currentItemId || 'none'}, pos=${posStr}s/${durStr}s, queue=${queuePosition}/${playQueue.length - 1}, isLast=${isLastInPlaylist}`,
+        );
         if (currentItemId && !isPlayingNext) {
             // mpv played this file to its end: the episode COMPLETED, whatever
             // Jellyfin's (possibly wrong) runtime metadata thinks. Mark watched
             // and stop at 0 ticks — reportPlaybackStop sends 0 for completed
             // items so no resume position survives the UserData write.
             markItemAsWatched(currentItemId);
-            reportPlaybackStop(currentItemId, Math.round(currentPositionSeconds * TICKS_PER_SECOND));
+            reportPlaybackStop(
+                currentItemId,
+                Math.round(currentPositionSeconds * TICKS_PER_SECOND),
+            );
         }
         if (currentItemId && !isPlayingNext && isLastInPlaylist) {
             log('info', 'queue', 'EOF on last item, checking for auto-close');
@@ -2917,14 +3934,20 @@ function handleMpvEvent(event) {
         } else if (event.args[0] === 'shim-jf-osc-ui-seek') {
             // OSC seekbar was dragged — exempt from skip-intro detection
             if (oscSeekTimeout) clearTimeout(oscSeekTimeout);
-            oscSeekTimeout = setTimeout(() => { oscSeekTimeout = null; }, 2000);
+            oscSeekTimeout = setTimeout(() => {
+                oscSeekTimeout = null;
+            }, 2000);
         }
     }
 }
 
 async function playNextEpisode() {
     if (isPlayingNext) {
-        log('info', 'queue', '⏭️ Already playing next episode, skipping duplicate call.');
+        log(
+            'info',
+            'queue',
+            '⏭️ Already playing next episode, skipping duplicate call.',
+        );
         return;
     }
     isPlayingNext = true;
@@ -2933,7 +3956,11 @@ async function playNextEpisode() {
     // Safety timeout to reset isPlayingNext if progress poll isn't running
     setTimeout(() => {
         if (isPlayingNext && Date.now() - isPlayingNextTimestamp > 30000) {
-            log('info', 'queue', '⚠️ isPlayingNext stuck for 30s (safety timeout), resetting');
+            log(
+                'info',
+                'queue',
+                '⚠️ isPlayingNext stuck for 30s (safety timeout), resetting',
+            );
             isPlayingNext = false;
         }
     }, 31000);
@@ -2945,33 +3972,69 @@ async function playNextEpisode() {
             if (isItemCompleted(prevItemId, prevPos)) {
                 markItemAsWatched(prevItemId);
             }
-            reportPlaybackStop(prevItemId, Math.round(prevPos * TICKS_PER_SECOND));
+            reportPlaybackStop(
+                prevItemId,
+                Math.round(prevPos * TICKS_PER_SECOND),
+            );
         }
         stopProgressPoll();
         queuePosition++;
         currentItemId = playQueue[queuePosition];
         currentPositionSeconds = 0;
-        log('info', 'queue', `▶️ Next in queue (${queuePosition + 1}/${playQueue.length})`);
+        log(
+            'info',
+            'queue',
+            `▶️ Next in queue (${queuePosition + 1}/${playQueue.length})`,
+        );
         if (!ipcClient || ipcClient.destroyed || !mpvProcess) {
-            log('warn', 'queue', '⚠️ MPV/IPC not available, cannot skip to next');
+            log(
+                'warn',
+                'queue',
+                '⚠️ MPV/IPC not available, cannot skip to next',
+            );
             isPlayingNext = false;
             return;
         }
-        getEpisodeInfo(currentItemId).then(info => {
-            if (!info) log('warn', 'episode', `⚠️ Could not load item info for ${currentItemId} — continuing with generic title`);
-            currentEpisodeInfo = info;
-            const titleText = info && info.isSeries
-                ? [info.seriesName, `${info.seasonNumber}x${info.episodeNumber}`, info.title].filter(Boolean).join(' - ')
-                : ((info && info.title) || String(currentItemId));
-            log('info', 'queue', `▶️ Starting next episode: ${titleText}`);
-            sendMpvCommand('set_property', ['force-media-title', `Jellyfin - ${titleText}`]);
-            sendMpvCommand('set_property', ['title', `Jellyfin - ${titleText}`]);
-            beginPlaybackReporting(currentItemId);
-            pushOscState();
-        }).catch(err => {
-            log('error', 'episode', '⚠️ Error getting episode info:', err.message);
-            beginPlaybackReporting(currentItemId);
-        });
+        getEpisodeInfo(currentItemId)
+            .then((info) => {
+                if (!info)
+                    log(
+                        'warn',
+                        'episode',
+                        `⚠️ Could not load item info for ${currentItemId} — continuing with generic title`,
+                    );
+                currentEpisodeInfo = info;
+                const titleText =
+                    info && info.isSeries
+                        ? [
+                              info.seriesName,
+                              `${info.seasonNumber}x${info.episodeNumber}`,
+                              info.title,
+                          ]
+                              .filter(Boolean)
+                              .join(' - ')
+                        : (info && info.title) || String(currentItemId);
+                log('info', 'queue', `▶️ Starting next episode: ${titleText}`);
+                sendMpvCommand('set_property', [
+                    'force-media-title',
+                    `Jellyfin - ${titleText}`,
+                ]);
+                sendMpvCommand('set_property', [
+                    'title',
+                    `Jellyfin - ${titleText}`,
+                ]);
+                beginPlaybackReporting(currentItemId);
+                pushOscState();
+            })
+            .catch((err) => {
+                log(
+                    'error',
+                    'episode',
+                    '⚠️ Error getting episode info:',
+                    err.message,
+                );
+                beginPlaybackReporting(currentItemId);
+            });
         sendMpvCommand('playlist-next');
         return;
     }
@@ -2987,14 +4050,24 @@ async function playNextEpisode() {
             isStoppingPlayback = true;
             sendMpvCommand('quit');
         } else {
-            log('info', 'queue', 'ℹ️ Playlist ended, MPV staying open (--keep-open=yes)');
+            log(
+                'info',
+                'queue',
+                'ℹ️ Playlist ended, MPV staying open (--keep-open=yes)',
+            );
         }
         return;
     }
 
     if (currentEpisodeInfo.nextEpisode) {
         const nextEp = currentEpisodeInfo.nextEpisode;
-        const nextTitle = [currentEpisodeInfo.seriesName, `${currentEpisodeInfo.seasonNumber}x${nextEp.IndexNumber}`, nextEp.Name].filter(Boolean).join(' - ');
+        const nextTitle = [
+            currentEpisodeInfo.seriesName,
+            `${currentEpisodeInfo.seasonNumber}x${nextEp.IndexNumber}`,
+            nextEp.Name,
+        ]
+            .filter(Boolean)
+            .join(' - ');
         log('info', 'queue', `▶️ Starting next episode: ${nextTitle}`);
         // Mark current episode as watched before advancing
         const prevItemId = currentItemId;
@@ -3003,13 +4076,21 @@ async function playNextEpisode() {
             if (isItemCompleted(prevItemId, prevPos)) {
                 markItemAsWatched(prevItemId);
             }
-            reportPlaybackStop(prevItemId, Math.round(prevPos * TICKS_PER_SECOND));
+            reportPlaybackStop(
+                prevItemId,
+                Math.round(prevPos * TICKS_PER_SECOND),
+            );
         }
         if (!ipcClient || ipcClient.destroyed || !mpvProcess) {
             playQueue = [nextEp.Id];
             queuePosition = 0;
-            playMedia(nextEp.Id, 0).catch(err => {
-                    log('error', 'episode', '⚠️ Error playing next episode:', err.message);
+            playMedia(nextEp.Id, 0).catch((err) => {
+                log(
+                    'error',
+                    'episode',
+                    '⚠️ Error playing next episode:',
+                    err.message,
+                );
                 isPlayingNext = false;
             });
             return;
@@ -3033,26 +4114,57 @@ async function playNextEpisode() {
             if (isItemCompleted(prevItemId2, prevPos2)) {
                 let marked = await markItemAsWatched(prevItemId2);
                 if (!marked) {
-                    log('warn', 'queue', '⚠️ Failed to mark episode as watched, retrying...');
+                    log(
+                        'warn',
+                        'queue',
+                        '⚠️ Failed to mark episode as watched, retrying...',
+                    );
                     marked = await markItemAsWatched(prevItemId2); // One retry
                     if (!marked) {
-                        log('error', 'queue', '❌ Failed to mark episode as watched after retry, proceeding anyway');
+                        log(
+                            'error',
+                            'queue',
+                            '❌ Failed to mark episode as watched after retry, proceeding anyway',
+                        );
                     }
                 }
             }
-            reportPlaybackStop(prevItemId2, Math.round(prevPos2 * TICKS_PER_SECOND));
+            reportPlaybackStop(
+                prevItemId2,
+                Math.round(prevPos2 * TICKS_PER_SECOND),
+            );
         }
-        const nextUpId = await queryNextUp(currentEpisodeInfo.seriesId, prevItemId2);
+        const nextUpId = await queryNextUp(
+            currentEpisodeInfo.seriesId,
+            prevItemId2,
+        );
         if (nextUpId) {
             const nextUpInfo = await getEpisodeInfo(nextUpId);
-            if (!nextUpInfo) log('warn', 'queue', `⚠️ Could not load item info for NextUp ${nextUpId} — continuing with generic title`);
-            const nextUpTitle = nextUpInfo && nextUpInfo.isSeries
-                ? [nextUpInfo.seriesName, `${nextUpInfo.seasonNumber}x${nextUpInfo.episodeNumber}`, nextUpInfo.title].filter(Boolean).join(' - ')
-                : ((nextUpInfo && nextUpInfo.title) || String(nextUpId));
+            if (!nextUpInfo)
+                log(
+                    'warn',
+                    'queue',
+                    `⚠️ Could not load item info for NextUp ${nextUpId} — continuing with generic title`,
+                );
+            const nextUpTitle =
+                nextUpInfo && nextUpInfo.isSeries
+                    ? [
+                          nextUpInfo.seriesName,
+                          `${nextUpInfo.seasonNumber}x${nextUpInfo.episodeNumber}`,
+                          nextUpInfo.title,
+                      ]
+                          .filter(Boolean)
+                          .join(' - ')
+                    : (nextUpInfo && nextUpInfo.title) || String(nextUpId);
             log('info', 'queue', `▶️ Starting next episode: ${nextUpTitle}`);
             if (!ipcClient || ipcClient.destroyed || !mpvProcess) {
-                playMedia(nextUpId, 0).catch(err => {
-                log('error', 'episode', '⚠️ Error playing next episode:', err.message);
+                playMedia(nextUpId, 0).catch((err) => {
+                    log(
+                        'error',
+                        'episode',
+                        '⚠️ Error playing next episode:',
+                        err.message,
+                    );
                     isPlayingNext = false;
                 });
                 return;
@@ -3074,11 +4186,20 @@ async function playNextEpisode() {
                 isStoppingPlayback = true;
                 sendMpvCommand('quit');
             } else {
-                log('info', 'queue', 'ℹ️ Playlist ended, MPV staying open (--keep-open=yes)');
+                log(
+                    'info',
+                    'queue',
+                    'ℹ️ Playlist ended, MPV staying open (--keep-open=yes)',
+                );
             }
         }
     } catch (e) {
-        log('warn', 'queue', '⚠️ NextUp query failed, keeping playback alive:', e.message);
+        log(
+            'warn',
+            'queue',
+            '⚠️ NextUp query failed, keeping playback alive:',
+            e.message,
+        );
         isPlayingNext = false;
     }
 }
@@ -3089,20 +4210,32 @@ async function queryNextUp(seriesId, excludeItemId = null) {
 
     for (let attempt = 1; attempt <= maxRetries; attempt++) {
         const response = await apiGet(`${CONFIG.serverUrl}/Shows/NextUp`, {
-            params: { userId, seriesId, limit: 1 }
+            params: { userId, seriesId, limit: 1 },
         });
         if (response.data?.Items && response.data.Items.length > 0) {
             const nextEp = response.data.Items[0];
             if (excludeItemId && nextEp.Id === excludeItemId) {
                 if (attempt < maxRetries) {
-                    log('info', 'queue', `⚠️ NextUp returned same episode (attempt ${attempt}/${maxRetries}), waiting ${retryDelay}ms for server cache update...`);
-                    await new Promise(r => setTimeout(r, retryDelay));
+                    log(
+                        'info',
+                        'queue',
+                        `⚠️ NextUp returned same episode (attempt ${attempt}/${maxRetries}), waiting ${retryDelay}ms for server cache update...`,
+                    );
+                    await new Promise((r) => setTimeout(r, retryDelay));
                     continue;
                 }
-                log('warn', 'queue', '⚠️ NextUp still returning same episode after retries, skipping');
+                log(
+                    'warn',
+                    'queue',
+                    '⚠️ NextUp still returning same episode after retries, skipping',
+                );
                 return null;
             }
-            log('info', 'episode', `📺 NextUp from Jellyfin: ${nextEp.SeriesName} - S${nextEp.ParentIndexNumber}E${nextEp.IndexNumber} - ${nextEp.Name} (itemId: ${nextEp.Id})`);
+            log(
+                'info',
+                'episode',
+                `📺 NextUp from Jellyfin: ${nextEp.SeriesName} - S${nextEp.ParentIndexNumber}E${nextEp.IndexNumber} - ${nextEp.Name} (itemId: ${nextEp.Id})`,
+            );
             return nextEp.Id;
         }
         return null;
@@ -3120,7 +4253,11 @@ async function playPreviousEpisode() {
     // Safety timeout to reset isPlayingNext if progress poll isn't running
     setTimeout(() => {
         if (isPlayingNext && Date.now() - isPlayingNextTimestamp > 30000) {
-            log('info', 'queue', '⚠️ isPlayingNext stuck for 30s (safety timeout), resetting');
+            log(
+                'info',
+                'queue',
+                '⚠️ isPlayingNext stuck for 30s (safety timeout), resetting',
+            );
             isPlayingNext = false;
         }
     }, 31000);
@@ -3142,28 +4279,64 @@ async function playPreviousEpisode() {
             if (isItemCompleted(prevItemId, prevPos)) {
                 markItemAsWatched(prevItemId);
             }
-            reportPlaybackStop(prevItemId, Math.round(prevPos * TICKS_PER_SECOND));
+            reportPlaybackStop(
+                prevItemId,
+                Math.round(prevPos * TICKS_PER_SECOND),
+            );
         }
         stopProgressPoll();
         queuePosition--;
         currentItemId = playQueue[queuePosition];
         currentPositionSeconds = 0;
-        log('info', 'queue', `⏮️ Previous in queue (${queuePosition + 1}/${playQueue.length})`);
-        getEpisodeInfo(currentItemId).then(info => {
-            if (!info) log('warn', 'episode', `⚠️ Could not load item info for ${currentItemId} — continuing with generic title`);
-            currentEpisodeInfo = info;
-            const titleText = info && info.isSeries
-                ? [info.seriesName, `${info.seasonNumber}x${info.episodeNumber}`, info.title].filter(Boolean).join(' - ')
-                : ((info && info.title) || String(currentItemId));
-            log('info', 'queue', `▶️ Starting previous episode: ${titleText}`);
-            sendMpvCommand('set_property', ['force-media-title', `Jellyfin - ${titleText}`]);
-            sendMpvCommand('set_property', ['title', `Jellyfin - ${titleText}`]);
-            beginPlaybackReporting(currentItemId);
-            pushOscState();
-        }).catch(err => {
-            log('error', 'episode', '⚠️ Error getting episode info:', err.message);
-            beginPlaybackReporting(currentItemId);
-        });
+        log(
+            'info',
+            'queue',
+            `⏮️ Previous in queue (${queuePosition + 1}/${playQueue.length})`,
+        );
+        getEpisodeInfo(currentItemId)
+            .then((info) => {
+                if (!info)
+                    log(
+                        'warn',
+                        'episode',
+                        `⚠️ Could not load item info for ${currentItemId} — continuing with generic title`,
+                    );
+                currentEpisodeInfo = info;
+                const titleText =
+                    info && info.isSeries
+                        ? [
+                              info.seriesName,
+                              `${info.seasonNumber}x${info.episodeNumber}`,
+                              info.title,
+                          ]
+                              .filter(Boolean)
+                              .join(' - ')
+                        : (info && info.title) || String(currentItemId);
+                log(
+                    'info',
+                    'queue',
+                    `▶️ Starting previous episode: ${titleText}`,
+                );
+                sendMpvCommand('set_property', [
+                    'force-media-title',
+                    `Jellyfin - ${titleText}`,
+                ]);
+                sendMpvCommand('set_property', [
+                    'title',
+                    `Jellyfin - ${titleText}`,
+                ]);
+                beginPlaybackReporting(currentItemId);
+                pushOscState();
+            })
+            .catch((err) => {
+                log(
+                    'error',
+                    'episode',
+                    '⚠️ Error getting episode info:',
+                    err.message,
+                );
+                beginPlaybackReporting(currentItemId);
+            });
         sendMpvCommand('playlist-prev');
         return;
     }
@@ -3181,13 +4354,24 @@ async function playPreviousEpisode() {
     }
 
     const prevEp = currentEpisodeInfo.previousEpisode;
-    const prevTitle = [currentEpisodeInfo.seriesName, `${currentEpisodeInfo.seasonNumber}x${prevEp.IndexNumber}`, prevEp.Name].filter(Boolean).join(' - ');
+    const prevTitle = [
+        currentEpisodeInfo.seriesName,
+        `${currentEpisodeInfo.seasonNumber}x${prevEp.IndexNumber}`,
+        prevEp.Name,
+    ]
+        .filter(Boolean)
+        .join(' - ');
     log('info', 'queue', `◀️ Starting previous episode: ${prevTitle}`);
     // Use playMedia for cross-season previous to avoid queue desync
     playQueue = [prevEp.Id];
     queuePosition = 0;
-    playMedia(prevEp.Id, 0).catch(err => {
-        log('error', 'episode', '⚠️ Error playing previous episode:', err.message);
+    playMedia(prevEp.Id, 0).catch((err) => {
+        log(
+            'error',
+            'episode',
+            '⚠️ Error playing previous episode:',
+            err.message,
+        );
         isPlayingNext = false;
     });
     return;
@@ -3212,7 +4396,7 @@ function reportPlaybackStart(itemId, positionTicks) {
     // the session after the stop report.
     isStoppingPlayback = false;
     isReportingStop = false;
-    
+
     const data = {
         ItemId: itemId,
         MediaSourceId: itemId,
@@ -3226,24 +4410,40 @@ function reportPlaybackStart(itemId, positionTicks) {
         RepeatMode: currentRepeatMode,
         PlaybackOrder: currentPlaybackOrder,
         AudioStreamIndex: pendingAudioStreamIndex,
-        SubtitleStreamIndex: pendingSubtitleStreamIndex !== undefined
-            ? (pendingSubtitleStreamIndex === 'no' ? -1 : pendingSubtitleStreamIndex)
-            : (typeof currentSubtitleTrack === 'number'
-                ? mpvTrackIdToJellyfinIndex(currentSubtitleTrack, 'Subtitle')
-                : (currentSubtitleTrack === false || currentSubtitleTrack === 'no' ? -1 : undefined))
+        SubtitleStreamIndex:
+            pendingSubtitleStreamIndex !== undefined
+                ? pendingSubtitleStreamIndex === 'no'
+                    ? -1
+                    : pendingSubtitleStreamIndex
+                : typeof currentSubtitleTrack === 'number'
+                  ? mpvTrackIdToJellyfinIndex(currentSubtitleTrack, 'Subtitle')
+                  : currentSubtitleTrack === false ||
+                      currentSubtitleTrack === 'no'
+                    ? -1
+                    : undefined,
     };
 
     log('info', 'report', '📡 Reporting playback start...');
-    
-    return chainReport(() => apiPost(`${CONFIG.serverUrl}/Sessions/Playing`, data, { timeout: 10000 })
-        .then(() => {
-            log('info', 'report', '✅ Playback start reported');
+
+    return chainReport(() =>
+        apiPost(`${CONFIG.serverUrl}/Sessions/Playing`, data, {
+            timeout: 10000,
         })
-        .catch(e => {
-            const status = e.response?.status || 'unknown';
-            const body = e.response?.data ? JSON.stringify(e.response.data) : e.message;
-            log('error', 'report', `⚠️ Error reporting start (${status}):`, body);
-        })
+            .then(() => {
+                log('info', 'report', '✅ Playback start reported');
+            })
+            .catch((e) => {
+                const status = e.response?.status || 'unknown';
+                const body = e.response?.data
+                    ? JSON.stringify(e.response.data)
+                    : e.message;
+                log(
+                    'error',
+                    'report',
+                    `⚠️ Error reporting start (${status}):`,
+                    body,
+                );
+            }),
     );
 }
 
@@ -3259,8 +4459,14 @@ function startProgressReporting(itemId) {
             return;
         }
 
-        const currentTicks = Math.round(currentPositionSeconds * TICKS_PER_SECOND);
-        if (currentPositionSeconds > 10 && !isStoppingPlayback && !isItemCompleted(currentItemId, currentPositionSeconds)) {
+        const currentTicks = Math.round(
+            currentPositionSeconds * TICKS_PER_SECOND,
+        );
+        if (
+            currentPositionSeconds > 10 &&
+            !isStoppingPlayback &&
+            !isItemCompleted(currentItemId, currentPositionSeconds)
+        ) {
             savePlaybackPosition(currentItemId, currentTicks);
         }
         // Report progress to server to keep session alive
@@ -3271,7 +4477,7 @@ function startProgressReporting(itemId) {
 function reportPlaybackProgress(itemId, positionTicks) {
     if (isStoppingPlayback) return; // never let a progress report resurrect a stopped session
     if (itemId && markedWatched.has(itemId)) return; // completed items never get progress writes
-    
+
     const data = {
         ItemId: itemId,
         MediaSourceId: itemId,
@@ -3284,20 +4490,28 @@ function reportPlaybackProgress(itemId, positionTicks) {
         CanSeek: true,
         RepeatMode: currentRepeatMode,
         PlaybackOrder: currentPlaybackOrder,
-        AudioStreamIndex: typeof currentAudioTrack === 'number'
-            ? mpvTrackIdToJellyfinIndex(currentAudioTrack, 'Audio')
-            : (currentAudioTrack === false ? -1 : undefined),
-        SubtitleStreamIndex: typeof currentSubtitleTrack === 'number'
-            ? mpvTrackIdToJellyfinIndex(currentSubtitleTrack, 'Subtitle')
-            : (currentSubtitleTrack === false || currentSubtitleTrack === 'no' ? -1 : undefined)
+        AudioStreamIndex:
+            typeof currentAudioTrack === 'number'
+                ? mpvTrackIdToJellyfinIndex(currentAudioTrack, 'Audio')
+                : currentAudioTrack === false
+                  ? -1
+                  : undefined,
+        SubtitleStreamIndex:
+            typeof currentSubtitleTrack === 'number'
+                ? mpvTrackIdToJellyfinIndex(currentSubtitleTrack, 'Subtitle')
+                : currentSubtitleTrack === false ||
+                    currentSubtitleTrack === 'no'
+                  ? -1
+                  : undefined,
     };
 
     // Serialized on the shared chain so reports reach the server in call order.
     return chainReport(() =>
-        apiPost(`${CONFIG.serverUrl}/Sessions/Playing/Progress`, data, { timeout: 10000 })
-            .catch(e => {
-                log('error', 'report', '⚠️ Failed to report progress:', e.message);
-            })
+        apiPost(`${CONFIG.serverUrl}/Sessions/Playing/Progress`, data, {
+            timeout: 10000,
+        }).catch((e) => {
+            log('error', 'report', '⚠️ Failed to report progress:', e.message);
+        }),
     );
 }
 
@@ -3309,7 +4523,10 @@ function reportPlaybackProgress(itemId, positionTicks) {
 function isItemCompleted(itemId, positionSeconds) {
     if (!itemId) return false;
     if (markedWatched.has(itemId)) return true;
-    const runtime = currentDuration > 0 ? currentDuration : (currentEpisodeInfo?.itemRuntime || 0);
+    const runtime =
+        currentDuration > 0
+            ? currentDuration
+            : currentEpisodeInfo?.itemRuntime || 0;
     return runtime > 0 && positionSeconds >= runtime * 0.9;
 }
 
@@ -3317,10 +4534,10 @@ function reportPlaybackStop(itemId, positionTicks) {
     if (!itemId || isReportingStop) {
         return Promise.resolve();
     }
-    
+
     isReportingStop = true;
     isStoppingPlayback = true;
-    
+
     // A completed item reports at the item's RunTimeTicks (never 0): Jellyfin's
     // UpdatePlayState marks completed when the reported position is past
     // MaxResumePct of ITS RunTimeTicks OR within 1s of it — reporting the
@@ -3332,18 +4549,26 @@ function reportPlaybackStop(itemId, positionTicks) {
     // PlaybackPositionTicks=0 for a completed stop, and markItemAsWatched's
     // MarkPlayed(resetPosition:true) lands after as the final word.
     const completed = isItemCompleted(itemId, positionTicks / TICKS_PER_SECOND);
-    const itemRuntimeTicks = Math.round((currentEpisodeInfo?.itemRuntime || 0) * TICKS_PER_SECOND);
-    const reportedTicks = completed ? Math.max(positionTicks, itemRuntimeTicks) : positionTicks;
+    const itemRuntimeTicks = Math.round(
+        (currentEpisodeInfo?.itemRuntime || 0) * TICKS_PER_SECOND,
+    );
+    const reportedTicks = completed
+        ? Math.max(positionTicks, itemRuntimeTicks)
+        : positionTicks;
 
     const data = {
         ItemId: itemId,
         MediaSourceId: itemId,
         PositionTicks: reportedTicks,
-        PlaySessionId: playSessionId
+        PlaySessionId: playSessionId,
     };
 
-    log('info', 'report', `📡 Reporting playback stop (position: ${(reportedTicks / TICKS_PER_SECOND).toFixed(2)}s${completed ? ', completed' : ''})...`);
-    
+    log(
+        'info',
+        'report',
+        `📡 Reporting playback stop (position: ${(reportedTicks / TICKS_PER_SECOND).toFixed(2)}s${completed ? ', completed' : ''})...`,
+    );
+
     // Serialized on the shared chain: the phantom-resume progress POST is
     // enqueued before the close handler's stop, so it lands first — and any
     // report enqueued later (there must be none until the next start) would
@@ -3351,20 +4576,26 @@ function reportPlaybackStop(itemId, positionTicks) {
     // must NOT be cleared here or a late progress report would resurrect the
     // session.
     return chainReport(() =>
-        apiPost(`${CONFIG.serverUrl}/Sessions/Playing/Stopped`, data, { timeout: 10000 })
+        apiPost(`${CONFIG.serverUrl}/Sessions/Playing/Stopped`, data, {
+            timeout: 10000,
+        })
             .then(() => {
                 log('info', 'report', '✅ Playback stop reported correctly');
             })
-            .catch(e => {
+            .catch((e) => {
                 log('error', 'report', '⚠️ Error reporting stop:', e.message);
-            })
+            }),
     );
 }
 
 // jf-mpv-osc integration
 function handleOscAction(verb, arg) {
     if (!verb) return;
-    log('info', 'osc', `🎮 OSC action: ${verb}${arg !== undefined ? ' ' + arg : ''}`);
+    log(
+        'info',
+        'osc',
+        `🎮 OSC action: ${verb}${arg !== undefined ? ' ' + arg : ''}`,
+    );
     switch (verb) {
         case 'skip-segment':
             skipIntro();
@@ -3378,9 +4609,13 @@ function handleOscAction(verb, arg) {
         case 'set-sub':
             if (arg !== undefined) {
                 // OSC track ids are Jellyfin stream indices (see pushOscState) — map to mpv sid
-                requestedSubtitleStreamIndex = arg === '-1' || arg === -1 ? 'no' : Number(arg);
+                requestedSubtitleStreamIndex =
+                    arg === '-1' || arg === -1 ? 'no' : Number(arg);
                 requestedTrackItemId = currentItemId;
-                const sid = arg === '-1' || arg === -1 ? 'no' : jellyfinStreamIndexToMpvId(Number(arg), 'Subtitle');
+                const sid =
+                    arg === '-1' || arg === -1
+                        ? 'no'
+                        : jellyfinStreamIndexToMpvId(Number(arg), 'Subtitle');
                 sendMpvCommand('set_property', ['sid', sid]);
             }
             break;
@@ -3388,7 +4623,10 @@ function handleOscAction(verb, arg) {
             if (arg !== undefined) {
                 requestedAudioStreamIndex = Number(arg);
                 requestedTrackItemId = currentItemId;
-                sendMpvCommand('set_property', ['aid', jellyfinStreamIndexToMpvId(Number(arg), 'Audio')]);
+                sendMpvCommand('set_property', [
+                    'aid',
+                    jellyfinStreamIndexToMpvId(Number(arg), 'Audio'),
+                ]);
             }
             break;
         case 'set-sub-size':
@@ -3415,7 +4653,9 @@ function handleOscAction(verb, arg) {
                 // ASS/SSA subs ignore sub-color — recolour them via the style
                 // override; push state once the override has landed so the
                 // reported current colour reflects it
-                setAssPrimaryColourOverride(arg).then(() => pushOscState()).catch(() => {});
+                setAssPrimaryColourOverride(arg)
+                    .then(() => pushOscState())
+                    .catch(() => {});
             }
             break;
         case 'toggle-favorite':
@@ -3469,58 +4709,80 @@ function handleOscAction(verb, arg) {
 
 async function pushOscState(hasMedia = true) {
     if (!hasMedia) {
-        sendMpvCommand('script-message', ['shim-jf-osc-state', JSON.stringify({ strings: {}, has_media: false })]);
+        sendMpvCommand('script-message', [
+            'shim-jf-osc-state',
+            JSON.stringify({ strings: {}, has_media: false }),
+        ]);
         return;
     }
     if (!currentItemId || !mpvProcess) return;
 
     const hasPrev = playQueue.length > 0 && queuePosition > 0;
-    const hasNext = playQueue.length > 0 && queuePosition < playQueue.length - 1;
+    const hasNext =
+        playQueue.length > 0 && queuePosition < playQueue.length - 1;
 
     const state = {
         strings: {},
         has_media: true,
         allow_screenshot: true,
         queue: { has_prev: hasPrev, has_next: hasNext },
-        favorite: currentEpisodeInfo?.userData?.IsFavorite || false
+        favorite: currentEpisodeInfo?.userData?.IsFavorite || false,
     };
 
     // Tier 1: Push subtitle and audio track lists from Jellyfin MediaStreams
     // Query current track selections from MPV
     const [currentSid, currentAid] = await Promise.all([
         queryProperty('sid').catch(() => null),
-        queryProperty('aid').catch(() => null)
+        queryProperty('aid').catch(() => null),
     ]);
     // Query results are mpv per-type track ids (or false when disabled) — translate
     // back to Jellyfin stream indices so the OSC track list ids/selected flags line up.
     const activeSub = currentSid !== null ? currentSid : currentSubtitleTrack;
     const activeAudio = currentAid !== null ? currentAid : null;
-    const activeSubJf = (activeSub === false || activeSub === 'no' || activeSub === -1)
-        ? -1
-        : (typeof activeSub === 'number' ? mpvTrackIdToJellyfinIndex(activeSub, 'Subtitle') : undefined);
-    const activeAudioJf = (activeAudio === false || activeAudio === 'no' || activeAudio === -1)
-        ? -1
-        : (typeof activeAudio === 'number' ? mpvTrackIdToJellyfinIndex(activeAudio, 'Audio') : undefined);
+    const activeSubJf =
+        activeSub === false || activeSub === 'no' || activeSub === -1
+            ? -1
+            : typeof activeSub === 'number'
+              ? mpvTrackIdToJellyfinIndex(activeSub, 'Subtitle')
+              : undefined;
+    const activeAudioJf =
+        activeAudio === false || activeAudio === 'no' || activeAudio === -1
+            ? -1
+            : typeof activeAudio === 'number'
+              ? mpvTrackIdToJellyfinIndex(activeAudio, 'Audio')
+              : undefined;
 
     if (Array.isArray(currentEpisodeInfo?.mediaStreams)) {
         const subtitles = currentEpisodeInfo.mediaStreams
-            .filter(s => s.Type === 'Subtitle')
-            .map(s => ({
+            .filter((s) => s.Type === 'Subtitle')
+            .map((s) => ({
                 id: s.Index,
-                label: s.DisplayTitle || s.Title || s.Language || `Track ${s.Index}`,
-                selected: s.Index === activeSubJf
+                label:
+                    s.DisplayTitle ||
+                    s.Title ||
+                    s.Language ||
+                    `Track ${s.Index}`,
+                selected: s.Index === activeSubJf,
             }));
         if (subtitles.length > 0) {
-            subtitles.unshift({ id: -1, label: 'Off', selected: activeSubJf === -1 });
+            subtitles.unshift({
+                id: -1,
+                label: 'Off',
+                selected: activeSubJf === -1,
+            });
             state.subtitles = subtitles;
         }
 
         const audio = currentEpisodeInfo.mediaStreams
-            .filter(s => s.Type === 'Audio')
-            .map(s => ({
+            .filter((s) => s.Type === 'Audio')
+            .map((s) => ({
                 id: s.Index,
-                label: s.DisplayTitle || s.Title || s.Language || `Track ${s.Index}`,
-                selected: s.Index === activeAudioJf
+                label:
+                    s.DisplayTitle ||
+                    s.Title ||
+                    s.Language ||
+                    `Track ${s.Index}`,
+                selected: s.Index === activeAudioJf,
             }));
         if (audio.length > 0) {
             state.audio = audio;
@@ -3528,24 +4790,31 @@ async function pushOscState(hasMedia = true) {
     }
 
     // Tier 4: Subtitle styling options — query current values from MPV
-    const [subScale, subPos, subColor, subTracks, assOverrides] = await Promise.all([
-        queryProperty('sub-scale').catch(() => null),
-        queryProperty('sub-pos').catch(() => null),
-        queryProperty('sub-color').catch(() => null),
-        queryProperty('track-list').catch(() => null),
-        queryProperty('sub-ass-style-overrides').catch(() => null)
-    ]);
+    const [subScale, subPos, subColor, subTracks, assOverrides] =
+        await Promise.all([
+            queryProperty('sub-scale').catch(() => null),
+            queryProperty('sub-pos').catch(() => null),
+            queryProperty('sub-color').catch(() => null),
+            queryProperty('track-list').catch(() => null),
+            queryProperty('sub-ass-style-overrides').catch(() => null),
+        ]);
 
-    const currentScale = typeof subScale === 'number' ? Math.round(subScale * 100) : 100;
+    const currentScale =
+        typeof subScale === 'number' ? Math.round(subScale * 100) : 100;
     const currentPos = typeof subPos === 'number' ? subPos : 100;
     // For ASS/SSA the visible colour is the subtitle style's PrimaryColour, not
     // sub-color — reporting "White" there would be false. Only report a colour
     // for styled subs when we (or the user's mpv.conf) forced one via
     // sub-ass-style-overrides; otherwise say "Style" and select nothing.
-    const selectedSub = (Array.isArray(subTracks) ? subTracks : []).find(t => t && t.type === 'sub' && t.selected);
-    const isAssSub = /ass|ssa/i.test(String((selectedSub && selectedSub.codec) || ''));
+    const selectedSub = (Array.isArray(subTracks) ? subTracks : []).find(
+        (t) => t && t.type === 'sub' && t.selected,
+    );
+    const isAssSub = /ass|ssa/i.test(
+        String((selectedSub && selectedSub.codec) || ''),
+    );
     const assColourOv = (Array.isArray(assOverrides) ? assOverrides : [])
-        .map(String).find(e => /^(?:[^.=]+\.)?PrimaryColour=/i.test(e));
+        .map(String)
+        .find((e) => /^(?:[^.=]+\.)?PrimaryColour=/i.test(e));
     let currentColor;
     if (isAssSub && !assColourOv) {
         currentColor = null;
@@ -3553,31 +4822,85 @@ async function pushOscState(hasMedia = true) {
         // &H[AA]BBGGRR -> #RRGGBB
         const m = /PrimaryColour=&H([0-9a-f]+)/i.exec(assColourOv);
         const d = (m ? m[1] : '00ffffff').padStart(8, '0');
-        currentColor = ('#' + d.slice(6, 8) + d.slice(4, 6) + d.slice(2, 4)).toUpperCase();
+        currentColor = (
+            '#' +
+            d.slice(6, 8) +
+            d.slice(4, 6) +
+            d.slice(2, 4)
+        ).toUpperCase();
     } else {
         currentColor = normalizeSubColor(subColor);
     }
 
     state.sub_style = {
-        size: { current: `${currentScale}%`, options: [
-            { id: '50', label: 'Tiny', selected: currentScale === 50 },
-            { id: '75', label: 'Small', selected: currentScale === 75 },
-            { id: '100', label: 'Normal', selected: currentScale === 100 },
-            { id: '125', label: 'Large', selected: currentScale === 125 },
-            { id: '150', label: 'Huge', selected: currentScale === 150 }
-        ]},
-        position: { current: currentPos === 0 ? 'Top' : currentPos === 100 ? 'Bottom' : currentPos === 50 ? 'Middle' : `${Math.round(currentPos)}%`, options: [
-            { id: 'top', label: 'Top', selected: currentPos === 0 },
-            { id: '50', label: 'Middle', selected: currentPos === 50 },
-            { id: '100', label: 'Bottom', selected: currentPos === 100 }
-        ]},
-        color: { current: currentColor === null ? 'Style' : currentColor === '#FFFFFF' ? 'White' : currentColor === '#FFFF00' ? 'Yellow' : currentColor === '#00FF00' ? 'Green' : currentColor === '#00FFFF' ? 'Cyan' : currentColor === '#FF0000' ? 'Red' : currentColor, options: [
-            { id: '#FFFFFF', label: 'White', selected: currentColor === '#FFFFFF' },
-            { id: '#FFFF00', label: 'Yellow', selected: currentColor === '#FFFF00' },
-            { id: '#00FF00', label: 'Green', selected: currentColor === '#00FF00' },
-            { id: '#00FFFF', label: 'Cyan', selected: currentColor === '#00FFFF' },
-            { id: '#FF0000', label: 'Red', selected: currentColor === '#FF0000' }
-        ]}
+        size: {
+            current: `${currentScale}%`,
+            options: [
+                { id: '50', label: 'Tiny', selected: currentScale === 50 },
+                { id: '75', label: 'Small', selected: currentScale === 75 },
+                { id: '100', label: 'Normal', selected: currentScale === 100 },
+                { id: '125', label: 'Large', selected: currentScale === 125 },
+                { id: '150', label: 'Huge', selected: currentScale === 150 },
+            ],
+        },
+        position: {
+            current:
+                currentPos === 0
+                    ? 'Top'
+                    : currentPos === 100
+                      ? 'Bottom'
+                      : currentPos === 50
+                        ? 'Middle'
+                        : `${Math.round(currentPos)}%`,
+            options: [
+                { id: 'top', label: 'Top', selected: currentPos === 0 },
+                { id: '50', label: 'Middle', selected: currentPos === 50 },
+                { id: '100', label: 'Bottom', selected: currentPos === 100 },
+            ],
+        },
+        color: {
+            current:
+                currentColor === null
+                    ? 'Style'
+                    : currentColor === '#FFFFFF'
+                      ? 'White'
+                      : currentColor === '#FFFF00'
+                        ? 'Yellow'
+                        : currentColor === '#00FF00'
+                          ? 'Green'
+                          : currentColor === '#00FFFF'
+                            ? 'Cyan'
+                            : currentColor === '#FF0000'
+                              ? 'Red'
+                              : currentColor,
+            options: [
+                {
+                    id: '#FFFFFF',
+                    label: 'White',
+                    selected: currentColor === '#FFFFFF',
+                },
+                {
+                    id: '#FFFF00',
+                    label: 'Yellow',
+                    selected: currentColor === '#FFFF00',
+                },
+                {
+                    id: '#00FF00',
+                    label: 'Green',
+                    selected: currentColor === '#00FF00',
+                },
+                {
+                    id: '#00FFFF',
+                    label: 'Cyan',
+                    selected: currentColor === '#00FFFF',
+                },
+                {
+                    id: '#FF0000',
+                    label: 'Red',
+                    selected: currentColor === '#FF0000',
+                },
+            ],
+        },
     };
 
     // Tier 4: SyncPlay state
@@ -3590,7 +4913,10 @@ async function pushOscState(hasMedia = true) {
         // SyncPlay not available or error — omit from state
     }
 
-    sendMpvCommand('script-message', ['shim-jf-osc-state', JSON.stringify(state)]);
+    sendMpvCommand('script-message', [
+        'shim-jf-osc-state',
+        JSON.stringify(state),
+    ]);
 }
 
 function pushOscSkipButton(label) {
@@ -3600,17 +4926,19 @@ function pushOscSkipButton(label) {
 // SyncPlay API functions
 async function getSyncPlayState() {
     try {
-        const response = await apiGet(`${CONFIG.serverUrl}/SyncPlay/List`, { timeout: 5000 });
+        const response = await apiGet(`${CONFIG.serverUrl}/SyncPlay/List`, {
+            timeout: 5000,
+        });
         const groups = response.data || [];
-        const groupsList = groups.map(g => ({
+        const groupsList = groups.map((g) => ({
             id: g.GroupId,
             label: g.GroupName || `Group ${g.GroupId}`,
-            selected: g.GroupId === currentSyncPlayGroupId
+            selected: g.GroupId === currentSyncPlayGroupId,
         }));
         return {
             enabled: currentSyncPlayGroupId !== null,
             current: currentSyncPlayGroupName || 'None (Disabled)',
-            groups: groupsList
+            groups: groupsList,
         };
     } catch (e) {
         log('debug', 'syncplay', `Failed to get SyncPlay groups: ${e.message}`);
@@ -3620,7 +4948,11 @@ async function getSyncPlayState() {
 
 async function joinSyncPlayGroup(groupId) {
     try {
-        await apiPost(`${CONFIG.serverUrl}/SyncPlay/Join`, { GroupId: groupId }, { timeout: 10000 });
+        await apiPost(
+            `${CONFIG.serverUrl}/SyncPlay/Join`,
+            { GroupId: groupId },
+            { timeout: 10000 },
+        );
         log('info', 'syncplay', `Joined SyncPlay group: ${groupId}`);
         // Server will send GroupJoined update, but set locally as fallback
         currentSyncPlayGroupId = groupId;
@@ -3632,24 +4964,40 @@ async function joinSyncPlayGroup(groupId) {
 
 async function leaveSyncPlayGroup() {
     try {
-        await apiPost(`${CONFIG.serverUrl}/SyncPlay/Leave`, {}, { timeout: 10000 });
+        await apiPost(
+            `${CONFIG.serverUrl}/SyncPlay/Leave`,
+            {},
+            { timeout: 10000 },
+        );
         log('info', 'syncplay', 'Left SyncPlay group');
         // Server will send GroupLeft update, but set locally as fallback
         currentSyncPlayGroupId = null;
         currentSyncPlayGroupName = null;
         pushOscState();
     } catch (e) {
-        log('error', 'syncplay', `Failed to leave SyncPlay group: ${e.message}`);
+        log(
+            'error',
+            'syncplay',
+            `Failed to leave SyncPlay group: ${e.message}`,
+        );
     }
 }
 
 async function createSyncPlayGroup() {
     try {
-        await apiPost(`${CONFIG.serverUrl}/SyncPlay/New`, {}, { timeout: 10000 });
+        await apiPost(
+            `${CONFIG.serverUrl}/SyncPlay/New`,
+            {},
+            { timeout: 10000 },
+        );
         log('info', 'syncplay', 'Created new SyncPlay group');
         pushOscState();
     } catch (e) {
-        log('error', 'syncplay', `Failed to create SyncPlay group: ${e.message}`);
+        log(
+            'error',
+            'syncplay',
+            `Failed to create SyncPlay group: ${e.message}`,
+        );
     }
 }
 
@@ -3658,15 +5006,24 @@ async function toggleFavorite() {
     try {
         const isFavorite = currentEpisodeInfo?.userData?.IsFavorite;
         if (isFavorite) {
-            await apiDelete(`${CONFIG.serverUrl}/Users/${userId}/FavoriteItems/${currentItemId}`);
+            await apiDelete(
+                `${CONFIG.serverUrl}/Users/${userId}/FavoriteItems/${currentItemId}`,
+            );
         } else {
-            await apiPost(`${CONFIG.serverUrl}/Users/${userId}/FavoriteItems/${currentItemId}`, {});
+            await apiPost(
+                `${CONFIG.serverUrl}/Users/${userId}/FavoriteItems/${currentItemId}`,
+                {},
+            );
         }
         if (currentEpisodeInfo?.userData) {
             currentEpisodeInfo.userData.IsFavorite = !isFavorite;
         }
         pushOscState();
-        log('info', 'osc', `${isFavorite ? '💔 Removed from' : '❤️ Added to'} favorites`);
+        log(
+            'info',
+            'osc',
+            `${isFavorite ? '💔 Removed from' : '❤️ Added to'} favorites`,
+        );
     } catch (err) {
         log('error', 'osc', '⚠️ Error toggling favorite:', err.message);
     }
@@ -3676,7 +5033,7 @@ function shutdown(signal) {
     if (isShuttingDown) return;
     isShuttingDown = true;
     log('info', 'main', `\n👋 Closing application (${signal})...`);
-    
+
     // Clean up lock file
     const configBase = path.basename(configFile, path.extname(configFile));
     const lockFile = path.join(__dirname, 'data', `${configBase}.lock`);
@@ -3690,20 +5047,43 @@ function shutdown(signal) {
     } catch (e) {
         // Ignore lock file errors
     }
-    
+
     stopProgressPoll();
-    for (const [, q] of pendingQueries) { if (q.timer) clearTimeout(q.timer); q.resolve(null); }
+    for (const [, q] of pendingQueries) {
+        if (q.timer) clearTimeout(q.timer);
+        q.resolve(null);
+    }
     pendingQueries.clear();
     for (const sock of Object.values(wsSockets)) {
-        if (sock.reconnectInterval) { clearInterval(sock.reconnectInterval); sock.reconnectInterval = null; }
-        if (sock.keepAliveInterval) { clearInterval(sock.keepAliveInterval); sock.keepAliveInterval = null; }
-        if (sock.heartbeatInterval) { clearInterval(sock.heartbeatInterval); sock.heartbeatInterval = null; }
+        if (sock.reconnectInterval) {
+            clearInterval(sock.reconnectInterval);
+            sock.reconnectInterval = null;
+        }
+        if (sock.keepAliveInterval) {
+            clearInterval(sock.keepAliveInterval);
+            sock.keepAliveInterval = null;
+        }
+        if (sock.heartbeatInterval) {
+            clearInterval(sock.heartbeatInterval);
+            sock.heartbeatInterval = null;
+        }
     }
-    if (progressInterval) { clearInterval(progressInterval); progressInterval = null; }
-    
+    if (progressInterval) {
+        clearInterval(progressInterval);
+        progressInterval = null;
+    }
+
     const doUnwatched = !!(currentItemId && isUnwatchedQuit);
-    if (!doUnwatched && currentItemId && currentPositionSeconds > 0 && !isItemCompleted(currentItemId, currentPositionSeconds)) {
-        savePlaybackPosition(currentItemId, Math.round(currentPositionSeconds * TICKS_PER_SECOND));
+    if (
+        !doUnwatched &&
+        currentItemId &&
+        currentPositionSeconds > 0 &&
+        !isItemCompleted(currentItemId, currentPositionSeconds)
+    ) {
+        savePlaybackPosition(
+            currentItemId,
+            Math.round(currentPositionSeconds * TICKS_PER_SECOND),
+        );
     }
 
     let doExitCalled = false;
@@ -3739,7 +5119,9 @@ function shutdown(signal) {
         if (finishCalled) return;
         finishCalled = true;
         if (doUnwatched) {
-            chainReport(() => markItemAsUnwatched(currentItemId)).finally(doExit);
+            chainReport(() => markItemAsUnwatched(currentItemId)).finally(
+                doExit,
+            );
         } else {
             doExit();
         }
@@ -3747,8 +5129,15 @@ function shutdown(signal) {
 
     if (currentItemId && !isReportingStop) {
         const stopTimeout = setTimeout(finish, 3000);
-        reportPlaybackStop(currentItemId, isUnwatchedQuit ? 0 : Math.round(currentPositionSeconds * TICKS_PER_SECOND))
-            .finally(() => { clearTimeout(stopTimeout); finish(); });
+        reportPlaybackStop(
+            currentItemId,
+            isUnwatchedQuit
+                ? 0
+                : Math.round(currentPositionSeconds * TICKS_PER_SECOND),
+        ).finally(() => {
+            clearTimeout(stopTimeout);
+            finish();
+        });
     } else {
         finish();
     }
@@ -3773,7 +5162,10 @@ process.on('uncaughtException', (err) => {
         // no dialog, no second teardown.
         return;
     }
-    showHeadlessErrorDialog('Uncaught Exception', `An unexpected error occurred:\n\n${err.message || err}`);
+    showHeadlessErrorDialog(
+        'Uncaught Exception',
+        `An unexpected error occurred:\n\n${err.message || err}`,
+    );
     shutdown('uncaughtException');
 });
 process.on('unhandledRejection', (reason) => {
@@ -3785,19 +5177,28 @@ process.on('unhandledRejection', (reason) => {
     if (isShuttingDown) {
         return;
     }
-    showHeadlessErrorDialog('Unhandled Rejection', `An unexpected error occurred:\n\n${reason?.message || reason}`);
+    showHeadlessErrorDialog(
+        'Unhandled Rejection',
+        `An unexpected error occurred:\n\n${reason?.message || reason}`,
+    );
     shutdown('unhandledRejection');
 });
 
 let lastCrashDialogAt = 0;
 function writeCrashLog(type, error) {
-    if (isBrokenPipe(error)) { return; }
+    if (isBrokenPipe(error)) {
+        return;
+    }
     try {
         const dataDir = path.join(__dirname, 'data');
-        if (!fs.existsSync(dataDir)) fs.mkdirSync(dataDir, { recursive: true, mode: 0o700 });
+        if (!fs.existsSync(dataDir))
+            fs.mkdirSync(dataDir, { recursive: true, mode: 0o700 });
         const crashFile = path.join(dataDir, 'crash.log');
         const timestamp = new Date().toISOString();
-        const message = error instanceof Error ? error.stack || error.message : String(error);
+        const message =
+            error instanceof Error
+                ? error.stack || error.message
+                : String(error);
         const logEntry = `[${timestamp}] ${type}\n${message}\n\n`;
         fs.appendFileSync(crashFile, logEntry);
         console.error(`Crash log written to: ${crashFile}`);
@@ -3818,10 +5219,12 @@ function writeCrashLog(type, error) {
 function showDuplicateInstanceDialog(message) {
     return new Promise((resolve) => {
         const { execFile } = require('child_process');
-        
+
         if (process.platform === 'darwin') {
             // macOS: Use osascript for native dialog
-            const escapedMsg = message.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+            const escapedMsg = message
+                .replace(/\\/g, '\\\\')
+                .replace(/"/g, '\\"');
             const script = `display dialog "${escapedMsg}" with title "Jellyfin MPV Play" buttons {"Stop", "Continue"} default button "Continue" with icon caution`;
             execFile('osascript', ['-e', script], (err, stdout) => {
                 if (err) {
@@ -3834,25 +5237,45 @@ function showDuplicateInstanceDialog(message) {
         } else if (process.platform === 'linux') {
             // Linux: Try zenity, then kdialog, then fall back to terminal prompt
             const escapedMsg = message.replace(/'/g, "'\\''");
-            execFile('zenity', ['--question', '--title=Jellyfin MPV Play', `--text=${escapedMsg}`, '--ok-label=Continue', '--cancel-label=Stop', '--width=400'], (err) => {
-                if (err) {
-                    // zenity not available or user clicked Stop
-                    if (err.code === 1 || err.killed) {
-                        resolve(false);
+            execFile(
+                'zenity',
+                [
+                    '--question',
+                    '--title=Jellyfin MPV Play',
+                    `--text=${escapedMsg}`,
+                    '--ok-label=Continue',
+                    '--cancel-label=Stop',
+                    '--width=400',
+                ],
+                (err) => {
+                    if (err) {
+                        // zenity not available or user clicked Stop
+                        if (err.code === 1 || err.killed) {
+                            resolve(false);
+                        } else {
+                            // Try kdialog
+                            execFile(
+                                'kdialog',
+                                [
+                                    '--yesno',
+                                    escapedMsg,
+                                    '--title',
+                                    'Jellyfin MPV Play',
+                                ],
+                                (err2) => {
+                                    if (err2) {
+                                        resolve(false);
+                                    } else {
+                                        resolve(true);
+                                    }
+                                },
+                            );
+                        }
                     } else {
-                        // Try kdialog
-                        execFile('kdialog', ['--yesno', escapedMsg, '--title', 'Jellyfin MPV Play'], (err2) => {
-                            if (err2) {
-                                resolve(false);
-                            } else {
-                                resolve(true);
-                            }
-                        });
+                        resolve(true);
                     }
-                } else {
-                    resolve(true);
-                }
-            });
+                },
+            );
         } else if (process.platform === 'win32') {
             // Windows: Use PowerShell message box
             const psScript = `
@@ -3881,19 +5304,34 @@ function showErrorDialog(title, message) {
     if (process.env.JELLYFIN_MPV_NO_DIALOGS === '1') return;
     const { execFile } = require('child_process');
     const fullMessage = `${title}\n\n${message}`;
-    
+
     if (process.platform === 'darwin') {
-        const escapedMsg = fullMessage.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+        const escapedMsg = fullMessage
+            .replace(/\\/g, '\\\\')
+            .replace(/"/g, '\\"');
         const script = `display dialog "${escapedMsg}" with title "Jellyfin MPV Play" buttons {"OK"} default button "OK" with icon stop`;
         execFile('osascript', ['-e', script], () => {});
     } else if (process.platform === 'linux') {
         const escapedMsg = fullMessage.replace(/'/g, "'\\''");
-        execFile('zenity', ['--error', '--title=Jellyfin MPV Play', `--text=${escapedMsg}`, '--width=400'], (err) => {
-            if (err) {
-                // zenity not available, try kdialog
-                execFile('kdialog', ['--error', escapedMsg, '--title', 'Jellyfin MPV Play'], () => {});
-            }
-        });
+        execFile(
+            'zenity',
+            [
+                '--error',
+                '--title=Jellyfin MPV Play',
+                `--text=${escapedMsg}`,
+                '--width=400',
+            ],
+            (err) => {
+                if (err) {
+                    // zenity not available, try kdialog
+                    execFile(
+                        'kdialog',
+                        ['--error', escapedMsg, '--title', 'Jellyfin MPV Play'],
+                        () => {},
+                    );
+                }
+            },
+        );
     } else if (process.platform === 'win32') {
         const psScript = `
             Add-Type -AssemblyName System.Windows.Forms
@@ -3908,19 +5346,27 @@ function showErrorDialog(title, message) {
 // anything else, tell any such leftover to quit: we are the only legitimate
 // user of this socket (multi-config setups give each config its own).
 function reapOrphanedMpv() {
-    return new Promise(resolve => {
+    return new Promise((resolve) => {
         let settled = false;
         const done = () => {
             if (settled) return;
             settled = true;
-            try { client.destroy(); } catch {}
+            try {
+                client.destroy();
+            } catch {}
             resolve();
         };
         const client = net.connect(CONFIG.ipcSocketPath);
         client.setTimeout(1500, done);
         client.on('connect', () => {
-            log('warn', 'mpv', '⚠️ Found a leftover mpv on our IPC socket — quitting it');
-            try { client.write(JSON.stringify({ command: ['quit'] }) + '\n'); } catch {}
+            log(
+                'warn',
+                'mpv',
+                '⚠️ Found a leftover mpv on our IPC socket — quitting it',
+            );
+            try {
+                client.write(JSON.stringify({ command: ['quit'] }) + '\n');
+            } catch {}
             setTimeout(done, 800);
         });
         client.on('error', done);
@@ -3932,7 +5378,7 @@ async function main() {
 
     // Clean up after a previous instance that died without running shutdown()
     await reapOrphanedMpv();
-    
+
     const dataDir = path.join(__dirname, 'data');
     if (!fs.existsSync(dataDir)) {
         fs.mkdirSync(dataDir, { mode: 0o700 });
@@ -3959,15 +5405,28 @@ async function main() {
                     // A live PID but a silent lock: stale, or a reused PID.
                     fs.unlinkSync(lockFile);
                 } else if (allowDuplicates) {
-                    log('info', 'main', `ℹ️ Another instance is running (PID: ${lockData.pid}), --allow-duplicates specified`);
+                    log(
+                        'info',
+                        'main',
+                        `ℹ️ Another instance is running (PID: ${lockData.pid}), --allow-duplicates specified`,
+                    );
                 } else {
                     const message = `Another instance is already running.\n\nConfig: ${configFile}\nPID: ${lockData.pid}\nStarted: ${lockData.started}\n\nWhat would you like to do?`;
-                    const shouldContinue = await showDuplicateInstanceDialog(message);
+                    const shouldContinue =
+                        await showDuplicateInstanceDialog(message);
                     if (!shouldContinue) {
-                        log('info', 'main', '❌ User chose to exit due to duplicate instance');
+                        log(
+                            'info',
+                            'main',
+                            '❌ User chose to exit due to duplicate instance',
+                        );
                         process.exit(0);
                     }
-                    log('info', 'main', 'ℹ️ User chose to continue with duplicate instance');
+                    log(
+                        'info',
+                        'main',
+                        'ℹ️ User chose to continue with duplicate instance',
+                    );
                 }
             } catch (e) {
                 // Process not running, stale lock file
@@ -3980,11 +5439,14 @@ async function main() {
 
     // Write lock file
     try {
-        fs.writeFileSync(lockFile, JSON.stringify({
-            pid: process.pid,
-            config: configFile,
-            started: new Date().toISOString()
-        }));
+        fs.writeFileSync(
+            lockFile,
+            JSON.stringify({
+                pid: process.pid,
+                config: configFile,
+                started: new Date().toISOString(),
+            }),
+        );
     } catch (e) {
         // Ignore lock file errors
     }
@@ -3992,17 +5454,26 @@ async function main() {
     // Heartbeat the lock while we live so a restarted instance can trust it
     // even after the OS reuses our PID. unref() keeps the process exitable.
     const lockHeartbeat = setInterval(() => {
-        try { fs.utimesSync(lockFile, new Date(), new Date()); } catch (e) {}
+        try {
+            fs.utimesSync(lockFile, new Date(), new Date());
+        } catch (e) {}
     }, LOCK_HEARTBEAT_MS);
     if (lockHeartbeat.unref) lockHeartbeat.unref();
-	
+
     const hasToken = loadToken();
-    
+
     if (!hasToken || !accessToken) {
         const authenticated = await authenticateUser();
         if (!authenticated) {
-            log('error', 'main', '❌ Could not authenticate. Check your CONFIG credentials.');
-            showHeadlessErrorDialog('Authentication Failed', 'Could not authenticate with Jellyfin server.\n\nCheck your config.js credentials and try again.');
+            log(
+                'error',
+                'main',
+                '❌ Could not authenticate. Check your CONFIG credentials.',
+            );
+            showHeadlessErrorDialog(
+                'Authentication Failed',
+                'Could not authenticate with Jellyfin server.\n\nCheck your config.js credentials and try again.',
+            );
             process.exit(1);
         }
     } else {
@@ -4010,32 +5481,64 @@ async function main() {
         // stale one would otherwise only fail at WebSocket connect (403) followed
         // by a reconnect backoff — a blind delay at every startup.
         try {
-            await axios.get(`${CONFIG.serverUrl}/System/Info`, { headers: getAuthHeaders(), timeout: 5000 });
+            await axios.get(`${CONFIG.serverUrl}/System/Info`, {
+                headers: getAuthHeaders(),
+                timeout: 5000,
+            });
         } catch (e) {
-            if (e.response && (e.response.status === 401 || e.response.status === 403)) {
-                log('info', 'auth', '🔐 Saved token rejected (expired) — re-authenticating');
+            if (
+                e.response &&
+                (e.response.status === 401 || e.response.status === 403)
+            ) {
+                log(
+                    'info',
+                    'auth',
+                    '🔐 Saved token rejected (expired) — re-authenticating',
+                );
                 const authenticated = await authenticateUser();
                 if (!authenticated) {
-                    log('error', 'main', '❌ Re-authentication failed. Check your CONFIG credentials.');
-                    showHeadlessErrorDialog('Authentication Failed', 'Saved login expired and re-authentication failed.\n\nCheck your config.js credentials and try again.');
+                    log(
+                        'error',
+                        'main',
+                        '❌ Re-authentication failed. Check your CONFIG credentials.',
+                    );
+                    showHeadlessErrorDialog(
+                        'Authentication Failed',
+                        'Saved login expired and re-authentication failed.\n\nCheck your config.js credentials and try again.',
+                    );
                     process.exit(1);
                 }
             }
             // Network errors fall through — the reconnect probe loop handles them
         }
     }
-    
+
     ensureSocketsConnected();
-    
+
     log('info', 'main', '\n✅ Script started correctly');
-    log('info', 'main', '💡 Open Jellyfin in your browser and use "Play on" to select this device.');
+    log(
+        'info',
+        'main',
+        '💡 Open Jellyfin in your browser and use "Play on" to select this device.',
+    );
     log('info', 'main', '💾 Local position system active');
-    log('info', 'main', '🔄 Automatic reconnection enabled with Exponential Backoff');
-    log('info', 'main', '⏭️ Use media keys or > and < keys to change episodes.\n');
+    log(
+        'info',
+        'main',
+        '🔄 Automatic reconnection enabled with Exponential Backoff',
+    );
+    log(
+        'info',
+        'main',
+        '⏭️ Use media keys or > and < keys to change episodes.\n',
+    );
 }
 
-main().catch(error => {
+main().catch((error) => {
     log('error', 'main', '❌ Fatal error!:', error);
-    showHeadlessErrorDialog('Fatal Error', `Jellyfin MPV Play encountered a fatal error:\n\n${error.message || error}`);
+    showHeadlessErrorDialog(
+        'Fatal Error',
+        `Jellyfin MPV Play encountered a fatal error:\n\n${error.message || error}`,
+    );
     process.exit(1);
 });

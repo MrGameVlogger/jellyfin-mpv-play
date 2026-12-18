@@ -29,33 +29,48 @@ test('no writer double-prefixes the enc: marker', () => {
     assert(files.length > 0, 'no writer sources found to scan');
     for (const file of files) {
         const text = fs.readFileSync(file, 'utf8');
-        assert(!/["'`]enc:enc:/.test(text), `doubled enc: prefix literal in ${file}`);
+        assert(
+            !/["'`]enc:enc:/.test(text),
+            `doubled enc: prefix literal in ${file}`,
+        );
         assert(
             !/"enc:"\s*\+\s*Fernet\.Encrypt/.test(text),
-            `caller-side enc: prefix over Fernet.Encrypt in ${file} (Encrypt already returns the prefixed token)`
+            `caller-side enc: prefix over Fernet.Encrypt in ${file} (Encrypt already returns the prefixed token)`,
         );
     }
 });
 
 test('Fernet.Encrypt returns the prefixed token (cross-platform contract)', () => {
-    const fernet = fs.readFileSync(path.join('winapp', 'Core', 'Fernet.cs'), 'utf8');
+    const fernet = fs.readFileSync(
+        path.join('winapp', 'Core', 'Fernet.cs'),
+        'utf8',
+    );
     assert(
         fernet.includes('return EncPrefix + ToBase64Url(token);'),
-        'Encrypt must return exactly one enc: prefix; callers must not add another'
+        'Encrypt must return exactly one enc: prefix; callers must not add another',
     );
 });
 
 test('doubled-prefix tokens are healed on read and on Settings save', () => {
-    const fernet = fs.readFileSync(path.join('winapp', 'Core', 'Fernet.cs'), 'utf8');
-    assert(fernet.includes('NormalizeToken'), 'Fernet.NormalizeToken helper missing');
-    const settings = fs.readFileSync(path.join('winapp', 'Windows', 'SettingsWindow.xaml.cs'), 'utf8');
+    const fernet = fs.readFileSync(
+        path.join('winapp', 'Core', 'Fernet.cs'),
+        'utf8',
+    );
+    assert(
+        fernet.includes('NormalizeToken'),
+        'Fernet.NormalizeToken helper missing',
+    );
+    const settings = fs.readFileSync(
+        path.join('winapp', 'Windows', 'SettingsWindow.xaml.cs'),
+        'utf8',
+    );
     assert(
         settings.includes('Fernet.NormalizeToken(stored)'),
-        'Settings must re-emit stored tokens through NormalizeToken so old configs heal on save'
+        'Settings must re-emit stored tokens through NormalizeToken so old configs heal on save',
     );
     const shim = fs.readFileSync('shim.js', 'utf8');
     assert(
         shim.includes("while (body.startsWith('enc:')) body = body.slice(4);"),
-        'decryptConfigValue must strip repeated enc: prefixes before fernet decode'
+        'decryptConfigValue must strip repeated enc: prefixes before fernet decode',
     );
 });

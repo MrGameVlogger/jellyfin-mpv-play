@@ -1,0 +1,5 @@
+# npm owns the lockfile's formatting; prettier would fight every npm install.
+package-lock.json
+
+node_modules/
+build/

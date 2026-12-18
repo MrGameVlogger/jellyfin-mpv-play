@@ -7,187 +7,240 @@ import { createRequire } from 'module';
 const require = createRequire(import.meta.url);
 
 test('shim.js has valid JavaScript syntax', () => {
-  try {
-    execSync('node --check shim.js', { encoding: 'utf8' });
-  } catch (e) {
-    assert.fail(`shim.js has syntax errors:\n${e.stderr}`);
-  }
+    try {
+        execSync('node --check shim.js', { encoding: 'utf8' });
+    } catch (e) {
+        assert.fail(`shim.js has syntax errors:\n${e.stderr}`);
+    }
 });
 
 test('config.example.js is valid JavaScript', () => {
-  const config = require('../config.example.js');
-  assert(typeof config === 'object', 'config.example.js should export an object');
-  assert(config !== null, 'config.example.js should not export null');
+    const config = require('../config.example.js');
+    assert(
+        typeof config === 'object',
+        'config.example.js should export an object',
+    );
+    assert(config !== null, 'config.example.js should not export null');
 });
 
 test('config.example.js has required options', () => {
-  const config = require('../config.example.js');
+    const config = require('../config.example.js');
 
-  const requiredKeys = [
-    'serverUrl',
-    'username',
-    'password',
-    'mpvPath',
-    'deviceName',
-    'deviceId'
-  ];
+    const requiredKeys = [
+        'serverUrl',
+        'username',
+        'password',
+        'mpvPath',
+        'deviceName',
+        'deviceId',
+    ];
 
-  for (const key of requiredKeys) {
-    assert(key in config, `Missing required config key: "${key}"`);
-  }
+    for (const key of requiredKeys) {
+        assert(key in config, `Missing required config key: "${key}"`);
+    }
 });
 
 test('CONFIG object in shim.js has all expected properties', () => {
-  const shim = fs.readFileSync('shim.js', 'utf8');
+    const shim = fs.readFileSync('shim.js', 'utf8');
 
-  const expectedConfig = [
-    'serverUrl',
-    'username',
-    'password',
-    'apiKey',
-    'mpvPath',
-    'deviceName',
-    'deviceId',
-    'clientVersion',
-    'ipcSocketPath',
-    'mpvLoadDelayMs',
-    'fullscreen',
-    'autoClose',
-    'mpvFlags',
-    'headless',
-    'autoSkipIntros',
-    'disableSkipIntro',
-    'verbose',
-    'wsPresenceSocket'
-  ];
+    const expectedConfig = [
+        'serverUrl',
+        'username',
+        'password',
+        'apiKey',
+        'mpvPath',
+        'deviceName',
+        'deviceId',
+        'clientVersion',
+        'ipcSocketPath',
+        'mpvLoadDelayMs',
+        'fullscreen',
+        'autoClose',
+        'mpvFlags',
+        'headless',
+        'autoSkipIntros',
+        'disableSkipIntro',
+        'verbose',
+        'wsPresenceSocket',
+    ];
 
-  for (const key of expectedConfig) {
-    assert(
-      shim.includes(`${key}:`) || shim.includes(`${key} :`),
-      `Missing CONFIG property: "${key}"`
-    );
-  }
+    for (const key of expectedConfig) {
+        assert(
+            shim.includes(`${key}:`) || shim.includes(`${key} :`),
+            `Missing CONFIG property: "${key}"`,
+        );
+    }
 });
 
 test('config.example.js documents all CONFIG options', () => {
-  const configExample = fs.readFileSync('config.example.js', 'utf8');
+    const configExample = fs.readFileSync('config.example.js', 'utf8');
 
-  const documentedOptions = [
-    'serverUrl',
-    'username',
-    'password',
-    'apiKey',
-    'mpvPath',
-    'deviceName',
-    'deviceId',
-    'ipcSocketPath',
-    'fullscreen',
-    'autoClose',
-    'mpvFlags',
-    'headless',
-    'autoSkipIntros',
-    'disableSkipIntro',
-    'verbose',
-    'wsPresenceSocket'
-  ];
+    const documentedOptions = [
+        'serverUrl',
+        'username',
+        'password',
+        'apiKey',
+        'mpvPath',
+        'deviceName',
+        'deviceId',
+        'ipcSocketPath',
+        'fullscreen',
+        'autoClose',
+        'mpvFlags',
+        'headless',
+        'autoSkipIntros',
+        'disableSkipIntro',
+        'verbose',
+        'wsPresenceSocket',
+    ];
 
-  for (const option of documentedOptions) {
-    assert(
-      configExample.includes(option),
-      `Config option not documented in config.example.js: "${option}"`
-    );
-  }
+    for (const option of documentedOptions) {
+        assert(
+            configExample.includes(option),
+            `Config option not documented in config.example.js: "${option}"`,
+        );
+    }
 });
 
 test('macOS Preferences panel supports apiKey', () => {
-  const prefs = fs.readFileSync('macapp/Sources/PreferencesWindowController.swift', 'utf8');
+    const prefs = fs.readFileSync(
+        'macapp/Sources/PreferencesWindowController.swift',
+        'utf8',
+    );
 
-  // The Settings panel is the macOS config editor — an option that exists only
-  // in config.example.js is invisible to Mac users. apiKey must be a managed
-  // key (load + save) so it round-trips through the UI.
-  assert(prefs.includes('private var apiKeyField'), 'Preferences must declare an apiKey field');
-  assert(/"apiKey"/.test(prefs), 'Preferences must manage the "apiKey" config key');
-  assert(
-    prefs.includes('key: "apiKey"'),
-    'Preferences must read apiKey from the config on load'
-  );
+    // The Settings panel is the macOS config editor — an option that exists only
+    // in config.example.js is invisible to Mac users. apiKey must be a managed
+    // key (load + save) so it round-trips through the UI.
+    assert(
+        prefs.includes('private var apiKeyField'),
+        'Preferences must declare an apiKey field',
+    );
+    assert(
+        /"apiKey"/.test(prefs),
+        'Preferences must manage the "apiKey" config key',
+    );
+    assert(
+        prefs.includes('key: "apiKey"'),
+        'Preferences must read apiKey from the config on load',
+    );
 });
 
 test('Windows Settings window manages every documented config key', () => {
-  const settings = fs.readFileSync('winapp/Windows/SettingsWindow.xaml.cs', 'utf8');
-
-  // Same rule as the macOS panel: a key missing from the Settings window is
-  // invisible to Windows users. Includes wsPresenceSocket, which neither of
-  // the other apps exposes yet.
-  const managedKeys = [
-    'serverUrl',
-    'username',
-    'password',
-    'apiKey',
-    'mpvPath',
-    'deviceName',
-    'deviceId',
-    'ipcSocketPath',
-    'mpvFlags',
-    'fullscreen',
-    'autoClose',
-    'headless',
-    'autoSkipIntros',
-    'disableSkipIntro',
-    'verbose',
-    'wsPresenceSocket'
-  ];
-
-  for (const key of managedKeys) {
-    assert(
-      settings.includes(`"${key}"`),
-      `Windows Settings must manage the "${key}" config key`
+    const settings = fs.readFileSync(
+        'winapp/Windows/SettingsWindow.xaml.cs',
+        'utf8',
     );
-  }
+
+    // Same rule as the macOS panel: a key missing from the Settings window is
+    // invisible to Windows users. Includes wsPresenceSocket, which neither of
+    // the other apps exposes yet.
+    const managedKeys = [
+        'serverUrl',
+        'username',
+        'password',
+        'apiKey',
+        'mpvPath',
+        'deviceName',
+        'deviceId',
+        'ipcSocketPath',
+        'mpvFlags',
+        'fullscreen',
+        'autoClose',
+        'headless',
+        'autoSkipIntros',
+        'disableSkipIntro',
+        'verbose',
+        'wsPresenceSocket',
+    ];
+
+    for (const key of managedKeys) {
+        assert(
+            settings.includes(`"${key}"`),
+            `Windows Settings must manage the "${key}" config key`,
+        );
+    }
 });
 
 test('every platform settings window manages every documented config key', () => {
-  const panels = {
-    'macapp/Sources/PreferencesWindowController.swift':
-      fs.readFileSync('macapp/Sources/PreferencesWindowController.swift', 'utf8'),
-    'linuxapp/src/preferences.py':
-      fs.readFileSync('linuxapp/src/preferences.py', 'utf8'),
-    'winapp/Windows/SettingsWindow.xaml.cs':
-      fs.readFileSync('winapp/Windows/SettingsWindow.xaml.cs', 'utf8')
-  };
+    const panels = {
+        'macapp/Sources/PreferencesWindowController.swift': fs.readFileSync(
+            'macapp/Sources/PreferencesWindowController.swift',
+            'utf8',
+        ),
+        'linuxapp/src/preferences.py': fs.readFileSync(
+            'linuxapp/src/preferences.py',
+            'utf8',
+        ),
+        'winapp/Windows/SettingsWindow.xaml.cs': fs.readFileSync(
+            'winapp/Windows/SettingsWindow.xaml.cs',
+            'utf8',
+        ),
+    };
 
-  const managedKeys = [
-    'serverUrl', 'username', 'password', 'apiKey', 'mpvPath', 'deviceName',
-    'deviceId', 'ipcSocketPath', 'mpvFlags', 'fullscreen', 'autoClose',
-    'headless', 'autoSkipIntros', 'disableSkipIntro', 'verbose',
-    'wsPresenceSocket'
-  ];
+    const managedKeys = [
+        'serverUrl',
+        'username',
+        'password',
+        'apiKey',
+        'mpvPath',
+        'deviceName',
+        'deviceId',
+        'ipcSocketPath',
+        'mpvFlags',
+        'fullscreen',
+        'autoClose',
+        'headless',
+        'autoSkipIntros',
+        'disableSkipIntro',
+        'verbose',
+        'wsPresenceSocket',
+    ];
 
-  for (const [file, text] of Object.entries(panels)) {
-    for (const key of managedKeys) {
-      assert(
-        text.includes(`"${key}"`) || text.includes(`'${key}'`),
-        `${file} must manage the "${key}" config key`
-      );
+    for (const [file, text] of Object.entries(panels)) {
+        for (const key of managedKeys) {
+            assert(
+                text.includes(`"${key}"`) || text.includes(`'${key}'`),
+                `${file} must manage the "${key}" config key`,
+            );
+        }
     }
-  }
 });
 
 test('settings windows implement the secret round-trip rule', () => {
-  // The Windows test campaign found macOS re-encrypting stored enc: tokens on
-  // save (double prefix, unparseable, 401 loop). The rule: decrypt on load,
-  // re-emit the stored token when the field is untouched or empty, encrypt
-  // fresh only when the value changed. Every platform settings window must
-  // follow it.
-  const mac = fs.readFileSync('macapp/Sources/PreferencesWindowController.swift', 'utf8');
-  assert(mac.includes('decryptValue'), 'macOS settings must decrypt enc: values on load');
-  assert(mac.includes('storedPassword'), 'macOS settings must keep the stored secret for re-emission');
+    // The Windows test campaign found macOS re-encrypting stored enc: tokens on
+    // save (double prefix, unparseable, 401 loop). The rule: decrypt on load,
+    // re-emit the stored token when the field is untouched or empty, encrypt
+    // fresh only when the value changed. Every platform settings window must
+    // follow it.
+    const mac = fs.readFileSync(
+        'macapp/Sources/PreferencesWindowController.swift',
+        'utf8',
+    );
+    assert(
+        mac.includes('decryptValue'),
+        'macOS settings must decrypt enc: values on load',
+    );
+    assert(
+        mac.includes('storedPassword'),
+        'macOS settings must keep the stored secret for re-emission',
+    );
 
-  const linux = fs.readFileSync('linuxapp/src/preferences.py', 'utf8');
-  assert(linux.includes('decrypt_value'), 'Linux settings must decrypt enc: values on load');
-  assert(linux.includes('_stored_password'), 'Linux settings must keep the stored secret for re-emission');
+    const linux = fs.readFileSync('linuxapp/src/preferences.py', 'utf8');
+    assert(
+        linux.includes('decrypt_value'),
+        'Linux settings must decrypt enc: values on load',
+    );
+    assert(
+        linux.includes('_stored_password'),
+        'Linux settings must keep the stored secret for re-emission',
+    );
 
-  const win = fs.readFileSync('winapp/Windows/SettingsWindow.xaml.cs', 'utf8');
-  assert(win.includes('NormalizeToken') || win.includes('_passwordStored'),
-    'Windows settings must keep the stored secret for re-emission');
+    const win = fs.readFileSync(
+        'winapp/Windows/SettingsWindow.xaml.cs',
+        'utf8',
+    );
+    assert(
+        win.includes('NormalizeToken') || win.includes('_passwordStored'),
+        'Windows settings must keep the stored secret for re-emission',
+    );
 });

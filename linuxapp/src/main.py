@@ -2,10 +2,12 @@
 """Jellyfin MPV Play — Linux tray application.
 Port of the macOS menubar app for Linux using GTK3 + AyatanaAppIndicator3.
 """
+
 import sys
 import signal
 
 import gi
+
 gi.require_version("Gtk", "3.0")
 from gi.repository import Gtk, GLib
 
@@ -23,6 +25,7 @@ import notifications
 
 class App:
     """Top-level application: wires node manager, tray, and windows together."""
+
     def __init__(self):
         self.config_dir = app_support_dir()
         self.node_manager = NodeProcessManager()
@@ -32,8 +35,8 @@ class App:
         # Wire callbacks
         self.node_manager.log_handler = self._on_log
         self.node_manager.status_handler = self.tray.update_status
-        self.node_manager.notification_handler = (
-            lambda t, m: GLib.idle_add(notifications.show_notification, t, m)
+        self.node_manager.notification_handler = lambda t, m: GLib.idle_add(
+            notifications.show_notification, t, m
         )
 
         self.tray.on_show_preferences = self._show_preferences
@@ -71,6 +74,7 @@ class App:
 
     def _show_setup(self):
         from setup_wizard import SetupWizardWindow
+
         wizard = SetupWizardWindow(self.config_dir, on_complete=self._on_setup_complete)
         wizard.show_all()
 
@@ -80,6 +84,7 @@ class App:
     def _show_preferences(self):
         if self._preferences is None:
             from preferences import PreferencesWindow
+
             self._preferences = PreferencesWindow(
                 self.config_dir,
                 on_save=self._on_preferences_saved,
@@ -93,12 +98,14 @@ class App:
     def _show_about(self):
         if self._about is None:
             from about import AboutWindow
+
             self._about = AboutWindow()
         self._about.present()
 
     def _show_help(self):
         if self._help is None:
             from help_window import HelpWindow
+
             self._help = HelpWindow()
         self._help.present()
 
