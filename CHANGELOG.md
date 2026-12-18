@@ -18,6 +18,31 @@ All notable changes to Jellyfin MPV Play are documented here.
 
 -->
 
+## v1.19.1
+
+### Bug Fixes
+
+- **Passwordless Jellyfin accounts now work everywhere** — the settings windows and setup wizards demanded a password, and a saved empty password even reopened the setup wizard on every launch. Server URL and Username are all you need; an empty password is kept as an explicit empty value. (macOS, Linux, Windows)
+- **Settings could corrupt MPV flags containing commas or apostrophes** — an open-and-save shredded or silently merged flags such as filter graphs or titles with apostrophes. The field now round-trips values containing separators, quotes, and spaces on all three apps.
+- **Config values were truncated or corrupted in the settings editors** — values containing comment-like text, escaped quotes, or literal backslashes lost data (one form even turned a backslash into a newline). Comment stripping and quoting are now correct and identical across the three parsers.
+- **Windows launcher mangled paths and dropped a configured MPV path** — a bundle under a path containing an exclamation mark broke every command, and the Node.js probe silently ignored a configured `mpvPath` on paths with spaces. A configured-but-missing `mpvPath` now hard-errors with a fix hint instead of silently falling back to `PATH` (matching Linux).
+- **Restart could overlap two shims or kill the new one** — restarting briefly ran two shims on the same player socket (Linux, macOS), and on Linux the forced-kill fallback could terminate the replacement shim two seconds after a restart.
+- **App startup could freeze while probing for Node.js** — several broken Node.js installations stalled startup for seconds. Candidate probing is now parallel and time-bounded (macOS, Windows).
+- **The instance lock survived sleep/wake incorrectly** — a slept machine's lock could be stolen by a fresh start, a dead heartbeat silently blocked startup until the lock file was deleted, and a duplicate instance could overwrite the running one's lock.
+- **The setup wizard lost typed values when going Back (macOS)** — the server and credentials steps discarded edits on navigation; the MPV step already kept them.
+- **Help advertised the S skip key when intro skipping is disabled** — the key is unbound in that configuration, and the Help row now says so (all three apps).
+- **Corrupt config secrets now fail closed (macOS)** — a damaged encrypted value could previously become a bogus or empty password; it is now detected and left alone, matching the other apps.
+- **macOS Help and About polish** — Help lists the Open at Login / Open Config File / Open App Folder items, and About no longer prints a redundant build number when it equals the version.
+- **A stale Start with Windows entry is repaired on launch (Windows)** — a registry entry pointing at a moved or replaced exe is re-pointed automatically.
+- **Playback fixes in the shim** — rapid Play commands could duplicate or misorder the queue when they raced, and an unplayable item in a play request left a dead session instead of continuing the current playback. Both now match the web player's behavior.
+
+### Internal
+
+- Behavioral test coverage for the config parsers across all three implementations (executed live wherever the toolchain exists), the config-secret decryption path, Node-probe selection policy, the Linux restart mechanics, and two playback race paths against a live server.
+- A hardware verification round protocol for the Windows app (machine and UI-automation reports against real hardware), plus formatting and line-ending stability for the check tooling.
+
+---
+
 ## v1.19.0
 
 ### New Features
