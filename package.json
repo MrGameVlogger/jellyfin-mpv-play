@@ -5,7 +5,7 @@
   "main": "shim.js",
   "scripts": {
     "start": "node shim.js",
-    "test": "node --test tests/*.test.mjs",
+    "test": "node --test --test-concurrency=1 tests/*.test.mjs",
     "test:e2e": "node tests/e2e.live.mjs"
   },
   "keywords": [

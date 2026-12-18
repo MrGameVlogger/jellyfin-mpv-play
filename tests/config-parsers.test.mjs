@@ -64,13 +64,17 @@ function runPython(configText) {
 }
 
 // ---- C# runner (skip-guarded on dotnet) ----
+// fernet-interop.test also builds this csproj: two MSBuilds writing the same
+// obj/bin dirs race (hard failure on Windows file locks - that race failed
+// the #489 windows-app job). npm test runs files with --test-concurrency=1,
+// so the builds are serialized; output is inherited so failures are visible.
 let dotnetDll = null;
 before(() => {
     try {
         execSync('dotnet --version', { stdio: 'pipe' });
         execSync(
             'dotnet build winapp/InteropCheck/InteropCheck.csproj -c Release --nologo -v q',
-            { stdio: 'pipe' },
+            { stdio: 'inherit' },
         );
         dotnetDll = path.join(
             'winapp',

@@ -36,9 +36,11 @@ const toolDll = path.join(
 
 before(() => {
     if (!hasDotnet) return;
+    // Inherited output: a build failure must show WHY, not just 'Command
+    // failed' (a swallowed MSBuild error cost real diagnosis time once).
     execSync(
         'dotnet build winapp/InteropCheck/InteropCheck.csproj -c Release --nologo -v q',
-        { stdio: 'pipe' },
+        { stdio: 'inherit' },
     );
 });
 
