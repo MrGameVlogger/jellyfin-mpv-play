@@ -41,7 +41,7 @@ Name: "{autodesktop}\{#AppName}"; Filename: "{app}\JellyfinMpvPlay.exe"; Tasks: 
 
 [Tasks]
 Name: "desktopicon"; Description: "Create a desktop icon"; Flags: unchecked
-Name: "startupicon"; Description: "Start with Windows"; Flags: unchecked dontinheritcheck
+Name: "startupicon"; Description: "Start with Windows"; Flags: unchecked
 
 [Registry]
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "JellyfinMpvPlay"; ValueData: """{app}\JellyfinMpvPlay.exe"""; Flags: uninsdeletevalue; Tasks: startupicon
@@ -56,21 +56,32 @@ Filename: "{app}\JellyfinMpvPlay.exe"; Description: "Launch {#AppName}"; Flags: 
 // The uninsdeletevalue entries above are right for a true uninstall but fire
 // on Inno's UPGRADE path too (the previous version's uninstaller runs during
 // the upgrade), silently clearing the user's Start with Windows preference
-// (#517). Capture the value before install and restore it after: an upgrade
-// preserves the preference (re-pointed at this install's exe), a fresh
-// install has nothing to capture and invents nothing.
+// (#517). On an upgrade the captured value is therefore authoritative: it is
+// restored (re-pointed at this install's exe) when it existed, and enforced
+// absent when it did not - a remembered installer task selection must never
+// resurrect a setting the user turned off in Settings (#525). On a fresh
+// install there is nothing to capture and the task checkbox decides.
 var
   HadRunValue: Boolean;
+  HadPreviousVersion: Boolean;
 
 function InitializeSetup(): Boolean;
 begin
   HadRunValue := RegValueExists(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Run', 'JellyfinMpvPlay');
+  HadPreviousVersion := RegKeyExists(HKCU,
+    'Software\Microsoft\Windows\CurrentVersion\Uninstall\{82EFFE5E-8F29-4F7C-94A5-58B951187EF0}_is1');
   Result := True;
 end;
 
 procedure CurStepChanged(CurStep: TSetupStep);
 begin
-  if (CurStep = ssPostInstall) and HadRunValue then
-    RegWriteStringValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Run', 'JellyfinMpvPlay',
-      '"' + ExpandConstant('{app}\JellyfinMpvPlay.exe') + '"');
+  if CurStep = ssPostInstall then
+    if HadRunValue then
+      RegWriteStringValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Run', 'JellyfinMpvPlay',
+        '"' + ExpandConstant('{app}\JellyfinMpvPlay.exe') + '"')
+    else if HadPreviousVersion then
+      // The task-linked entry above may have written a value from a
+      // remembered task selection; the captured state was "off", so after an
+      // upgrade the value must not survive.
+      RegDeleteValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Run', 'JellyfinMpvPlay');
 end;
