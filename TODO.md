@@ -85,15 +85,16 @@ Features, bugs, and improvements planned for Jellyfin MPV Play.
 - Nits catalogued from the full-repo audit and left deliberately small:
   macOS `aesCbcDecrypt` ignores its CCCrypt status (a padding failure yields
   empty Data instead of nil); `FindNodePath` (winapp) and `nodeRuns` (macapp)
-  probe node synchronously on startup (a beachball only when every candidate
-  is broken); the macOS wizard discards typed values when going Back on steps
-  1-2; macOS Help omits the Open at Login / Open Config File / Open App Folder
-  items; the About windows show a redundant "(build X)" when it equals the
-  version; the config parsers' StripComments truncates values containing
-  " //"; Linux node_manager.start() with a live process can briefly overlap
+  probe node synchronously on startup (each broken-but-present node candidate
+  blocks startup for up to 3s); the macOS wizard discards typed values when
+  going Back from its server and credentials steps (shown as Step 2 of 5 and
+  Step 3 of 5); macOS Help omits the Open at Login / Open Config File / Open
+  App Folder items; the macOS About window shows a redundant "(build X)" when
+  it equals the version (the winapp and linuxapp About texts show no build
+  label); Linux node_manager.start() with a live process can briefly overlap
   two shims on the IPC socket; `disableSkipIntro` leaves the Help-advertised
-  S key unbound (true on all three apps); build.sh's sed newline expansion is
-  GNU-only (build runs on Linux/CI).
+  S key unbound (true on all three apps); linuxapp/build.sh's sed newline
+  expansion is GNU-only (build runs on Linux/CI).
 
 ## Not Our Bug
 
