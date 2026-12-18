@@ -89,13 +89,13 @@ The active config file is `settings.json:selectedConfigFile`, default `config.js
 
 The tray icon is drawn at runtime with GDI+ (filled circle plus glyph), one icon per state. This matches the macOS SF Symbol and Linux theme-symbolic approach: a status glyph, not the brand logo.
 
-| State | Icon | Tooltip |
-|---|---|---|
-| Playing | orange circle, white play triangle | `Jellyfin MPV Play — <title>` |
-| Paused | orange circle, white pause bars | `Jellyfin MPV Play — Paused — <title>` |
-| Connected, idle | green circle, white check mark | `Jellyfin MPV Play — Connected` |
-| Playing status without title | orange circle, white play triangle | `Jellyfin MPV Play — Playing` |
-| Disconnected | gray ring | `Jellyfin MPV Play — Disconnected` |
+| State                        | Icon                               | Tooltip                                |
+| ---------------------------- | ---------------------------------- | -------------------------------------- |
+| Playing                      | orange circle, white play triangle | `Jellyfin MPV Play — <title>`          |
+| Paused                       | orange circle, white pause bars    | `Jellyfin MPV Play — Paused — <title>` |
+| Connected, idle              | green circle, white check mark     | `Jellyfin MPV Play — Connected`        |
+| Playing status without title | orange circle, white play triangle | `Jellyfin MPV Play — Playing`          |
+| Disconnected                 | gray ring                          | `Jellyfin MPV Play — Disconnected`     |
 
 The now-playing label in the menu and the tooltip use the same strings as macOS: the title alone, or `Paused — <title>` when paused. A new title resets the paused flag.
 
@@ -180,19 +180,19 @@ Intro skipping radio mapping matches the other apps: Auto-skip sets `autoSkipInt
 All three platform settings windows (macOS, Linux, Windows) follow one rule for secret fields. The macOS window originally re-encrypted whatever the field held, which corrupted stored `enc:` tokens on save-without-retype; the rule was defined here during the Windows port and then adopted everywhere.
 
 - On load, values starting with `enc:` are decrypted for display (the Fernet key derives from the machine identity, same as the shim). A failed decrypt shows an empty field and the stored token is kept aside.
-- On save, a field whose value is unchanged from load keeps its stored token verbatim. A changed value is encrypted fresh. An empty field keeps the stored value: a token that failed to decrypt (config moved between machines) is preserved, never erased. The required-field validation for the password allows this case.
+- On save, a field whose value is unchanged from load keeps its stored line in the file byte-for-byte (macOS and Linux drop the key from the write so the merge preserves it; Windows re-emits the normalized token). A changed value is encrypted fresh. An empty field keeps the stored value: a token that failed to decrypt (config moved between machines) is preserved, never erased. The required-field validation for the password allows this case.
 
 ### Log viewer
 
 Title `Jellyfin MPV Play - Logs`, 700 x 500, minimum 400 x 300, monospace, read-only. Each line is prefixed with `[HH:mm:ss] ` by the viewer. Colors, first match wins:
 
-| Color | Markers (substring match) |
-|---|---|
-| red | `ERROR`, `STDERR`, `FATAL`, `❌`, `⚠️` |
-| dark goldenrod | `WARNING`, `WARN`, `warn` |
-| green | `Connected`, `connection established` |
-| orange | `Playing`, `Episode detected`, `File loaded by MPV` |
-| default | everything else |
+| Color          | Markers (substring match)                           |
+| -------------- | --------------------------------------------------- |
+| red            | `ERROR`, `STDERR`, `FATAL`, `❌`, `⚠️`              |
+| dark goldenrod | `WARNING`, `WARN`, `warn`                           |
+| green          | `Connected`, `connection established`               |
+| orange         | `Playing`, `Episode detected`, `File loaded by MPV` |
+| default        | everything else                                     |
 
 Buffer cap of 1000 lines. Bottom bar: `Auto-scroll` checkbox (on by default), `Clear`, `Export…` (save dialog, default name `jellyfin-mpv-play-YYYYMMDD-HHMMSS.log`). `Copy Log to Clipboard` copies the full buffer. Closing the window hides it; the instance is reused.
 
@@ -212,9 +212,9 @@ Title `Help`, 560 x 520, scrollable. Sections mirror the other apps: Getting Sta
 
 1. `SetupAppDataDir()` runs first (managed-file overwrite, junction, seed config).
 2. Node resolution, each candidate probed with `node --version` (3 second timeout, exit 0 required):
-   1. `<bundle>\node\node.exe`
-   2. `node.exe` on `PATH`
-   3. `%NVM_HOME%\v*\node.exe` and `%APPDATA%\nvm\v*\node.exe`, versions sorted descending
+    1. `<bundle>\node\node.exe`
+    2. `node.exe` on `PATH`
+    3. `%NVM_HOME%\v*\node.exe` and `%APPDATA%\nvm\v*\node.exe`, versions sorted descending
 3. Command: `node.exe <appdata>\shim.js <appdata>\<selectedConfigFile>`.
 4. Working directory: the app data directory (the shim writes `data/` relative to cwd).
 5. Environment: inherited, plus `NODE_PATH` pointing at the bundle's `node_modules`.
@@ -226,16 +226,16 @@ Log file: `<appdata>\data\jellyfin-mpv-play-<yyyy-MM-dd_HHmmss>Z.log`, opened pe
 
 Exact substring matches, in this order. These strings are frozen (pinned by `tests/log-contracts.test.mjs`) and parsed identically by all three platform apps. The state chain below is skipped while `isStoppingPlayback` is set, except the last two rows.
 
-| Match | Effect |
-|---|---|
-| `WebSocket connection established` | status Connected, restart budget reset, notification `Connected` / `Connected to Jellyfin server` |
-| `Episode detected` | title is the text after `Episode detected: `, trimmed. Now playing, status Playing |
-| `File loaded by MPV` | if not already playing: now Playing |
-| `Starting next episode: ` / `Starting previous episode: ` / `Starting episode: ` | title is the text after the matched prefix |
-| `Playback paused` | paused state on |
-| `Playback resumed` | paused state off |
-| `No more episodes` | clears the stop gate, resets playback state |
-| `Closing application` / `MPV closed` / `Process terminated` | clears the stop gate, resets playback state |
+| Match                                                                            | Effect                                                                                            |
+| -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| `WebSocket connection established`                                               | status Connected, restart budget reset, notification `Connected` / `Connected to Jellyfin server` |
+| `Episode detected`                                                               | title is the text after `Episode detected: `, trimmed. Now playing, status Playing                |
+| `File loaded by MPV`                                                             | if not already playing: now Playing                                                               |
+| `Starting next episode: ` / `Starting previous episode: ` / `Starting episode: ` | title is the text after the matched prefix                                                        |
+| `Playback paused`                                                                | paused state on                                                                                   |
+| `Playback resumed`                                                               | paused state off                                                                                  |
+| `No more episodes`                                                               | clears the stop gate, resets playback state                                                       |
+| `Closing application` / `MPV closed` / `Process terminated`                      | clears the stop gate, resets playback state                                                       |
 
 Error notification rule, checked before the state chain: the lowercased line contains `error` or `fatal`, or the line contains `❌` or `⚠️`. Fires a toast titled `Error` with the line truncated to 200 characters plus `…`. Throttled to one toast per 30 seconds.
 

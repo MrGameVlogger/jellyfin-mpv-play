@@ -335,18 +335,14 @@ class PreferencesWindowController: NSWindowController {
         contentView.addSubview(saveButton)
     }
 
-    /// Secret round-trip rule: an unchanged field re-emits the stored value
-    /// (token included) instead of re-encrypting it, and an empty field keeps
-    /// the stored value rather than erasing it (covers undecryptable tokens on
-    /// a different machine). Changed values encrypt fresh.
-    private func secretValue(_ fieldValue: String, _ loadedPlain: String, _ stored: String) -> String {
-        if fieldValue.isEmpty {
-            return stored.isEmpty ? "" : ConfigParser.normalizeSecret(stored)
+    /// Secret round-trip rule: an unchanged or empty field returns nil, so the
+    /// stored line survives the save byte-for-byte (and the field's value never
+    /// flows to disk re-encrypted). A changed value encrypts fresh.
+    private func secretLine(_ key: String, _ fieldValue: String, _ loadedPlain: String, _ stored: String) -> String? {
+        if fieldValue.isEmpty || (fieldValue == loadedPlain && !stored.isEmpty) {
+            return nil
         }
-        if fieldValue == loadedPlain && !stored.isEmpty {
-            return ConfigParser.normalizeSecret(stored)
-        }
-        return ConfigParser.encryptValue(fieldValue)
+        return "    \(key): '\(ConfigParser.escapeConfigValue(ConfigParser.encryptValue(fieldValue)))',"
     }
 
     private func sectionLabel(_ text: String) -> NSTextField {
@@ -501,22 +497,30 @@ class PreferencesWindowController: NSWindowController {
             return
         }
 
-        let managedKeys = ["serverUrl", "username", "password", "apiKey", "mpvPath", "deviceName", "deviceId",
+        var managedKeys = ["serverUrl", "username", "mpvPath", "deviceName", "deviceId",
                            "ipcSocketPath", "mpvFlags", "fullscreen", "autoClose", "headless",
                            "autoSkipIntros", "disableSkipIntro", "verbose", "wsPresenceSocket"]
         var lines: [String] = [
             "    serverUrl: '\(ConfigParser.escapeConfigValue(serverUrlField.stringValue))',",
             "    username: '\(ConfigParser.escapeConfigValue(usernameField.stringValue))',",
-            "    password: '\(ConfigParser.escapeConfigValue(secretValue(passwordValue, loadedPasswordPlain, storedPassword)))',",
-            "    mpvPath: '\(ConfigParser.escapeConfigValue(mpvPathField.stringValue))',",
-            "    deviceName: '\(ConfigParser.escapeConfigValue(deviceNameField.stringValue))',",
-            "    deviceId: '\(ConfigParser.escapeConfigValue(deviceIdField.stringValue))',",
         ]
 
-        // Optional — omitted when empty, so the shim falls back to the login token.
+        // Secret round-trip rule: an unchanged or empty secret is excluded from
+        // this write entirely, so buildConfig preserves its stored line from the
+        // existing file byte-for-byte. A changed value encrypts fresh.
+        if let passwordLine = secretLine("password", passwordValue, loadedPasswordPlain, storedPassword) {
+            managedKeys.append("password")
+            lines.append(passwordLine)
+        }
+
+        lines.append("    mpvPath: '\(ConfigParser.escapeConfigValue(mpvPathField.stringValue))',")
+        lines.append("    deviceName: '\(ConfigParser.escapeConfigValue(deviceNameField.stringValue))',")
+        lines.append("    deviceId: '\(ConfigParser.escapeConfigValue(deviceIdField.stringValue))',")
+
         let apiKey = apiKeyField.stringValue.trimmingCharacters(in: .whitespaces)
-        if !apiKey.isEmpty || !storedApiKey.isEmpty {
-            lines.append("    apiKey: '\(ConfigParser.escapeConfigValue(secretValue(apiKey, loadedApiKeyPlain, storedApiKey)))',")
+        if let apiKeyLine = secretLine("apiKey", apiKey, loadedApiKeyPlain, storedApiKey) {
+            managedKeys.append("apiKey")
+            lines.append(apiKeyLine)
         }
 
         let ipcPath = ipcSocketPathField.stringValue.trimmingCharacters(in: .whitespaces)
@@ -548,8 +552,9 @@ class PreferencesWindowController: NSWindowController {
         lines.append("    wsPresenceSocket: \(wsPresenceCheckbox.state == .on ? "true" : "false"),")
 
         // The panel owns all 16 keys. Everything else in the file (comments,
-        // user-added keys) is preserved verbatim; a managed key whose field is
-        // empty is omitted (e.g. clearing MPV Flags removes the option).
+        // user-added keys) is preserved verbatim; unchanged or empty secret
+        // keys are preserved too (see secretLine), and a managed key whose
+        // field is empty is omitted (e.g. clearing MPV Flags removes the option).
         let configFileName = selectedConfigFileName()
         let existing = try? String(contentsOfFile: ConfigParser.configPath(fileName: configFileName), encoding: .utf8)
         let config = ConfigParser.buildConfig(managedKeys: managedKeys, managedLines: lines, preservingFrom: existing)

@@ -526,7 +526,6 @@ class PreferencesWindow(Gtk.Window):
     def _js_bool(widget):
         return str(widget.get_active()).lower()
 
-    @staticmethod
     def _decrypted_display(stored: str) -> str:
         """Decrypt an enc: value for display; empty when undecryptable here."""
         if not stored.startswith("enc:"):
@@ -535,15 +534,16 @@ class PreferencesWindow(Gtk.Window):
         return "" if plain == stored else plain
 
     def _secret_line(self, key, field_value, loaded_plain, stored):
-        """Secret round-trip rule (winapp/DESIGN.md): unchanged or empty fields
-        re-emit the stored value verbatim; changed values encrypt fresh."""
-        if not field_value:
-            value = stored
-        elif field_value == loaded_plain and stored:
-            value = stored
-        else:
-            return f"    {key}: 'enc:{get_fernet().encrypt(field_value.encode()).decode()}',"
-        return f"    {key}: '{escape_config_value(normalize_secret(value))}',"
+        """Secret round-trip rule (winapp/DESIGN.md): a changed field encrypts
+        fresh. Unchanged or empty fields return None: the managed key is then
+        excluded from this write so build_config preserves the stored line from
+        the existing file verbatim (byte-identical, and the field's value never
+        flows to disk re-encrypted)."""
+        if not field_value or (field_value == loaded_plain and stored):
+            return None
+        return (
+            f"    {key}: 'enc:{get_fernet().encrypt(field_value.encode()).decode()}',"
+        )
 
     @staticmethod
     def _parse_mpv_flags(text):
@@ -572,22 +572,31 @@ class PreferencesWindow(Gtk.Window):
             self._show_error_dialog("Server URL, Username, and Password are required.")
             return
 
+        managed = set(MANAGED_KEYS)
         lines = [
             f"    serverUrl: '{escape_config_value(server_url)}',",
             f"    username: '{escape_config_value(username)}',",
-            self._secret_line(
-                "password", password, self._password_plain, self._stored_password
-            ),
         ]
 
-        # Optional — omitted when empty, so the shim falls back to the login token.
+        # Secret round-trip rule: unchanged or empty secrets are excluded from
+        # this write entirely, so build_config preserves their stored lines from
+        # the existing file byte-for-byte. Changed values encrypt fresh.
+        password_line = self._secret_line(
+            "password", password, self._password_plain, self._stored_password
+        )
+        if password_line:
+            lines.append(password_line)
+        else:
+            managed.discard("password")
+
         api_key = self.api_key_entry.get_text().strip()
-        if api_key or self._stored_api_key:
-            lines.append(
-                self._secret_line(
-                    "apiKey", api_key, self._api_key_plain, self._stored_api_key
-                )
-            )
+        api_key_line = self._secret_line(
+            "apiKey", api_key, self._api_key_plain, self._stored_api_key
+        )
+        if api_key_line:
+            lines.append(api_key_line)
+        else:
+            managed.discard("apiKey")
 
         e = escape_config_value
         lines.append(f"    mpvPath: '{e(self.mpv_path_entry.get_text().strip())}',")
@@ -613,7 +622,8 @@ class PreferencesWindow(Gtk.Window):
         lines.append(f"    wsPresenceSocket: {self._js_bool(self.ws_presence_check)},")
 
         # The panel owns all 16 keys. Everything else in the file (comments,
-        # user-added keys) is preserved verbatim; apiKey and ipcSocketPath are
+        # user-added keys) is preserved verbatim; unchanged or empty secret
+        # keys are preserved too (see _secret_line), and ipcSocketPath is
         # omitted entirely when empty so the shim falls back to its defaults.
         config_file_name = selected_config_file_name()
         path = config_path(config_file_name)
@@ -623,7 +633,7 @@ class PreferencesWindow(Gtk.Window):
         except OSError:
             existing = None
 
-        content = build_config(MANAGED_KEYS, lines, existing)
+        content = build_config(managed, lines, existing)
         try:
             with open(path, "w", encoding="utf-8") as f:
                 f.write(content)

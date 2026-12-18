@@ -76,7 +76,6 @@ enum ConfigParser {
         var body = String(value.dropFirst(4))
         // Heal doubled prefixes from early winapp builds (same rule as shim.js).
         while body.hasPrefix("enc:") { body = String(body.dropFirst(4)) }
-
         guard let token = Data(base64Encoded: body
             .replacingOccurrences(of: "-", with: "+")
             .replacingOccurrences(of: "_", with: "/")
@@ -96,16 +95,6 @@ enum ConfigParser {
         let ciphertext = payload.subdata(in: 25..<payload.count)
         let plaintext = aesCbcDecrypt(ciphertext, key: Data(encryptionKey), iv: iv)
         return String(data: plaintext, encoding: .utf8)
-    }
-
-    /// Re-emits a stored secret unchanged (including its enc: token), for the
-    /// round-trip rule in the settings windows: an untouched or empty field
-    /// must keep the stored value verbatim instead of re-encrypting it.
-    static func normalizeSecret(_ stored: String) -> String {
-        guard stored.hasPrefix("enc:") else { return stored }
-        var body = String(stored.dropFirst(4))
-        while body.hasPrefix("enc:") { body = String(body.dropFirst(4)) }
-        return "enc:" + body
     }
 
     // MARK: - Crypto helpers
