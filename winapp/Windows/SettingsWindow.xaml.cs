@@ -309,11 +309,10 @@ public partial class SettingsWindow : Window
 
     private static string MpvFlagsLiteral(string raw)
     {
-        var parts = raw.Split(',').Select(p => p.Trim()).Where(p => p.Length > 0).ToList();
-        if (parts.Count <= 1)
-        {
-            parts = raw.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).ToList();
-        }
+        // Quote-aware comma split (the inverse of the extractor's join):
+        // commas inside quotes never split, and a flag may contain spaces -
+        // the old whitespace fallback split '--user-agent=Foo Bar' in two.
+        var parts = ConfigParser.SplitConfigArray(raw);
         if (parts.Count == 0)
         {
             return "";

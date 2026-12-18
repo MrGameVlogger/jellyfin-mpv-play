@@ -238,6 +238,62 @@ enum ConfigParser {
             .joined(separator: "\n")
     }
 
+    // Formats one item for the comma-separated settings field. Items
+    // containing a separator, a quote, or edge spaces are wrapped in single
+    // quotes (escaped like a JS string) so the field round-trips.
+    static func quoteForField(_ value: String) -> String {
+        // Bare is ambiguous only for commas, edge spaces, and text that LOOKS
+        // like wrapped quotes (the splitter would unquote it). A quote in the
+        // middle of an item extracts bare (#496 contract) and round-trips as-is.
+        let chars = Array(value)
+        let looksWrapped = chars.count >= 2 && chars[0] == chars[chars.count - 1] && (chars[0] == "'" || chars[0] == "\"")
+        if value.contains(",") || value != value.trimmingCharacters(in: .whitespaces) || looksWrapped {
+            return "'" + escapeConfigValue(value) + "'"
+        }
+        return value
+    }
+
+    // Splits the comma-separated field back into items (inverse of the
+    // extract join). Commas inside quotes never split; one layer of matching
+    // edge quotes is unescaped and removed; bare items are kept as typed.
+    // A flag may contain spaces.
+    static func splitConfigArray(_ text: String) -> [String] {
+        var tokens: [String] = []
+        var cur = ""
+        var quote: Character? = nil
+        for ch in text {
+            if let q = quote {
+                if ch == q { quote = nil }
+                cur.append(ch)
+                continue
+            }
+            if ch == "'" || ch == "\"" {
+                quote = ch
+                cur.append(ch)
+                continue
+            }
+            if ch == "," {
+                tokens.append(cur)
+                cur = ""
+                continue
+            }
+            cur.append(ch)
+        }
+        tokens.append(cur)
+
+        var items: [String] = []
+        for token in tokens {
+            let t = token.trimmingCharacters(in: .whitespaces)
+            let chars = Array(t)
+            if chars.count >= 2 && chars[0] == chars[chars.count - 1] && (chars[0] == "'" || chars[0] == "\"") {
+                items.append(unescapeConfigValue(String(t.dropFirst().dropLast())))
+            } else if !t.isEmpty {
+                items.append(t)
+            }
+        }
+        return items
+    }
+
     // Per-character true where text is OUTSIDE a string literal. Anchor
     // scanning must not see key mentions inside values ('see v: 1' must not
     // shadow the real v: key) - same quote machine as stripComments.
@@ -316,7 +372,7 @@ enum ConfigParser {
                     }
                 }
             }
-            return items.joined(separator: ", ")
+            return items.map(quoteForField).joined(separator: ", ")
         }
         // Match: key: 'value' or key: "value" (quoted strings)
         let quotedPattern = "^\\s*(['\"])((?:\\\\.|[^\\\\])*?)\\1"

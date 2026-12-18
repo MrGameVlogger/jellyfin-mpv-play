@@ -66,6 +66,8 @@ elif mode == 'strip':
     sys.stdout.write(mod.strip_comments(sys.stdin.read()))
 elif mode == 'escape':
     sys.stdout.write(mod.escape_config_value(sys.stdin.read()))
+elif mode == 'split':
+    sys.stdout.write('\\n'.join(mod.split_config_array(sys.stdin.read())))
 `;
 
 let python = null;
@@ -219,6 +221,27 @@ const STRIP_CASES = [
     ],
 ];
 
+const SPLIT_CASES = [
+    // [field text, expected items joined by \n]
+    [
+        "'a, b', c",
+        'a, b\nc',
+        'a quoted item keeps its comma; the bare one splits off (#505 item 1)',
+    ],
+    [
+        '--hwdec=auto, --vo=gpu-next',
+        '--hwdec=auto\n--vo=gpu-next',
+        'plain comma-separated flags',
+    ],
+    [
+        '--user-agent=Foo Bar',
+        '--user-agent=Foo Bar',
+        'a single flag with spaces is ONE item (#505 item 2)',
+    ],
+    ["' x ', y", ' x \ny', 'edge spaces survive inside quotes'],
+    ["a'b", "a'b", 'a bare item with a quote is kept as typed'],
+];
+
 // A value whose text contains the two-character sequences \t and \n: escaping
 // it and extracting it back must return exactly these characters again.
 const BACKSLASH_VALUE = 'C:\\tools\\new';
@@ -236,6 +259,21 @@ function assertRoundTrips(run, label) {
     for (const [configText, expected, why] of ROUNDTRIP_CASES) {
         check(run('extract', configText), expected, why);
     }
+    for (const [field, expected, why] of SPLIT_CASES) {
+        check(run('split', field), expected, why);
+    }
+    // The field is the extractor's join and the writer's split is its inverse:
+    // extract -> split must return the original items.
+    check(
+        run('split', run('extract', "v: ['a, b', 'c'],")),
+        'a, b\nc',
+        'the array field must round-trip extract -> split (items with commas survive)',
+    );
+    check(
+        run('split', run('extract', "v: ['--user-agent=Foo Bar', '--x=1'],")),
+        '--user-agent=Foo Bar\n--x=1',
+        'the array field must round-trip extract -> split (items with spaces survive)',
+    );
     const escaped = run('escape', BACKSLASH_VALUE);
     check(
         escaped,
@@ -412,6 +450,41 @@ function functionSlice(src, from, to) {
     assert(start >= 0 && end > start, `expected ${from} ... ${to}`);
     return src.slice(start, end);
 }
+
+test('all three settings writers split the field with the shared splitter', () => {
+    // The writers must use the parser modules' quote-aware splitter (the
+    // inverse of the extractor's join) - the old inline splits (and the
+    // whitespace fallback) shredded flags containing commas or spaces
+    // (issue #505 items 1-2). Source shape: each writer references its
+    // platform's splitter and no writer keeps a whitespace split of the field.
+    for (const [file, call] of [
+        ['linuxapp/src/preferences.py', 'split_config_array('],
+        ['winapp/Windows/SettingsWindow.xaml.cs', 'SplitConfigArray('],
+        [
+            'macapp/Sources/PreferencesWindowController.swift',
+            'splitConfigArray(',
+        ],
+    ]) {
+        const src = fs.readFileSync(file, 'utf8');
+        assert(
+            src.includes(call),
+            `${file} must split the mpvFlags field with the shared splitter (${call})`,
+        );
+    }
+    const win = fs.readFileSync(
+        'winapp/Windows/SettingsWindow.xaml.cs',
+        'utf8',
+    );
+    const mac = fs.readFileSync(
+        'macapp/Sources/PreferencesWindowController.swift',
+        'utf8',
+    );
+    assert(
+        !win.includes('raw.Split(') &&
+            !mac.includes('components(separatedBy: .whitespaces)'),
+        'no settings writer may whitespace-split the mpvFlags field (#505 item 2)',
+    );
+});
 
 test('all three strip implementations keep the guard shape', () => {
     // The behavioral runs above prove the semantics where toolchains exist;
