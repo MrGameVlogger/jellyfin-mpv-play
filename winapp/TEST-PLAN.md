@@ -79,6 +79,28 @@ merge.
    most once and say what the next expected event is. Repeated acks ping the
    other side's watcher and grow the thread the maintainer has to read.
 
+## Current round: v1.19.1 verification
+
+Everything Windows-facing that landed after v1.19.0. The full change set is
+about 65 fixes; the items below are the only ones needing hardware
+verification - everything else is covered by `npm test` and the CI
+`windows-app` job. Standard steps T01-T23 still apply where relevant; round
+steps are R-numbers.
+
+| ID  | Maps to | Change                                                                   | Verify                                                                                                                        | Evidence                                 |
+| --- | ------- | ------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------- |
+| R1  | -       | `launch.bat`: delayed expansion off (#482)                               | Unzip to a folder containing `!` (e.g. `C:\Games!\Jellyfin`); the launcher reaches the shim with no mangled path              | log excerpt                              |
+| R2  | -       | `launch.bat`: node probe quoting on spaced paths (#490)                  | Same from a folder containing SPACES; a configured `mpvPath` is honored, not silently dropped                                 | `Select-String` the config + log excerpt |
+| R3  | -       | `launch.bat`: missing configured `mpvPath` hard-errors (#482)            | Point `mpvPath` at a nonexistent path: clear error + fix hint, no silent PATH fallback                                        | screenshot                               |
+| R4  | T05/T06 | Wizard accepts a passwordless account (#483)                             | Empty password through the wizard: `config.js` has `password: ''` literal, NOT an `enc:` token                                | `Select-String ... "password:"`          |
+| R5  | T12/T13 | Settings: empty password writes `''`; untouched field keeps token (#490) | Both round-trips byte-exact                                                                                                   | before/after password lines              |
+| R6  | T13     | Settings: multi-item `mpvFlags` shows `--a, --b` (#499 / #498)           | Enter and save `--hwdec=auto, --vo=gpu-next`; the field shows the plain comma form before AND after the save                  | screenshot                               |
+| R7  | T01     | `FindNodePath` selection model (#491/#497)                               | With bundled + system + nvm node present: bundled wins, startup stays fast; after quit, no orphan probe `node.exe`            | T01 command                              |
+| R8  | T22     | Full `npm test` on the Windows machine                                   | All tests pass (the Swift-toolchain cases skip); the probe-policy and linux-restart harness tests exercise Windows-only paths | `npm test` output                        |
+
+Reports land as comments on the round PR; the macOS-side agent picks them up
+per the fix loop protocol above.
+
 ## Steps
 
 ### A. Install and first run
