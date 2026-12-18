@@ -258,6 +258,15 @@ test('the setup gate accepts passwordless configs in every implementation', () =
         ),
         'macapp/Sources/AppDelegate.swift: needsSetup must require serverUrl and username only',
     );
+    // The positive shape has no statement terminator on the Swift side, so a
+    // re-added clause (|| !hasPass) keeps it satisfied. The extension negative
+    // closes that hole for any variable name.
+    assert(
+        !/return!hasServer\|\|!hasUser\|\|/.test(
+            view('macapp/Sources/AppDelegate.swift'),
+        ),
+        'macapp/Sources/AppDelegate.swift: the setup gate must not extend its return with another clause (a password clause re-add fails here)',
+    );
     assert(
         view('linuxapp/src/main.py').includes(
             'returnnot(extract_value(text,"serverUrl")andextract_value(text,"username"))',
