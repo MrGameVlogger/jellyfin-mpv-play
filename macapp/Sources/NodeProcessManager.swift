@@ -45,6 +45,16 @@ class NodeProcessManager {
         if let process = process, process.isRunning {
             process.terminationHandler = nil
             process.terminate()
+            // Wait for the old shim to actually exit so the replacement never
+            // overlaps it on the IPC socket. Graceful shutdown (stop report,
+            // kill mpv, close WS) takes a moment; SIGKILL past 5s.
+            let deadline = Date().addingTimeInterval(5)
+            while process.isRunning && Date() < deadline {
+                Thread.sleep(forTimeInterval: 0.05)
+            }
+            if process.isRunning {
+                kill(pid_t(process.processIdentifier), SIGKILL)
+            }
             cleanupPipes()
         }
         isShuttingDown = false
@@ -558,39 +568,60 @@ class NodeProcessManager {
     }
 
     private func findNodePath() -> String {
-        // Prefer bundled Node from app Resources
+        // Candidates in priority order: bundled, system paths, newest nvm first.
+        var candidates: [(path: String, kind: String)] = []
         if let bundlePath = Bundle.main.resourcePath {
             let bundledNode = "\(bundlePath)/node/bin/node"
             if FileManager.default.isExecutableFile(atPath: bundledNode) {
-                if nodeRuns(bundledNode) {
-                    logHandler("Using bundled node: \(bundledNode)")
-                    return bundledNode
-                }
-                logHandler("Bundled node is not runnable on this system, trying system node")
+                candidates.append((bundledNode, "bundled"))
             }
         }
-
-        // Fall back to system Node
-        let paths = [
-            "/opt/homebrew/bin/node",
-            "/usr/local/bin/node",
-            "/usr/bin/node"
-        ]
-        for path in paths {
-            if FileManager.default.isExecutableFile(atPath: path) && nodeRuns(path) {
-                logHandler("Using system node: \(path)")
-                return path
-            }
+        for path in ["/opt/homebrew/bin/node", "/usr/local/bin/node", "/usr/bin/node"]
+        where FileManager.default.isExecutableFile(atPath: path) {
+            candidates.append((path, "system"))
         }
         let nvmBase = NSHomeDirectory() + "/.nvm/versions/node"
         if let versions = try? FileManager.default.contentsOfDirectory(atPath: nvmBase) {
-            let sorted = versions.sorted { $0.compare($1, options: .numeric) == .orderedDescending }
-            for v in sorted {
-                let nodePath = "\(nvmBase)/\(v)/bin/node"
-                if FileManager.default.isExecutableFile(atPath: nodePath) && nodeRuns(nodePath) {
-                    logHandler("Using nvm node: \(nodePath)")
-                    return nodePath
+            for v in versions.sorted(by: { $0.compare($1, options: .numeric) == .orderedDescending })
+            where FileManager.default.isExecutableFile(atPath: "\(nvmBase)/\(v)/bin/node") {
+                candidates.append(("\(nvmBase)/\(v)/bin/node", "nvm"))
+            }
+        }
+
+        // Probe every candidate in parallel under one shared deadline.
+        // Sequential probing with a 3s timeout each meant a stack of broken
+        // (or hanging) candidates froze the UI for seconds at startup.
+        let lock = NSLock()
+        var runnable = Set<String>()
+        let group = DispatchGroup()
+        for candidate in candidates {
+            group.enter()
+            DispatchQueue.global(qos: .userInitiated).async {
+                if self.nodeRuns(candidate.path) {
+                    lock.lock()
+                    runnable.insert(candidate.path)
+                    lock.unlock()
                 }
+                group.leave()
+            }
+        }
+        _ = group.wait(timeout: .now() + 1.5)
+
+        if candidates.contains(where: { $0.kind == "bundled" }) {
+            lock.lock()
+            let bundledOk = runnable.contains(candidates.first(where: { $0.kind == "bundled" })!.path)
+            lock.unlock()
+            if !bundledOk {
+                logHandler("Bundled node is not runnable on this system, trying system node")
+            }
+        }
+        for (path, kind) in candidates {
+            lock.lock()
+            let ok = runnable.contains(path)
+            lock.unlock()
+            if ok {
+                logHandler("Using \(kind) node: \(path)")
+                return path
             }
         }
         logHandler("ERROR: node not found in bundle or system")

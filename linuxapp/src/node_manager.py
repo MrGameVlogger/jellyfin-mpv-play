@@ -67,7 +67,9 @@ class NodeProcessManager:
 
         self._close_log_file()
         if self.process and self.process.poll() is None:
+            old = self.process
             self._terminate_process()
+            self._wait_for_exit(old)
 
         self.is_shutting_down = False
         self.is_stopping_playback = False
@@ -164,21 +166,40 @@ class NodeProcessManager:
             cb()
 
     def _terminate_process(self):
+        # Capture the target: start() reassigns self.process to the
+        # replacement shim, and a SIGKILL fallback reading self.process would
+        # kill the NEW process two seconds after a restart.
+        proc = self.process
         try:
-            self.process.terminate()
+            proc.terminate()
             # SIGKILL fallback after 2s
-            timer = threading.Timer(2.0, self._kill_process)
+            timer = threading.Timer(2.0, self._kill_process, args=(proc,))
             timer.daemon = True
             timer.start()
         except Exception:
             pass  # terminate() failure is non-fatal; SIGKILL fallback fires anyway
 
-    def _kill_process(self):
-        if self.process and self.process.poll() is None:
+    def _kill_process(self, proc):
+        if proc and proc.poll() is None:
             try:
-                self.process.kill()
+                proc.kill()
             except Exception:
                 pass  # process already exited or permission denied — nothing to do
+
+    def _wait_for_exit(self, proc, timeout=5.0):
+        """Block until proc exits so a replacement shim never overlaps it on
+        the IPC socket and instance lock. The shim's graceful shutdown (stop
+        report, kill mpv, close WS) takes a moment; SIGKILL past the deadline."""
+        deadline = time.time() + timeout
+        while proc.poll() is None and time.time() < deadline:
+            time.sleep(0.05)
+        if proc.poll() is None:
+            self._log("Shim did not exit in time, killing it")
+            self._kill_process(proc)
+            try:
+                proc.wait(timeout=2)
+            except Exception:
+                pass
 
     def _watch_process(self):
         """Waits for process exit and handles restart logic."""

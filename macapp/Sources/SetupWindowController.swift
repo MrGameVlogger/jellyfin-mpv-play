@@ -157,9 +157,12 @@ class SetupWindowController: NSWindowController, NSWindowDelegate {
         urlLabel.alignment = .right
         containerView.addSubview(urlLabel)
 
+        // Preserve user edits across back-navigation
+        let savedServer = serverField?.stringValue ?? ""
         serverField = NSTextField(frame: NSRect(x: 190, y: 140, width: 250, height: 24))
         serverField.setAccessibilityLabel("Server URL")
         serverField.placeholderString = "http://192.168.1.100:8096"
+        serverField.stringValue = savedServer
         containerView.addSubview(serverField)
 
         let helpLabel = NSTextField(labelWithString: "Find this in your browser's address bar when using Jellyfin.\nUsually something like http://192.168.1.x:8096")
@@ -182,8 +185,12 @@ class SetupWindowController: NSWindowController, NSWindowDelegate {
         userLabel.alignment = .right
         containerView.addSubview(userLabel)
 
+        // Preserve user edits across back-navigation
+        let savedUsername = usernameField?.stringValue ?? ""
+        let savedPassword = passwordField?.stringValue ?? ""
         usernameField = NSTextField(frame: NSRect(x: 190, y: 150, width: 250, height: 24))
         usernameField.setAccessibilityLabel("Username")
+        usernameField.stringValue = savedUsername
         containerView.addSubview(usernameField)
 
         let passLabel = NSTextField(labelWithString: "Password:")
@@ -193,6 +200,7 @@ class SetupWindowController: NSWindowController, NSWindowDelegate {
 
         passwordField = NSSecureTextField(frame: NSRect(x: 190, y: 110, width: 250, height: 24))
         passwordField.setAccessibilityLabel("Password")
+        passwordField.stringValue = savedPassword
         containerView.addSubview(passwordField)
 
         testButton = NSButton(title: "Test Connection", target: self, action: #selector(testConnection))

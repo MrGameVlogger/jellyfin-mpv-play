@@ -192,6 +192,9 @@ if [ -f "$SCRIPT_DIR/resources/icon-light.svg" ]; then
 fi
 
 # Install desktop entry (absolute Exec and Icon paths, set working directory)
+# NOTE: \n in the replacement is GNU sed syntax. This script only runs on
+# Linux (where GNU sed is the system sed); BSD sed on macOS would misbehave,
+# which is why the macOS build path uses perl for multi-line edits instead.
 sed -e "s|Exec=jellyfin-mpv-play-tray|Exec=$BIN_DIR/jellyfin-mpv-play-tray\nPath=$INSTALL_DIR|" \
     -e "s|Icon=jellyfin-mpv-play|Icon=$ICON_DIR/icon-light.svg|" \
     "$SCRIPT_DIR/jellyfin-mpv-play.desktop" > "$DESKTOP_DIR/jellyfin-mpv-play.desktop"

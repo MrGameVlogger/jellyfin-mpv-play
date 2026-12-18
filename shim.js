@@ -1752,6 +1752,7 @@ async function handleMessage(sock, msg) {
                             );
                         }
                     } catch (e) {
+                        if (gen !== playCommandGeneration) return;
                         log(
                             'warn',
                             'queue',
@@ -3915,6 +3916,7 @@ function handleMpvEvent(event) {
                             ]);
                             beginPlaybackReporting(currentItemId);
                             getIntroSegments(currentItemId).catch((err) => {
+                                if (tgen !== transitionGeneration) return;
                                 log(
                                     'error',
                                     'segments',
@@ -4138,6 +4140,9 @@ async function playNextEpisode() {
     }
 
     if (currentEpisodeInfo.nextEpisode) {
+        // This branch navigates without the queue path, so it must supersede
+        // in-flight transition chains itself (audit F-2 follow-up).
+        const tgen = ++transitionGeneration;
         const nextEp = currentEpisodeInfo.nextEpisode;
         const nextTitle = [
             currentEpisodeInfo.seriesName,
@@ -4163,6 +4168,7 @@ async function playNextEpisode() {
             playQueue = [nextEp.Id];
             queuePosition = 0;
             playMedia(nextEp.Id, 0).catch((err) => {
+                if (tgen !== transitionGeneration) return;
                 log(
                     'error',
                     'episode',
@@ -4208,6 +4214,7 @@ async function playNextEpisode() {
                     }
                 }
             }
+            if (tgen !== transitionGeneration) return;
             reportPlaybackStop(
                 prevItemId2,
                 Math.round(prevPos2 * TICKS_PER_SECOND),
@@ -4240,6 +4247,7 @@ async function playNextEpisode() {
             log('info', 'queue', `▶️ Starting next episode: ${nextUpTitle}`);
             if (!ipcClient || ipcClient.destroyed || !mpvProcess) {
                 playMedia(nextUpId, 0).catch((err) => {
+                    if (tgen !== transitionGeneration) return;
                     log(
                         'error',
                         'episode',
@@ -4275,6 +4283,7 @@ async function playNextEpisode() {
             }
         }
     } catch (e) {
+        if (tgen !== transitionGeneration) return;
         log(
             'warn',
             'queue',
@@ -4446,10 +4455,14 @@ async function playPreviousEpisode() {
         .filter(Boolean)
         .join(' - ');
     log('info', 'queue', `◀️ Starting previous episode: ${prevTitle}`);
+    // This branch navigates without the queue path, so it must supersede
+    // in-flight transition chains itself (audit F-2 follow-up).
+    const tgen = ++transitionGeneration;
     // Use playMedia for cross-season previous to avoid queue desync
     playQueue = [prevEp.Id];
     queuePosition = 0;
     playMedia(prevEp.Id, 0).catch((err) => {
+        if (tgen !== transitionGeneration) return;
         log(
             'error',
             'episode',
