@@ -117,9 +117,12 @@ public partial class App : Application
         try
         {
             string text = File.ReadAllText(ConfigParser.ConfigPath);
+            // Passwordless accounts are valid: the wizard writes an explicit
+            // password: '' for them and the shim sends an empty Pw. Requiring a
+            // non-empty password here reopened the setup wizard on every launch
+            // for exactly those configs (reported in the v1.19.1 round).
             return string.IsNullOrWhiteSpace(ConfigParser.ExtractValue(text, "serverUrl"))
-                || string.IsNullOrWhiteSpace(ConfigParser.ExtractValue(text, "username"))
-                || string.IsNullOrWhiteSpace(ConfigParser.ExtractValue(text, "password"));
+                || string.IsNullOrWhiteSpace(ConfigParser.ExtractValue(text, "username"));
         }
         catch
         {

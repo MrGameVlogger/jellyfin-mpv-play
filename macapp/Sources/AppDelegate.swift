@@ -149,11 +149,14 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             return true
         }
 
+        // Passwordless accounts are valid: the wizard writes an explicit
+        // password: '' for them and the shim sends an empty Pw. Requiring a
+        // non-empty password here reopened the setup wizard on every launch
+        // for exactly those configs (reported in the v1.19.1 round).
         let hasServer = ConfigParser.extractValue(from: content, key: "serverUrl").isEmpty == false
         let hasUser = ConfigParser.extractValue(from: content, key: "username").isEmpty == false
-        let hasPass = ConfigParser.extractValue(from: content, key: "password").isEmpty == false
 
-        return !hasServer || !hasUser || !hasPass
+        return !hasServer || !hasUser
     }
 
     private func showSetup() {

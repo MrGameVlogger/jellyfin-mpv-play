@@ -64,10 +64,13 @@ class App:
         try:
             with open(config_path(selected_config_file_name()), encoding="utf-8") as f:
                 text = f.read()
+            # Passwordless accounts are valid: the wizard writes an explicit
+            # password: '' for them and the shim sends an empty Pw. Requiring a
+            # non-empty password here reopened the setup wizard on every launch
+            # for exactly those configs (reported in the v1.19.1 round).
             return not (
                 extract_value(text, "serverUrl")
                 and extract_value(text, "username")
-                and extract_value(text, "password")
             )
         except FileNotFoundError:
             return True
