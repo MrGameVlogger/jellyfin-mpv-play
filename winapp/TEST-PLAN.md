@@ -12,9 +12,11 @@ Two audiences:
 
 ## Ground rules
 
-1. Test the build from the `winpreview` prerelease
-   (https://github.com/MrGameVlogger/jellyfin-mpv-play/releases/tag/winpreview)
-   or build locally with `winapp\build.ps1 -Package`.
+1. Test the build from the latest release's Windows-Tray assets, or build
+   locally with `winapp\build.ps1 -Package`. (The rolling `winpreview`
+   prerelease of the development era was retired; the
+   `build-windows-preview.yml` workflow still exists and publishes a fresh
+   one whenever a test round pushes the `winpreview` tag.)
 2. Work on the `feat/windows-tray-app` branch. Fixes go there, never to main.
 3. Keep evidence. Every FAIL must attach the log excerpt that proves it.
 4. The app data dir is `%APPDATA%\JellyfinMpvPlay`. Logs are
@@ -193,7 +195,7 @@ You are testing the Windows tray app for jellyfin-mpv-play.
 1. Check out the feat/windows-tray-app branch and pull.
 2. Read winapp/TEST-PLAN.md and follow it exactly: the ground rules, the step
    format, the report format, and the fix loop protocol.
-3. Test the build from the winpreview prerelease (or build with
+3. Test the build from the latest release (or build with
    winapp\build.ps1 -Package). Play real media through a Jellyfin server you
    have access to; the plan tells you when a human must perform UI steps.
 4. Run winapp\tests\smoke.ps1 -Check -CrashTest and attach its output.
