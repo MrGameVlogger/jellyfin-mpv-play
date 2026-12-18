@@ -8,14 +8,6 @@
 | 1.18.x  | Yes       |
 | 1.17.x  | No        |
 | < 1.17  | No        |
-| 1.9.x   | No        |
-| 1.8.x   | No        |
-| 1.7.x   | No        |
-| 1.6.x   | No        |
-| 1.5.x   | No        |
-| 1.4.x   | No        |
-| 1.3.x   | No        |
-| 1.2.x   | No        |
 
 ## Reporting a Vulnerability
 
@@ -30,7 +22,7 @@ If you find a security issue, please report it privately:
 
 ## Security Notes
 
-- `config.js` contains your Jellyfin password in plain text — never share it
+- `config.js` holds your Jellyfin credentials — secrets are encrypted at rest (`enc:` values), but the file still grants access to your server, so never share it
 - The app connects to your local Jellyfin server over HTTP/HTTPS
 - The Unix socket at `/tmp/mpv-ipc.sock` (macOS) or `$XDG_RUNTIME_DIR/mpv-ipc.sock` (Linux, user-private) — set `ipcSocketPath` to customize
 - The app is not sandboxed (it spawns child processes and connects to network)

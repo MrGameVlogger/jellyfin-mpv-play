@@ -3,9 +3,10 @@
 This software includes or bundles the following third-party components, each
 subject to their own license terms:
 
-## Node.js (bundled in macOS app)
+## Node.js (bundled in all platform bundles)
 
 - Website: https://nodejs.org
+- Version: 26.15.0 (pinned in `.node-version`)
 - License: MIT (https://github.com/nodejs/node/blob/main/LICENSE)
 - Copyright: Node.js contributors
 
@@ -20,6 +21,12 @@ subject to their own license terms:
 - Website: https://github.com/websockets/ws
 - License: MIT (https://github.com/websockets/ws/blob/master/LICENSE)
 - Copyright: Einar Otto Stangvik
+
+## fernet
+
+- Website: https://www.npmjs.com/package/fernet
+- License: MIT
+- Note: Fernet token implementation used for config secret encryption.
 
 ## MPV Player (external dependency, not bundled)
 

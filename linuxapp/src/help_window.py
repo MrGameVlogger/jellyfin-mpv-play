@@ -136,6 +136,8 @@ class HelpWindow(Gtk.Window):
         self._keybind("Show Logs", "Open the log viewer window")
         self._keybind("Copy Log", "Copy the full log to the clipboard")
         self._keybind("Settings", "Open the settings window")
+        self._keybind("Open Config File", "Open the active config file in an editor")
+        self._keybind("Open App Folder", "Open the app data folder")
         self._keybind("About", "Show about information")
         self._keybind("Restart", "Restart the connection to Jellyfin")
         self._keybind("Quit", "Quit Jellyfin MPV Play")

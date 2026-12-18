@@ -16,7 +16,7 @@
 </p>
 
 <p align="center">
-  <i>Fork of <a href="https://github.com/JohnGlaus/Jellyfin_mpv_play">JohnGlaus/Jellyfin_mpv_play</a> — adds native macOS menubar and Linux tray apps, cross-platform bundles, setup wizard, and stability fixes.</i>
+  <i>Fork of <a href="https://github.com/JohnGlaus/Jellyfin_mpv_play">JohnGlaus/Jellyfin_mpv_play</a> — adds native macOS menubar, Linux tray, and Windows tray apps, cross-platform bundles, setup wizard, and stability fixes.</i>
 </p>
 
 ---
@@ -52,9 +52,9 @@
 
 ## Downloads
 
-<a href="https://github.com/MrGameVlogger/jellyfin-mpv-play/releases/latest"><img alt="macOS" src="https://img.shields.io/badge/macOS-.app-blue?style=for-the-badge&logo=apple"></a>
+<a href="https://github.com/MrGameVlogger/jellyfin-mpv-play/releases/latest"><img alt="macOS" src="https://img.shields.io/badge/macOS-.zip-blue?style=for-the-badge&logo=apple"></a>
 <a href="https://github.com/MrGameVlogger/jellyfin-mpv-play/releases/latest"><img alt="Linux" src="https://img.shields.io/badge/Linux-.tar.gz-yellow?style=for-the-badge&logo=linux"></a>
-<a href="https://github.com/MrGameVlogger/jellyfin-mpv-play/releases/latest"><img alt="Windows" src="https://img.shields.io/badge/Windows-.zip-blue?style=for-the-badge&logo=windows"></a>
+<a href="https://github.com/MrGameVlogger/jellyfin-mpv-play/releases/latest"><img alt="Windows" src="https://img.shields.io/badge/Windows-.zip%20%2F%20.exe-blue?style=for-the-badge&logo=windows"></a>
 
 All bundles include their own Node.js runtime. Only [MPV Player](https://mpv.io/installation/) is required. Linux bundles also carry their own `libatomic` (required by Node.js 25+), so no system packages beyond MPV are needed — even on minimal distros. The Linux tray app additionally requires Python 3 with GTK3, AppIndicator, and `cryptography` (see Quick Start below).
 
@@ -72,7 +72,7 @@ All bundles include their own Node.js runtime. Only [MPV Player](https://mpv.io/
     brew install mpv
     ```
 
-2. **Download** the latest release from [Releases](https://github.com/MrGameVlogger/jellyfin-mpv-play/releases), or build from source:
+2. **Download** the latest `JellyfinMPVPlay-macOS-v*.zip` from [Releases](https://github.com/MrGameVlogger/jellyfin-mpv-play/releases), unzip it, and drag `Jellyfin MPV Play.app` to `/Applications` — or build from source:
 
     ```bash
     git clone https://github.com/MrGameVlogger/jellyfin-mpv-play.git
@@ -201,7 +201,7 @@ Run without a terminal window:
 ./launch.sh --headless
 ```
 
-Logs are written to `data/shim-<configname>.log` instead of the terminal. With `--allow-duplicates`, each instance gets `shim-<configname>-<PID>.log`. If a duplicate is detected without the flag, a random suffix is used to avoid overwriting.
+Logs are written to `data/shim-<configname>.log` instead of the terminal. With `--allow-duplicates`, each instance gets `shim-<configname>-<PID>.log`. Without the flag a duplicate is refused at the lock check; when the log is shared it opens in append mode, so `shim-<configname>.log` is never overwritten.
 
 To run as a systemd service (auto-start on login, auto-restart on crash):
 
@@ -388,7 +388,7 @@ Set WshShell = Nothing
 | **`serverUrl` format**                             | Use `http://host:port` — no trailing slash, no `ws://` prefix. The shim converts HTTP to WS automatically                                                                                                                                                                          |
 | **Headless mode — where are logs?**                | Check `data/shim-<configname>.log`. On Linux with systemd: `journalctl --user -u jellyfin-mpv-play -f`                                                                                                                                                                             |
 | **Multiple instances conflict**                    | Set different `ipcSocketPath` in each `config.js`, or use multi-config: `node shim.js config.work.js`. For same config: `node shim.js config.js --allow-duplicates`                                                                                                                |
-| **WebSocket disconnects every ~30 min**            | Likely a reverse proxy connection timeout (nginx, Apache, Caddy). The shim reconnects automatically within ~20 seconds. Playback is not affected.                                                                                                                                  |
+| **WebSocket disconnects every ~30 min**            | Likely a reverse proxy connection timeout (nginx, Apache, Caddy). The shim reconnects automatically within a second or two. Playback is not affected.                                                                                                                                  |
 | **Linux: "mpv is not installed"**                  | Install via `sudo apt install mpv` (or your distro's package manager)                                                                                                                                                                                                              |
 | **Windows: "mpv is not installed"**                | Download from [mpv.io](https://mpv.io/installation/) and add to your PATH                                                                                                                                                                                                          |
 
@@ -453,7 +453,7 @@ See [CHANGELOG.md](CHANGELOG.md) for full release history.
 
 ### Recent Releases
 
-**v1.19.0** — Native Windows tray app (wizard, settings, log viewer, installer); cross-platform settings secret fixes ([details](CHANGELOG.md#v1190))
+**v1.19.0** — Native Windows tray app (wizard, settings, log viewer, installer); cross-platform settings secret fixes, instance-lock heartbeat, Windows MPV lifecycle fixes ([details](CHANGELOG.md#v1190))
 
 **v1.18.3** — Fixed reconnect storm (duplicate sessions + Fernet TTL) ([details](CHANGELOG.md#v1183))
 

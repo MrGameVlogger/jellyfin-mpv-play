@@ -30,7 +30,7 @@ OS version:
 <!-- What actually happened. -->
 
 **Logs**
-<!-- macOS: menu bar → Show Logs → Export. Linux tray app: tray menu → Show Logs → Export. Otherwise check terminal output. -->
+<!-- macOS: menu bar → Show Logs → Export. Linux/Windows tray apps: tray menu → Show Logs → Export. Otherwise check terminal output. -->
 
 ```
 Paste logs here

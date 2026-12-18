@@ -16,8 +16,14 @@ try:
     gi.require_version("AyatanaAppIndicatorGlib", "0.1")
     from gi.repository import AyatanaAppIndicatorGlib as AppIndicator
 except (ValueError, ImportError):
-    gi.require_version("AyatanaAppIndicator3", "0.1")
-    from gi.repository import AyatanaAppIndicator3 as AppIndicator
+    try:
+        gi.require_version("AyatanaAppIndicator3", "0.1")
+        from gi.repository import AyatanaAppIndicator3 as AppIndicator
+    except (ValueError, ImportError) as exc:
+        raise SystemExit(
+            "ERROR: No AppIndicator typelib found. Install "
+            "gir1.2-ayatanaappindicator3-0.1 (Debian/Ubuntu) or the equivalent."
+        ) from exc
 
 from gi.repository import Gtk, GLib, Gdk
 
@@ -196,7 +202,7 @@ class TrayController:
             clipboard.set_text(self.now_playing, -1)
 
     def _on_open_config(self, _):
-        path = os.path.join(self.config_dir, "config.js")
+        path = config_path(selected_config_file_name())
         if os.path.exists(path):
             self._open_path(path)
         else:

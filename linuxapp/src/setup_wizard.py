@@ -13,7 +13,6 @@ from gi.repository import Gtk, GLib, Gdk, GdkPixbuf
 from config_parser import (
     default_mpv_path,
     build_config,
-    encrypt_value,
     get_fernet,
     test_connection,
     escape_config_value,
@@ -240,7 +239,7 @@ class SetupWizardWindow(Gtk.Window):
             ("media-playback-start-symbolic", "Play from Jellyfin web UI"),
             ("media-skip-forward-symbolic", "Auto-play next episode"),
             ("document-open-recent-symbolic", "Resume where you left off"),
-            ("open-menu-symbolic", "Menu bar controls"),
+            ("open-menu-symbolic", "Tray controls"),
         ]
         for icon, text in features:
             row = Gtk.Box()

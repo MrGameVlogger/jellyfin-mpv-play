@@ -6,13 +6,13 @@ This skill provides context for GitHub Copilot code review to give more relevant
 
 ## Project Context
 
-This is a Node.js shim (`shim.js`) that connects to Jellyfin via WebSocket and controls MPV via Unix socket IPC, with an optional native macOS menubar app (`macapp/`).
+This is a Node.js shim (`shim.js`) that connects to Jellyfin via WebSocket and controls MPV via Unix socket IPC, with native macOS menubar (`macapp/`), Linux tray (`linuxapp/`), and Windows tray (`winapp/`) apps.
 
 ## Review Focus Areas
 
 ### shim.js (Node.js)
 
-- **Log line contracts**: stdout is parsed by the macOS app's `processLogLine()`. Changing log message patterns (e.g., "Episode detected:", "File loaded by MPV") will silently break the macOS app. Flag any changes to console.log strings that match known patterns.
+- **Log line contracts**: stdout is parsed by the three native apps' log parsers (`processLogLine` and its Linux/Windows ports; `tests/log-contracts.test.mjs` pins all three). Changing log message patterns (e.g., "Episode detected:", "File loaded by MPV") will silently break them. Flag any changes to console.log strings that match known patterns.
 - **IPC communication**: Changes to MPV IPC commands or the poll timer logic need careful review — race conditions and hanging promises are common failure modes.
 - **Jellyfin API compliance**: `SupportedCommands` must use exact `GeneralCommandType` enum names. Wrong names cause 400 errors from the server.
 - **State flags**: `isPlayingNext`, `markedWatched`, `pendingQueries` are critical for preventing race conditions. Changes to these need careful review.
@@ -31,14 +31,14 @@ This is a Node.js shim (`shim.js`) that connects to Jellyfin via WebSocket and c
 
 ### General
 
-- **Tests are limited**: `npm test` runs log-contract and config tests, but coverage is minimal. Changes need extra scrutiny.
+- **Tests are limited**: `npm test` runs log-contract, config, quality, and Fernet interop tests, but coverage is minimal. Changes need extra scrutiny.
 - **No lint/typecheck**: Code style is enforced by convention, not tooling.
 - **Log patterns are contracts**: See AGENTS.md "Log line contracts" section for the full list.
 - **IPC socket**: Defaults to `$XDG_RUNTIME_DIR/mpv-ipc.sock` on Linux, `/tmp/mpv-ipc.sock` on macOS, `\\.\pipe\mpv-ipc` on Windows.
 
 ## Common Issues to Flag
 
-1. Changes to log message strings that the macOS app parses
+1. Changes to log message strings that the native apps parse
 2. Missing error handling in async IPC code
 3. Race conditions in playback state management
 4. Hardcoded paths that should be configurable

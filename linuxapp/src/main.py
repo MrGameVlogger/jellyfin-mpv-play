@@ -136,14 +136,18 @@ class App:
 
 
 def main():
-    # Handle SIGINT/SIGTERM gracefully
+    app = App()
+
+    # Handle SIGINT/SIGTERM gracefully. Gtk.main_quit alone leaves the shim and
+    # mpv running after session logout, so stop the child first and force the
+    # quit after 5s like the tray-menu Quit path.
     def _signal_handler(sig, frame):
-        Gtk.main_quit()
+        app.node_manager.stop(completion=Gtk.main_quit)
+        GLib.timeout_add(5000, Gtk.main_quit)
 
     signal.signal(signal.SIGINT, _signal_handler)
     signal.signal(signal.SIGTERM, _signal_handler)
 
-    app = App()
     Gtk.main()
 
 

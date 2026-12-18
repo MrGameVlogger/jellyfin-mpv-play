@@ -23,6 +23,7 @@ documentation:
           - '.github/pull_request_template.md'
           - '.github/copilot-instructions.md'
           - '.github/skills/**'
+          - '.opencode/**'
 
 ci:
   - changed-files:
@@ -48,6 +49,9 @@ windows:
   - changed-files:
       - any-glob-to-any-file:
           - 'windows/**'
+          - 'winapp/**'
+          - '**/*.cs'
+          - '**/*.xaml'
 
 images:
   - changed-files:

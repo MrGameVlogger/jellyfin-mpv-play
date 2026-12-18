@@ -41,7 +41,7 @@ module.exports = {
     //   ./launch.sh config.js --allow-duplicates
     // Without --allow-duplicates, a dialog warns about duplicates (headless mode).
     // With --allow-duplicates, the dialog is skipped.
-    // Log files: shim-config.log (single instance), shim-config-<PID>.log (headless with --allow-duplicates)
+    // Log files: shim-config.log (single instance), shim-config-<PID>.log (with --allow-duplicates)
 
     // Start MPV in fullscreen (optional — default: false)
     // fullscreen: true,

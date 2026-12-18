@@ -196,6 +196,8 @@ class NodeProcessManager:
 
     def _on_process_exit(self, code):
         self.is_playing = False
+        self.is_paused = False
+        self._emit_pause_state()
         self.now_playing = None
         self._emit_now_playing()
         self.status = DISCONNECTED

@@ -57,7 +57,7 @@ Follow these steps exactly. Never skip a step. Never push directly to main.
 
 9. **Verify CI**: `gh run list --workflow "Build & Release"` — wait for completion
 
-10. **Verify release assets**: `gh release view vX.Y.Z --json assets` — all 5 platforms present
+10. **Verify release assets**: `gh release view vX.Y.Z --json assets` — all 7 artifacts present (macOS; Linux-Headless + Linux-Tray x86_64/arm64; Windows-Headless + Windows-Tray + Windows-Tray-Setup)
 
 ## Version scheme
 
