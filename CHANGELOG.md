@@ -18,6 +18,24 @@ All notable changes to Jellyfin MPV Play are documented here.
 
 -->
 
+## v1.19.0
+
+### New Features
+- **Native Windows app** — A system tray app for Windows 11 (WPF/.NET, no runtime dependencies) with the setup wizard, settings editor, log viewer, toast notifications, Start with Windows, and multi-config support, matching the macOS and Linux apps. Ships as a portable zip and a per-user installer.
+- **Redundant presence socket option everywhere** — The `wsPresenceSocket` option (keeps the web UI's cast selection alive across a dropped connection) now has a checkbox in the macOS and Linux settings windows; the Windows app already had it.
+
+### Bug Fixes
+- **Settings could corrupt saved passwords (macOS, Linux)** — Saving settings without retyping the password re-encrypted the stored secret, producing an unparseable token and a 401 login loop. All three settings windows now keep an untouched secret byte-identical and only encrypt when you type a new value.
+- **False "Another instance is already running" (all platforms)** — The instance lock trusted process-ID liveness, which lies after a force-kill when the OS reuses the PID for an unrelated process. The lock now carries a heartbeat and stale locks are replaced silently.
+- **Stopping playback left an orphaned MPV (Windows)** — Stop and quit now close MPV through its control pipe first, with a process-tree kill as fallback, so no player window survives a quit.
+- **Healthy MPV killed seconds after playback start (Windows)** — The IPC readiness check waited for a filesystem socket entry that named pipes do not have, and gave up on a live player.
+- **False crash reports on every stop (Windows)** — Intentional MPV shutdowns no longer log "MPV closed with error".
+
+### Internal
+- Fernet secret round-trip tests between the apps and the shim; log-line contract tests cover all three platform parsers; pull requests run the test suite plus a Windows compile check.
+
+---
+
 ## v1.18.3
 
 ### Bug Fixes
