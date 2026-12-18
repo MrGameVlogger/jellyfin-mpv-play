@@ -35,6 +35,15 @@ const CASES = [
         'ok',
         'trailing comments strip; their apostrophes do not open quotes',
     ],
+    // Start-anchoring the value forms (the #499 Swift rewrite scanned the
+    // whole tail, so a number pattern grabbed the "2" out of "jellyfin2"):
+    [
+        'v: https://jellyfin2.local:8096,',
+        'https://jellyfin2.local:8096',
+        'a digit-bearing bare URL must extract whole (number forms must not scan into it)',
+    ],
+    ['v: -5,', '', 'a signed number matches no value form consistently (all three return empty)'],
+    ['v: 123 \'x\',', '123', 'value forms are tried in order from the start of the tail'],
 ];
 
 // ---- Python runner (always available) ----
