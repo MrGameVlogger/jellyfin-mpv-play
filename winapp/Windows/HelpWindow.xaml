@@ -53,7 +53,7 @@
             <TextBlock Text="Keyboard Shortcuts (in MPV)" Style="{StaticResource SectionHeader}"/>
             <TextBlock Text="&gt;: next episode" Style="{StaticResource Row}"/>
             <TextBlock Text="&lt;: previous episode" Style="{StaticResource Row}"/>
-            <TextBlock Text="S: skip intro / outro" Style="{StaticResource Row}"/>
+            <TextBlock Text="S: skip intro / outro (when enabled in Settings)" Style="{StaticResource Row}"/>
             <TextBlock Text="Media Next: next episode (media key)" Style="{StaticResource Row}"/>
             <TextBlock Text="Media Previous: previous episode (media key)" Style="{StaticResource Row}"/>
 
