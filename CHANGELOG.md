@@ -51,6 +51,7 @@ All notable changes to Jellyfin MPV Play are documented here.
 - **App startup could freeze while probing for Node.js** — several broken Node.js installations stalled startup for seconds. Candidate probing is now parallel and time-bounded (macOS, Windows).
 - **The setup wizard lost typed values when going Back (macOS)** — the server and credentials steps discarded edits on navigation.
 - **Help advertised the S skip key when intro skipping is disabled** — the key is unbound in that configuration, and the Help row now says so. (macOS, Linux, Windows)
+- **The duplicate-instance dialog now says what its buttons do** — it asked an open question over bare Yes/No buttons; the question is now the real one ("Run this instance alongside it anyway?") and the Windows message spells out the button meanings.
 - **Help and About corrections (macOS, Windows)** — Help now lists every menu item with accurate descriptions (including Open at Login / Open Config File / Open App Folder on macOS), and About no longer prints a redundant build number when it equals the version.
 
 ### Security
