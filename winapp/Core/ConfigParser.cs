@@ -83,8 +83,9 @@ public static class ConfigParser
     /// <summary>Removes // comments (whole-line and trailing) while preserving URLs.</summary>
     public static string StripComments(string text)
     {
-        // Quote-aware: a value like 'a // b' must survive (the old regex
-        // truncated at any whitespace-preceded //).
+        // Quote-aware: a value like 'a // b' must survive. A // only opens a
+        // comment outside quotes and when preceded by whitespace or at line
+        // start, so unquoted URLs like https://example.com survive too.
         var result = new List<string>();
         foreach (string line in text.Split('\n'))
         {
@@ -113,7 +114,8 @@ public static class ConfigParser
                     outLine.Append(ch);
                     continue;
                 }
-                if (ch == '/' && i + 1 < line.Length && line[i + 1] == '/')
+                if (ch == '/' && i + 1 < line.Length && line[i + 1] == '/'
+                    && (i == 0 || char.IsWhiteSpace(line[i - 1])))
                 {
                     break;
                 }
@@ -124,7 +126,7 @@ public static class ConfigParser
         return string.Join("\n", result);
     }
 
-    /// <summary>Extracts a config value by key. Handles strings, arrays, booleans, numbers.</summary>
+    /// <summary>Extracts a config value by key. Handles strings, arrays, booleans, numbers, and bare URLs.</summary>
     public static string ExtractValue(string text, string key)
     {
         string stripped = StripComments(text);
@@ -139,15 +141,15 @@ public static class ConfigParser
         Match arr = Regex.Match(rest, @"^\[(.*?)\]");
         if (arr.Success)
         {
-            var items = Regex.Matches(arr.Groups[1].Value, @"['""]([^'""]*)['""]")
-                .Select(x => x.Groups[1].Value);
+            var items = Regex.Matches(arr.Groups[1].Value, @"(['""])((?:\\.|[^\\])*?)\1")
+                .Select(x => UnescapeConfigValue(x.Groups[2].Value));
             return string.Join("\", \"", items);
         }
 
-        Match str = Regex.Match(rest, @"^['""]((?:[^'""\\]|\\.)*)['""]");
+        Match str = Regex.Match(rest, @"^(['""])((?:\\.|[^\\])*?)\1");
         if (str.Success)
         {
-            return UnescapeConfigValue(str.Groups[1].Value);
+            return UnescapeConfigValue(str.Groups[2].Value);
         }
 
         if (rest.StartsWith("true", StringComparison.Ordinal))
@@ -160,21 +162,47 @@ public static class ConfigParser
         }
 
         Match num = Regex.Match(rest, @"^(\d+)");
-        return num.Success ? num.Groups[1].Value : "";
+        if (num.Success)
+        {
+            return num.Groups[1].Value;
+        }
+
+        // Bare URL (hand-edited configs write these unquoted; the comment
+        // stripper preserves them, so extraction must too).
+        Match url = Regex.Match(rest, @"^[A-Za-z][A-Za-z0-9+.-]*://\S*");
+        return url.Success ? url.Value.TrimEnd(',') : "";
     }
 
     private static string UnescapeConfigValue(string s)
     {
-        // NUL placeholder so \\n does not double-decode (matches the other apps).
-        s = s.Replace("\\x00", "\0");
-        s = s.Replace("\\n", "\n");
-        s = s.Replace("\\r", "\r");
-        s = s.Replace("\\t", "\t");
-        s = s.Replace("\\'", "'");
-        s = s.Replace("\\\"", "\"");
-        s = s.Replace("\\\\", "\\");
-        s = s.Replace("\0", "\\x00");
-        return s;
+        // Single left-to-right scan. The old replace order decoded \n before \\,
+        // so an escaped backslash followed by n (a literal \n in the value) came
+        // back as a newline. Unknown escapes (\x) pass through with their backslash.
+        var result = new System.Text.StringBuilder(s.Length);
+        for (int i = 0; i < s.Length; i++)
+        {
+            if (s[i] == '\\' && i + 1 < s.Length)
+            {
+                char? decoded = s[i + 1] switch
+                {
+                    'n' => '\n',
+                    'r' => '\r',
+                    't' => '\t',
+                    '\'' => '\'',
+                    '"' => '"',
+                    '\\' => '\\',
+                    _ => null,
+                };
+                if (decoded != null)
+                {
+                    result.Append(decoded.Value);
+                    i++;
+                    continue;
+                }
+            }
+            result.Append(s[i]);
+        }
+        return result.ToString();
     }
 
     /// <summary>Escapes a value for a single-quoted JS string literal.</summary>

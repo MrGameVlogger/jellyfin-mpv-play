@@ -257,8 +257,8 @@ The app talks to mpv over the named pipe itself (bypassing the shim), like the o
 
 `Core/ConfigParser.cs` ports `macapp/Sources/ConfigParser.swift`:
 
-- `stripComments` removes whole-line `//` comments and trailing ` //...` only when preceded by whitespace, so `https://` survives.
-- `extractValue(text, key)` anchors `(?<![A-Za-z0-9_])key:` and accepts, in order: string arrays (joined with `, `), quoted strings (unescape `\\ \' \" \n \r \t`), booleans, integers. Returns empty when absent.
+- `stripComments` removes whole-line `//` comments and trailing ` //...` only when preceded by whitespace or at line start, and never inside quotes, so `https://` and `'a // b'` both survive.
+- `extractValue(text, key)` anchors `(?<![A-Za-z0-9_])key:` and accepts, in order: string arrays (joined with `, `), quoted strings (unescape `\\ \' \" \n \r \t`), booleans, integers, bare URLs. Returns empty when absent.
 - `buildConfig(managedKeys, managedLines, existing)` emits `module.exports = {`, the managed lines, then every existing non-blank line that is not the header, the closing brace, or a managed key. Comments and user keys pass through verbatim.
 - `escapeConfigValue` escapes `\ ' \n \r \t` for single-quoted JS strings.
 - `testConnection` posts `POST <url>/Users/AuthenticateByName` with the `MediaBrowser` authorization header, 10 second timeout, and returns `Connected` or `Failed: HTTP N`.

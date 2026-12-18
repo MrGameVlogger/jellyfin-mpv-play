@@ -36,8 +36,9 @@ enum ConfigParser {
     }
 
     /// Encrypt a sensitive string for storage in config.js using Fernet
-    /// (AES-128-CBC + HMAC-SHA256). Returns "enc:base64token".
-    static func encryptValue(_ plaintext: String) -> String {
+    /// (AES-128-CBC + HMAC-SHA256). Returns "enc:base64token", or nil when
+    /// the encryption fails so callers never write an empty or garbage secret.
+    static func encryptValue(_ plaintext: String) -> String? {
         if plaintext.isEmpty { return plaintext }
         let key = deriveFernetKey()
         let signingKey = key.prefix(16)
@@ -47,7 +48,8 @@ enum ConfigParser {
         let iv = randomBytes(16)
 
         // AES-128-CBC encrypt
-        let ciphertext = aesCbcEncrypt(plaintextData, key: Data(encryptionKey), iv: iv)
+        guard let ciphertext = aesCbcEncrypt(plaintextData, key: Data(encryptionKey), iv: iv)
+        else { return nil }
 
         // Build Fernet payload: version || timestamp || iv || ciphertext
         var payload = Data([0x80])
@@ -110,15 +112,16 @@ enum ConfigParser {
         return data
     }
 
-    private static func aesCbcEncrypt(_ data: Data, key: Data, iv: Data) -> Data {
+    private static func aesCbcEncrypt(_ data: Data, key: Data, iv: Data) -> Data? {
         let bufferSize = data.count + kCCBlockSizeAES128
         var buffer = Data(count: bufferSize)
         var numBytesEncrypted = 0
+        var status = CCCryptorStatus(kCCSuccess)
         buffer.withUnsafeMutableBytes { bufferPtr in
             data.withUnsafeBytes { dataPtr in
                 key.withUnsafeBytes { keyPtr in
                     iv.withUnsafeBytes { ivPtr in
-                        _ = CCCrypt(
+                        status = CCCrypt(
                             CCOperation(kCCEncrypt),
                             CCAlgorithm(kCCAlgorithmAES),
                             CCOptions(kCCOptionPKCS7Padding),
@@ -132,6 +135,8 @@ enum ConfigParser {
                 }
             }
         }
+        // A failed encrypt must not silently store garbage or empty ciphertext.
+        guard status == CCCryptorStatus(kCCSuccess) else { return nil }
         return buffer.prefix(numBytesEncrypted)
     }
 
@@ -191,9 +196,11 @@ enum ConfigParser {
         }
         return result
     }
-    private static func stripComments(from content: String) -> String {
-        // Quote-aware: a value like 'a // b' must survive (the old regex
-        // truncated at any whitespace-preceded //).
+    // Internal (not private) so tests/support/strip-driver can exercise it.
+    static func stripComments(from content: String) -> String {
+        // Quote-aware: a value like 'a // b' must survive. A // only opens a
+        // comment outside quotes and when preceded by whitespace or at line
+        // start, so unquoted URLs like https://example.com survive too.
         return content.components(separatedBy: .newlines)
             .map { line -> String in
                 var out = ""
@@ -219,7 +226,8 @@ enum ConfigParser {
                         i += 1
                         continue
                     }
-                    if ch == "/", i + 1 < chars.count, chars[i + 1] == "/" {
+                    if ch == "/", i + 1 < chars.count, chars[i + 1] == "/",
+                       i == 0 || chars[i - 1].isWhitespace {
                         break
                     }
                     out.append(ch)
@@ -241,11 +249,14 @@ enum ConfigParser {
            let match = regex.firstMatch(in: stripped, range: NSRange(stripped.startIndex..., in: stripped)),
            let range = Range(match.range(at: 1), in: stripped) {
             let inner = String(stripped[range])
-            let itemPattern = "['\"]((?:[^'\"\\\\]|\\\\.)*)['\"]"
+            // Quote-matched body: an escape pair or any non-backslash char
+            // (a raw " is legal inside '...' and vice versa), closed by the
+            // SAME quote, so escaped and raw quotes round-trip alike.
+            let itemPattern = "(['\"])((?:\\\\.|[^\\\\])*?)\\1"
             var items: [String] = []
             if let itemRegex = try? NSRegularExpression(pattern: itemPattern) {
                 for m in itemRegex.matches(in: inner, range: NSRange(inner.startIndex..., in: inner)) {
-                    if let r = Range(m.range(at: 1), in: inner) {
+                    if let r = Range(m.range(at: 2), in: inner) {
                         items.append(unescapeConfigValue(String(inner[r])))
                     }
                 }
@@ -253,7 +264,7 @@ enum ConfigParser {
             return items.joined(separator: ", ")
         }
         // Match: key: 'value' or key: "value" (quoted strings)
-        let quotedPattern = "\(anchored)\\s*(['\"])((?:[^'\"\\\\]|\\\\.)*)\\1"
+        let quotedPattern = "\(anchored)\\s*(['\"])((?:\\\\.|[^\\\\])*?)\\1"
         if let regex = try? NSRegularExpression(pattern: quotedPattern),
            let match = regex.firstMatch(in: stripped, range: NSRange(stripped.startIndex..., in: stripped)),
            let range = Range(match.range(at: 2), in: stripped) {
@@ -272,6 +283,14 @@ enum ConfigParser {
            let match = regex.firstMatch(in: stripped, range: NSRange(stripped.startIndex..., in: stripped)),
            let range = Range(match.range(at: 1), in: stripped) {
             return String(stripped[range])
+        }
+        // Match: key: https://... (bare URLs). Hand-edited configs write these
+        // unquoted; the comment stripper preserves them, so extraction must too.
+        let urlPattern = "\(anchored)\\s*([A-Za-z][A-Za-z0-9+.-]*://\\S*)"
+        if let regex = try? NSRegularExpression(pattern: urlPattern),
+           let match = regex.firstMatch(in: stripped, range: NSRange(stripped.startIndex..., in: stripped)),
+           let range = Range(match.range(at: 1), in: stripped) {
+            return String(stripped[range]).trimmingCharacters(in: CharacterSet(charactersIn: ","))
         }
         return ""
     }
