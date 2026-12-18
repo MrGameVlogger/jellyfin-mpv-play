@@ -147,7 +147,7 @@ class HelpWindow(Gtk.Window):
         self._header("Keyboard Shortcuts (in MPV)")
         self._keybind(">", "Next episode")
         self._keybind("<", "Previous episode")
-        self._keybind("S", "Skip intro / outro")
+        self._keybind("S", "Skip intro / outro (when enabled in Settings)")
         self._keybind("Media Next", "Next episode (media key)")
         self._keybind("Media Previous", "Previous episode (media key)")
         self._separator()
