@@ -16,9 +16,14 @@
 const TIMED_OUT = Symbol('probe-deadline');
 
 function defaultSleep(ms, value) {
+    // No unref: the mirror runs inside node:test, where an unref'd deadline
+    // timer does not keep the event loop alive - a test whose only remaining
+    // work is the deadline (a hanging fake probe has no handle) strands its
+    // await and node:test aborts the file with 'Promise resolution is still
+    // pending but the event loop has already resolved' (seen on the Windows
+    // CI runner). The natives' probe handles keep their runtimes alive too.
     return new Promise((resolve) => {
-        const timer = setTimeout(() => resolve(value), ms);
-        if (typeof timer.unref === 'function') timer.unref();
+        setTimeout(() => resolve(value), ms);
     });
 }
 
