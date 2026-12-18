@@ -797,6 +797,31 @@ test('prettier ignores every build output a test run leaves behind', () => {
     }
 });
 
+test('Help claims are backed by real keybinds', () => {
+    // #523: Help says "S" but the shim bound only lowercase s (mpv keybinds are
+    // case-sensitive), and Help advertises media-key navigation the shim never
+    // bound. Comment-proof tight view; built fragments so prettier's wrapping
+    // and array trailing commas cannot move a match.
+    const t = (x) => x.replace(/\s+/g, '');
+    const shim = t(
+        fs
+            .readFileSync('shim.js', 'utf8')
+            .replace(/\/\*[\s\S]*?\*\//g, ' ')
+            .replace(/\/\/[^\n]*/g, ' '),
+    );
+    const bound = (key, cmd) =>
+        shim.includes(t(`'keybind', ['${key}', 'script-message ${cmd}'`));
+    assert(
+        bound('s', 'jellyfin-skip-intro') && bound('S', 'jellyfin-skip-intro'),
+        'the skip key must be bound for both cases (Help says S, plain s must work too)',
+    );
+    assert(
+        bound('XF86AudioNext', 'jellyfin-next') &&
+            bound('XF86AudioPrev', 'jellyfin-prev'),
+        'the media keys Help advertises must be bound explicitly (#523)',
+    );
+});
+
 test('an upgrade preserves the Start with Windows setting', () => {
     // #517: the uninsdeletevalue registry entries fire on Inno's upgrade path
     // too (the old version's uninstaller runs) and cleared the user's live
