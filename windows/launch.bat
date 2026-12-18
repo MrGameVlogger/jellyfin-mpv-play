@@ -1,5 +1,5 @@
 @echo off
-setlocal EnableDelayedExpansion
+setlocal DisableDelayedExpansion
 
 set "SCRIPT_DIR=%~dp0"
 if "%SCRIPT_DIR:~-1%"=="\" set "SCRIPT_DIR=%SCRIPT_DIR:~0,-1%"
@@ -7,19 +7,19 @@ set "CONFIG_FILE=%SCRIPT_DIR%\config.js"
 set "EXAMPLE_CONFIG=%SCRIPT_DIR%\config.example.js"
 
 :: Accept config file as first argument (e.g., launch.bat config.work.js).
-:: A leading -- marks a launcher flag, not a config file. (Substring checks do
-:: not work on %~1 directly, hence the ARG1 copy + delayed expansion.)
-if not "%~1"=="" (
-    set "ARG1=%~1"
-    if not "!ARG1:~0,2!"=="--" (
-        if exist "%SCRIPT_DIR%\%~1" (
-            set "CONFIG_FILE=%SCRIPT_DIR%\%~1"
-        ) else (
-            set "CONFIG_FILE=%~1"
-        )
-        shift
-    )
+:: A leading -- marks a launcher flag, not a config file. Statements are
+:: unblocked (goto flow) so %ARG1% expands at execution time and no delayed
+:: expansion is needed — delayed expansion ate '!' inside path expansions.
+if "%~1"=="" goto args_done
+set "ARG1=%~1"
+if "%ARG1:~0,2%"=="--" goto args_done
+if exist "%SCRIPT_DIR%\%~1" (
+    set "CONFIG_FILE=%SCRIPT_DIR%\%~1"
+) else (
+    set "CONFIG_FILE=%~1"
 )
+shift
+:args_done
 
 if not exist "%CONFIG_FILE%" (
     if exist "%EXAMPLE_CONFIG%" (
@@ -65,6 +65,11 @@ if defined MPV_CONFIG (
         set "MPV_PATH=%MPV_CONFIG%"
     ) else if exist "%SCRIPT_DIR%\%MPV_CONFIG%" (
         set "MPV_PATH=%SCRIPT_DIR%\%MPV_CONFIG%"
+    ) else (
+        echo ERROR: Configured mpvPath not found: "%MPV_CONFIG%" >&2
+        echo Fix mpvPath in config.js, or clear it to use PATH. >&2
+        pause
+        exit /b 1
     )
 )
 
@@ -100,15 +105,15 @@ if "%IS_HEADLESS%"=="false" (
     if not errorlevel 1 set "IS_HEADLESS=true"
 )
 
-if "%IS_HEADLESS%"=="true" (
-    for %%i in ("%CONFIG_FILE%") do set "CONFIG_BASE=%%~ni"
-    echo Running headless. Logs: %SCRIPT_DIR%\data\shim-!CONFIG_BASE!*.log
-    :: %* still contains the original arguments (shift does not affect it) -
-    :: shim.js uses the first non-flag argument as the config, which is the
-    :: explicit one passed first below, so the duplicate is harmless.
-    start "" /B "%NODE_BIN%" "%SCRIPT_DIR%\shim.js" "%CONFIG_FILE%" %*
-    exit /b 0
-)
+if not "%IS_HEADLESS%"=="true" goto not_headless
+for %%i in ("%CONFIG_FILE%") do set "CONFIG_BASE=%%~ni"
+echo Running headless. Logs: %SCRIPT_DIR%\data\shim-%CONFIG_BASE%*.log
+:: %* still contains the original arguments (shift does not affect it) -
+:: shim.js uses the first non-flag argument as the config, which is the
+:: explicit one passed first below, so the duplicate is harmless.
+start "" /B "%NODE_BIN%" "%SCRIPT_DIR%\shim.js" "%CONFIG_FILE%" %*
+exit /b 0
+:not_headless
 
 "%NODE_BIN%" "%SCRIPT_DIR%\shim.js" "%CONFIG_FILE%" %*
 if errorlevel 1 (
