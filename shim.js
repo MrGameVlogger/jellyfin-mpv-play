@@ -5619,13 +5619,13 @@ async function main() {
                     ) {
                         try {
                             process.kill(parentPid, 0);
-                        } catch (e) {
-                            // ESRCH = no such process -> orphaned. Anything
-                            // else (EPERM on a parent we cannot signal) means
-                            // the parent is alive or unknowable, which must
-                            // read as NOT orphaned: an inconclusive liveness
-                            // check keeps today's behavior, never the reverse.
-                            orphaned = !!(e && e.code === 'ESRCH');
+                        } catch (parentError) {
+                            // Only "no such process" proves the parent is
+                            // gone. EPERM means it exists but is unsignalable
+                            // - the safe direction is "alive" (today's
+                            // behavior).
+                            if (parentError && parentError.code === 'ESRCH')
+                                orphaned = true;
                         }
                     }
                     const message = orphaned

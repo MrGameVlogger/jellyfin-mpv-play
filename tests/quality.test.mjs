@@ -867,12 +867,22 @@ test('the lock path logs its owner and handles orphaned instances safely', () =>
         'the lock conflict must name the owner in the log before any dialog',
     );
     assert(
+        // #521's fix and pins (merged first) cover the heartbeat parentPid
+        // floor and the ESRCH rule; this block only adds the comment-proof
+        // view below. Kept single-source deliberately.
         (shim.match(/parentPid:process\.ppid/g) || []).length >= 2,
         'both lock writes (initial and heartbeat fallback) must record the parent pid',
     );
+
+    // BOTH lock writes must carry parentPid (the Windows review's find: the
+    // heartbeat fallback rewrite dropped it and the orphan check silently went
+    // inert after one failed touch). Floor of 2 = the initial write and the
+    // rewrite.
+    // EPERM is "alive": only ESRCH (no such process) may mark the parent gone.
     assert(
-        shim.includes(t("orphaned = !!(e && e.code === 'ESRCH')")),
-        'the orphan check must treat only ESRCH as orphaned (EPERM means a live but unsignalable parent)',
+        shim.includes(t("parentError.code === 'ESRCH'")) ||
+            shim.includes(t("e.code === 'ESRCH'")),
+        'the orphan check must treat only no-such-process as parent-gone (EPERM means alive)',
     );
     assert(
         shim.includes(t('!CONFIG.headless && Number.isInteger(parentPid)')) &&
