@@ -2856,7 +2856,7 @@ async function playMedia(itemId, startTicks) {
 
         setTimeout(() => {
             if (gen === playbackGeneration) {
-                connectToMpvIpc(gen);
+                connectToMpvIpc(gen, qgen);
             }
         }, 500);
 
@@ -3026,7 +3026,7 @@ async function playMedia(itemId, startTicks) {
     }
 }
 
-function connectToMpvIpc(gen) {
+function connectToMpvIpc(gen, qgen) {
     if (ipcClient) {
         // Remove listeners BEFORE destroy so the old socket's close handler can't
         // fire later and clobber a newer connection (stale-close race).
