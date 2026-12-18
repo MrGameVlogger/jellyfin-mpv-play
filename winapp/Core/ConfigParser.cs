@@ -126,6 +126,72 @@ public static class ConfigParser
         return string.Join("\n", result);
     }
 
+    /// <summary>Formats one item for the comma-separated settings field.
+    /// Items containing a separator, a quote, or edge spaces are wrapped in
+    /// single quotes (escaped like a JS string) so the field round-trips.</summary>
+    public static string QuoteForField(string value)
+    {
+        // Bare is ambiguous only for commas, edge spaces, and text that LOOKS
+        // like wrapped quotes (the splitter would unquote it). A quote in the
+        // middle of an item extracts bare (#496 contract) and round-trips as-is.
+        string trimmed = value.Trim();
+        bool looksWrapped = value.Length >= 2 && value[0] == value[^1] && (value[0] == '\'' || value[0] == '"');
+        if (value.Contains(',') || value != trimmed || looksWrapped)
+        {
+            return "'" + EscapeConfigValue(value) + "'";
+        }
+        return value;
+    }
+
+    /// <summary>Splits the comma-separated field back into items (inverse of
+    /// the extract join). Commas inside quotes never split; one layer of
+    /// matching edge quotes is unescaped and removed; bare items are kept as
+    /// typed. A flag may contain spaces.</summary>
+    public static List<string> SplitConfigArray(string text)
+    {
+        var tokens = new List<string>();
+        var cur = new System.Text.StringBuilder();
+        char? quote = null;
+        foreach (char ch in text)
+        {
+            if (quote != null)
+            {
+                if (ch == quote) quote = null;
+                cur.Append(ch);
+                continue;
+            }
+            if (ch == '\'' || ch == '"')
+            {
+                quote = ch;
+                cur.Append(ch);
+                continue;
+            }
+            if (ch == ',')
+            {
+                tokens.Add(cur.ToString());
+                cur.Clear();
+                continue;
+            }
+            cur.Append(ch);
+        }
+        tokens.Add(cur.ToString());
+
+        var items = new List<string>();
+        foreach (string token in tokens)
+        {
+            string t = token.Trim();
+            if (t.Length >= 2 && t[0] == t[^1] && (t[0] == '\'' || t[0] == '"'))
+            {
+                items.Add(UnescapeConfigValue(t[1..^1]));
+            }
+            else if (t.Length > 0)
+            {
+                items.Add(t);
+            }
+        }
+        return items;
+    }
+
     /// <summary>Per-character true where text is OUTSIDE a string literal.
     /// Anchor scanning must not see key mentions inside values ('see v: 1'
     /// must not shadow the real v: key) - same quote machine as StripComments.</summary>
@@ -173,7 +239,7 @@ public static class ConfigParser
         // key's own line (every writer emits one line per key).
         bool[] mask = OutsideQuoteMask(stripped);
         MatchCollection found = Regex.Matches(stripped, anchor);
-        Match last = null;
+        Match? last = null;
         foreach (Match cand in found)
         {
             if (mask[cand.Index]) last = cand;
@@ -192,7 +258,7 @@ public static class ConfigParser
         {
             var items = Regex.Matches(arr.Groups[1].Value, @"(['""])((?:\\.|[^\\])*?)\1")
                 .Select(x => UnescapeConfigValue(x.Groups[2].Value));
-            return string.Join(", ", items);
+            return string.Join(", ", items.Select(QuoteForField));
         }
 
         Match str = Regex.Match(rest, @"^(['""])((?:\\.|[^\\])*?)\1");

@@ -559,17 +559,9 @@ class PreferencesWindowController: NSWindowController {
         }
         let mpvFlags = mpvFlagsField.stringValue.trimmingCharacters(in: .whitespaces)
         if !mpvFlags.isEmpty {
-            // Split on commas first (flag values may contain spaces); fall back
-            // to whitespace splitting when the user typed space-separated flags.
-            var flags = mpvFlags.components(separatedBy: ",")
-                .map { $0.trimmingCharacters(in: .whitespaces) }
-                .filter { !$0.isEmpty }
-            // Whitespace splitting only when the input clearly holds several
-            // space-separated flags: a single flag whose value contains spaces
-            // (e.g. --user-agent=Foo Bar) must survive intact.
-            if flags.count <= 1 && !mpvFlags.contains(",") && mpvFlags.contains(" --") {
-                flags = mpvFlags.components(separatedBy: .whitespaces).filter { !$0.isEmpty }
-            }
+            // Quote-aware comma split (the inverse of the extractor's join):
+            // commas inside quotes never split, and a flag may contain spaces.
+            let flags = ConfigParser.splitConfigArray(mpvFlags)
             let rendered = flags
                 .map { "'\(ConfigParser.escapeConfigValue($0))'" }
                 .joined(separator: ", ")

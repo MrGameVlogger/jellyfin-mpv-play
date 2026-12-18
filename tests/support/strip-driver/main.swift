@@ -6,7 +6,9 @@ import Foundation
 // prints decryptValue of stdin (or "<nil>").
 let data = FileHandle.standardInput.readDataToEndOfFile()
 let text = String(data: data, encoding: .utf8) ?? ""
-if CommandLine.arguments.contains("decrypt") {
+if CommandLine.arguments.contains("split") {
+    print(ConfigParser.splitConfigArray(text).joined(separator: "\n"), terminator: "")
+} else if CommandLine.arguments.contains("decrypt") {
     let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
     print(ConfigParser.decryptValue(trimmed) ?? "<nil>", terminator: "")
 } else if CommandLine.arguments.contains("strip") {

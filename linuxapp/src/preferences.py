@@ -18,6 +18,7 @@ from config_parser import (
     default_ipc_socket_path,
     default_mpv_path,
     escape_config_value,
+    split_config_array,
     extract_value,
     get_fernet,
     list_config_files,
@@ -529,15 +530,10 @@ class PreferencesWindow(Gtk.Window):
 
     @staticmethod
     def _parse_mpv_flags(text):
-        # Split on commas first (flag values may contain spaces); fall back
-        # to whitespace splitting when the user typed space-separated flags.
-        text = text.strip()
-        if not text:
-            return []
-        flags = [part.strip() for part in text.split(",") if part.strip()]
-        if len(flags) <= 1:
-            flags = text.split()
-        return flags
+        # Quote-aware comma split (the inverse of the extractor's join):
+        # commas inside quotes never split, and a flag may contain spaces -
+        # the old whitespace fallback split '--user-agent=Foo Bar' in two.
+        return split_config_array(text)
 
     def save_config(self):
         """Write form values to the config file and notify on_save."""

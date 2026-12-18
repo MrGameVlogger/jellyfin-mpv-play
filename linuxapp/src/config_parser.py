@@ -200,6 +200,71 @@ def strip_comments(text: str) -> str:
     return "\n".join(result)
 
 
+def quote_for_field(value: str) -> str:
+    """Formats one item for the comma-separated settings field.
+
+    Items containing a separator, a quote, or edge spaces are wrapped in
+    single quotes (escaped like a JS string) so the field round-trips -
+    a flat join of ['a, b', 'c'] used to display as 'a, b, c' and every
+    writer then split it into three flags.
+    """
+    # Bare is ambiguous only for commas, edge spaces, and text that LOOKS
+    # like wrapped quotes (the splitter would unquote it). A quote in the
+    # middle of an item extracts bare (#496 contract) and round-trips as-is.
+    if (
+        "," in value
+        or value != value.strip()
+        or (
+            len(value) >= 2
+            and value[0] == value[-1]
+            and value[0] in "'\""
+        )
+    ):
+        return "'" + escape_config_value(value) + "'"
+    return value
+
+
+def split_config_array(text: str):
+    """Splits the comma-separated field back into items (inverse of the
+    extract join). Commas inside quotes never split; one layer of matching
+    edge quotes is unescaped and removed; bare items are kept as typed.
+    """
+    tokens = []
+    cur = []
+    quote = None
+    i = 0
+    while i < len(text):
+        ch = text[i]
+        if quote is not None:
+            if ch == quote:
+                quote = None
+            cur.append(ch)
+            i += 1
+            continue
+        if ch in "'\"":
+            quote = ch
+            cur.append(ch)
+            i += 1
+            continue
+        if ch == ",":
+            tokens.append("".join(cur))
+            cur = []
+            i += 1
+            continue
+        cur.append(ch)
+        i += 1
+    tokens.append("".join(cur))
+
+    items = []
+    for token in tokens:
+        t = token.strip()
+        if len(t) >= 2 and t[0] == t[-1] and t[0] in "'\"":
+            items.append(_unescape_config_value(t[1:-1]))
+        elif t:
+            items.append(t)
+    return items
+
+
 def _outside_quote_mask(text: str):
     """Per-character True where text is OUTSIDE a string literal.
 
@@ -253,7 +318,7 @@ def extract_value(text: str, key: str) -> str:
             _unescape_config_value(mm.group(2))
             for mm in _QUOTED_ITEM_RE.finditer(arr_m.group(1))
         ]
-        return ", ".join(items)
+        return ", ".join(quote_for_field(x) for x in items)
 
     # Quoted string
     str_m = _QUOTED_ITEM_RE.match(rest)
