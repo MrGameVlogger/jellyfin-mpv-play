@@ -70,6 +70,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         mainMenu.addItem(windowItem)
         let windowMenu = NSMenu(title: "Window")
         windowItem.submenu = windowMenu
+        windowMenu.addItem(withTitle: "Close", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
         windowMenu.addItem(withTitle: "Minimize", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
         windowMenu.addItem(withTitle: "Zoom", action: #selector(NSWindow.performZoom(_:)), keyEquivalent: "")
         windowMenu.addItem(.separator())
@@ -129,7 +130,8 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             }
         }
         // Safety net in case the child process hangs past the SIGKILL fallback
-        DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self] in
+        // 7s: stop()'s hard-kill fallback fires at 5s and needs room to finish.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 7) { [weak self] in
             self?.finishTerminate()
         }
         return .terminateLater

@@ -131,6 +131,7 @@ class NodeProcessManager {
                 self.isPlaying = false
                 self.nowPlaying = nil
                 self.nowPlayingHandler?(nil)
+                self.isStoppingPlayback = false
                 self.statusHandler(.disconnected)
                 let exitCode = proc.terminationStatus
                 if self.isShuttingDown {
@@ -172,8 +173,14 @@ class NodeProcessManager {
     func stop(completion: (() -> Void)? = nil) {
         if isShuttingDown {
             if let completion = completion {
-                let existing = shutdownCompletion
-                shutdownCompletion = { existing?(); completion() }
+                if let existing = shutdownCompletion {
+                    shutdownCompletion = { existing(); completion() }
+                } else {
+                    // Shutdown already ran to completion (the no-process path
+                    // fires and nils the closure): chaining here would never
+                    // fire and the caller's restart would silently vanish.
+                    completion()
+                }
             }
             return
         }
@@ -191,6 +198,7 @@ class NodeProcessManager {
                     guard let self = self else { return }
                     self.drainPipes()
                     self.resetPlaybackState()
+                    self.isStoppingPlayback = false
                     self.statusHandler(.disconnected)
                     self.cleanupPipes()
                     if FileManager.default.fileExists(atPath: ipcPath) {
@@ -203,7 +211,9 @@ class NodeProcessManager {
             }
             proc.terminate()
 
-            DispatchQueue.global().asyncAfter(deadline: .now() + 2) {
+            // 5s like winapp: graceful shutdown (stop report + position save)
+            // routinely exceeds 3s on network streams.
+            DispatchQueue.global().asyncAfter(deadline: .now() + 5) {
                 if proc.isRunning {
                     kill(pid_t(proc.processIdentifier), SIGKILL)
                 }

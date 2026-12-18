@@ -61,7 +61,7 @@ class AboutWindowController: NSWindowController {
         separator.frame = NSRect(x: 40, y: 210, width: 340, height: 1)
         contentView.addSubview(separator)
 
-        let desc = NSTextField(labelWithString: "Control MPV from Jellyfin's web interface.\nPlay movies and series with hardware acceleration,\nauto-resume, and auto-play next episode.")
+        let desc = NSTextField(labelWithString: "Control MPV from Jellyfin's web interface.\nPlay movies and series with auto-resume,\nauto-play next episode, and your mpv configuration.")
         desc.frame = NSRect(x: 30, y: 155, width: 360, height: 48)
         desc.alignment = .center
         desc.font = NSFont.systemFont(ofSize: 12)
