@@ -842,6 +842,11 @@ let playbackGeneration = 0;
 // Supersession token for loadNewQueue: bumped per call so a slow info fetch in
 // an older run cannot interleave playlist sends with a newer one.
 let queueLoadGeneration = 0;
+// Navigation transitions (playlist-pos handler, playNext/playPrev chains) and
+// Play commands span awaits; these tokens make the last one win instead of
+// interleaving state (audit F-2/F-3).
+let transitionGeneration = 0;
+let playCommandGeneration = 0;
 let isMpvPaused = false;
 let isMuted = false;
 let volumeLevel = 100;
@@ -1546,6 +1551,7 @@ async function handleMessage(sock, msg) {
         return;
     }
     if (msg.MessageType === 'Play') {
+        const gen = ++playCommandGeneration;
         log('info', 'handler', '▶️ PLAY command received from web!');
         const data = msg.Data || {};
         const itemIds = data.ItemIds || [];
@@ -1607,6 +1613,7 @@ async function handleMessage(sock, msg) {
             }
 
             await fetchItemInfoBatch(orderedItems);
+            if (gen !== playCommandGeneration) return; // superseded by a newer Play
             if (playCommand === 'PlayNext') {
                 const insertAt = queuePosition + 1;
                 playQueue.splice(insertAt, 0, ...orderedItems);
@@ -1651,6 +1658,7 @@ async function handleMessage(sock, msg) {
                                 )
                             ];
                         const info = await getEpisodeInfo(startItemId, true);
+                        if (gen !== playCommandGeneration) return;
                         if (
                             info &&
                             info.isSeries &&
@@ -1675,6 +1683,7 @@ async function handleMessage(sock, msg) {
                                 info.episodes.map((ep) => ep.Id),
                             );
                             const nextUpId = await queryNextUp(info.seriesId);
+                            if (gen !== playCommandGeneration) return;
                             let idx = nextUpId
                                 ? orderedItems.indexOf(nextUpId)
                                 : -1;
@@ -1779,7 +1788,13 @@ async function handleMessage(sock, msg) {
             // Sticky request: overwritten every Play (a Play without track
             // fields means "no preference", not "keep the old one").
             requestedAudioStreamIndex = data.AudioStreamIndex;
-            requestedSubtitleStreamIndex = pendingSubtitleStreamIndex;
+            // Mirror the audio semantics: a Play WITHOUT track fields means
+            // "no preference" — inheriting pendingSubtitleStreamIndex leaked the
+            // previous request into this play (audit F-4).
+            requestedSubtitleStreamIndex =
+                data.SubtitleStreamIndex === undefined
+                    ? undefined
+                    : pendingSubtitleStreamIndex;
             requestedTrackItemId = targetId;
 
             if (ipcClient && !ipcClient.destroyed && mpvProcess) {
@@ -2545,6 +2560,10 @@ async function loadNewQueue(itemId, startTicks) {
     const qgen = ++queueLoadGeneration;
     invalidateFileGeneration(); // stale file continuations die with this navigation
     stopProgressPoll();
+    // Captured for the abort paths below: the previous item keeps playing in
+    // mpv when a Play aborts before touching the playlist (audit F-5).
+    const previousItemId = currentItemId;
+    const previousPositionSeconds = currentPositionSeconds;
     if (currentItemId && !isReportingStop) {
         if (isItemCompleted(currentItemId, currentPositionSeconds)) {
             markItemAsWatched(currentItemId);
@@ -2555,6 +2574,26 @@ async function loadNewQueue(itemId, startTicks) {
         );
     }
     isNewQueueLoad = true;
+
+    // Abort before any playlist mutation: the previous item is still playing,
+    // so re-anchor reporting to it instead of leaving currentItemId null with
+    // the stop gate down (no progress, no watched-marking, dead session). Also
+    // drops pending track requests so they cannot leak into the next queue
+    // (audit F-4/F-5).
+    const abortToPrevious = () => {
+        pendingAudioStreamIndex = undefined;
+        pendingSubtitleStreamIndex = undefined;
+        currentEpisodeInfo = null;
+        isPlayingNext = false;
+        isNewQueueLoad = false;
+        if (previousItemId && mpvProcess) {
+            currentItemId = previousItemId;
+            currentPositionSeconds = previousPositionSeconds;
+            reportPlaybackStart(previousItemId);
+        } else {
+            currentItemId = null;
+        }
+    };
 
     currentItemId = itemId;
     currentPositionSeconds = startTicks / TICKS_PER_SECOND;
@@ -2570,10 +2609,7 @@ async function loadNewQueue(itemId, startTicks) {
             '⚠️ Error getting episode info for new queue:',
             e.message,
         );
-        currentItemId = null;
-        currentEpisodeInfo = null;
-        isPlayingNext = false;
-        isNewQueueLoad = false;
+        abortToPrevious();
         return;
     }
     if (qgen !== queueLoadGeneration) return; // superseded by a newer Play
@@ -2585,10 +2621,7 @@ async function loadNewQueue(itemId, startTicks) {
             `⚠️ Could not load item info for ${itemId} — aborting playback (server error, item not "non-playable")`,
         );
         showErrorOsd('Failed to load item from server');
-        currentItemId = null;
-        currentEpisodeInfo = null;
-        isPlayingNext = false;
-        isNewQueueLoad = false;
+        abortToPrevious();
         return;
     }
 
@@ -2610,8 +2643,7 @@ async function loadNewQueue(itemId, startTicks) {
             'queue',
             `⏭️ Skipping non-playable item: ${currentEpisodeInfo.title}`,
         );
-        currentItemId = null;
-        currentEpisodeInfo = null;
+        abortToPrevious();
         return;
     }
 
@@ -3794,6 +3826,7 @@ function handleMpvEvent(event) {
             // Observed navigation counts too: the stale loadExternalStreams
             // window can otherwise reopen across a natural EOF.
             invalidateFileGeneration();
+            const tgen = ++transitionGeneration;
             // Resolve the playing item from the PLAYLIST ENTRY, not playQueue[newPos]:
             // playlist reorders (SetShuffleQueue, playlist-shuffle) shift indexes
             // without changing the playing file, and the two lists may even be in
@@ -3801,6 +3834,7 @@ function handleMpvEvent(event) {
             // "next episode" transitions and could clear the queue via NextUp.
             queryProperty(`playlist/${newPos}/filename`)
                 .then((entry) => {
+                    if (tgen !== transitionGeneration) return;
                     const entryId =
                         itemIdFromPlaylistEntry(entry) || playQueue[newPos];
                     if (entryId && currentItemId && entryId === currentItemId) {
@@ -3840,6 +3874,7 @@ function handleMpvEvent(event) {
 
                     getEpisodeInfo(currentItemId)
                         .then((info) => {
+                            if (tgen !== transitionGeneration) return;
                             if (!info)
                                 log(
                                     'warn',
@@ -3884,6 +3919,7 @@ function handleMpvEvent(event) {
                             pushOscState();
                         })
                         .catch((err) => {
+                            if (tgen !== transitionGeneration) return;
                             log(
                                 'error',
                                 'episode',
@@ -3898,6 +3934,7 @@ function handleMpvEvent(event) {
                         });
                 })
                 .catch((err) => {
+                    if (tgen !== transitionGeneration) return;
                     log(
                         'error',
                         'queue',
@@ -4026,8 +4063,10 @@ async function playNextEpisode() {
             isPlayingNext = false;
             return;
         }
+        const tgen = ++transitionGeneration;
         getEpisodeInfo(currentItemId)
             .then((info) => {
+                if (tgen !== transitionGeneration) return;
                 if (!info)
                     log(
                         'warn',
@@ -4058,6 +4097,7 @@ async function playNextEpisode() {
                 pushOscState();
             })
             .catch((err) => {
+                if (tgen !== transitionGeneration) return;
                 log(
                     'error',
                     'episode',
@@ -4137,6 +4177,7 @@ async function playNextEpisode() {
     }
 
     log('info', 'queue', '🔍 End of season, querying NextUp...');
+    const tgen = ++transitionGeneration;
     try {
         // Mark current episode as watched BEFORE querying NextUp to prevent race condition
         const prevItemId2 = currentItemId;
@@ -4169,8 +4210,10 @@ async function playNextEpisode() {
             currentEpisodeInfo.seriesId,
             prevItemId2,
         );
+        if (tgen !== transitionGeneration) return;
         if (nextUpId) {
             const nextUpInfo = await getEpisodeInfo(nextUpId);
+            if (tgen !== transitionGeneration) return;
             if (!nextUpInfo)
                 log(
                     'warn',
@@ -4324,8 +4367,10 @@ async function playPreviousEpisode() {
             'queue',
             `⏮️ Previous in queue (${queuePosition + 1}/${playQueue.length})`,
         );
+        const tgen = ++transitionGeneration;
         getEpisodeInfo(currentItemId)
             .then((info) => {
+                if (tgen !== transitionGeneration) return;
                 if (!info)
                     log(
                         'warn',
@@ -4360,6 +4405,7 @@ async function playPreviousEpisode() {
                 pushOscState();
             })
             .catch((err) => {
+                if (tgen !== transitionGeneration) return;
                 log(
                     'error',
                     'episode',

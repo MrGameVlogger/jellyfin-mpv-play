@@ -74,16 +74,6 @@ Features, bugs, and improvements planned for Jellyfin MPV Play.
 
 ---
 
-## Known issues
-
-- Rapid playback transitions can race: the info-fetch continuations in the
-  `playlist-pos` transition block and `playNextEpisode`/`playPreviousEpisode`
-  capture the live `currentItemId` at resolve time (audit F-2/F-3). Needs
-  captured-id guards like the generation-token pattern.
-- `pendingSubtitleStreamIndex` can leak into `requestedSubtitleStreamIndex`
-  when `loadNewQueue` aborts (audit F-4), and abort paths leave the old item
-  playing with reporting anchored to nothing (audit F-5).
-
 ## Not Our Bug
 
 ### JP subtitle freeze
