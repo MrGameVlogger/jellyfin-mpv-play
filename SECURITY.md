@@ -24,5 +24,5 @@ If you find a security issue, please report it privately:
 
 - `config.js` holds your Jellyfin credentials — secrets are encrypted at rest (`enc:` values), but the file still grants access to your server, so never share it
 - The app connects to your local Jellyfin server over HTTP/HTTPS
-- The Unix socket at `/tmp/mpv-ipc.sock` (macOS) or `$XDG_RUNTIME_DIR/mpv-ipc.sock` (Linux, user-private) — set `ipcSocketPath` to customize
+- The IPC socket is per config (`/tmp/mpv-ipc-<config>.sock` on macOS, `$XDG_RUNTIME_DIR/mpv-ipc-<config>.sock` on Linux, user-private) — set `ipcSocketPath` to customize
 - The app is not sandboxed (it spawns child processes and connects to network)

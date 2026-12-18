@@ -29,7 +29,9 @@ module.exports = {
     // use your access token instead.
     // apiKey: 'your-api-key-here',
 
-    // IPC socket path (optional — defaults to $XDG_RUNTIME_DIR/mpv-ipc.sock on Linux, /tmp/mpv-ipc.sock on macOS, \\.\pipe\mpv-ipc on Windows)
+    // IPC socket path (optional — defaults per config: $XDG_RUNTIME_DIR/mpv-ipc-<config>.sock on Linux,
+    // /tmp/mpv-ipc-<config>.sock on macOS, \\.\pipe\mpv-ipc-<config> on Windows, where <config> is the
+    // config file's base name. Per-config so two configs can run at once safely.)
     // ipcSocketPath: '/tmp/mpv-ipc.sock'
 
     // Multi-config support: create multiple config files (e.g., config.work.js, config.personal.js)

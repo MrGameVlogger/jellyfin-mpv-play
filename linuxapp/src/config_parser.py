@@ -139,9 +139,15 @@ def _save_settings(settings):
         json.dump(settings, f, indent=2)
 
 
-def default_ipc_socket_path():
+def default_ipc_socket_path(config_name=None):
+    """Default IPC socket for the given config. Per-config like the shim's own
+    default: two configs must never share a socket (the shim's startup reaper
+    would quit the other config's live mpv). Mirrors Node's
+    basename(file, extname(file))."""
+    name = config_name or selected_config_file_name()
+    base = os.path.splitext(os.path.basename(name))[0]
     xdg = os.environ.get("XDG_RUNTIME_DIR", "/tmp")
-    return os.path.join(xdg, "mpv-ipc.sock")
+    return os.path.join(xdg, f"mpv-ipc-{base}.sock")
 
 
 def default_mpv_path():

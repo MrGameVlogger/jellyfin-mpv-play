@@ -33,6 +33,7 @@ const configFile =
     process.env.JELLYFIN_MPV_CONFIG ||
     args.find((a) => !a.startsWith('--')) ||
     'config.js';
+const configBase = path.basename(configFile, path.extname(configFile));
 const configPath = path.isAbsolute(configFile)
     ? configFile
     : path.join(__dirname, configFile);
@@ -96,10 +97,13 @@ const CONFIG = {
     ipcSocketPath:
         userConfig.ipcSocketPath ||
         (process.platform === 'win32'
-            ? '\\\\.\\pipe\\mpv-ipc'
+            ? `\\\\.\\pipe\\mpv-ipc-${configBase}`
             : process.env.XDG_RUNTIME_DIR
-              ? path.join(process.env.XDG_RUNTIME_DIR, 'mpv-ipc.sock')
-              : '/tmp/mpv-ipc.sock'),
+              ? path.join(
+                    process.env.XDG_RUNTIME_DIR,
+                    `mpv-ipc-${configBase}.sock`,
+                )
+              : `/tmp/mpv-ipc-${configBase}.sock`),
     mpvLoadDelayMs: 100,
     fullscreen: userConfig.fullscreen || false,
     autoClose: userConfig.autoClose || false,
@@ -127,7 +131,6 @@ if (args.includes('--headless')) {
 if (CONFIG.headless) {
     const logDir = path.join(__dirname, 'data');
     if (!fs.existsSync(logDir)) fs.mkdirSync(logDir, { recursive: true });
-    const configBase = path.basename(configFile, path.extname(configFile));
     const allowDuplicates = args.includes('--allow-duplicates');
 
     // Determine log file name
@@ -866,7 +869,7 @@ let oscSeekTimeout = null;
 function generateOrLoadDeviceId() {
     // Per-config id file so multiple configs don't share one device id (which would
     // make them share tokens and playback positions).
-    const configBase = path.basename(configFile, path.extname(configFile));
+    // configBase is the module-level per-config base (also keys the IPC socket)
     const idFile = path.join(__dirname, 'data', `.device-id-${configBase}`);
     const legacyIdFile = path.join(__dirname, 'data', '.device-id');
     try {
@@ -3044,6 +3047,13 @@ function connectToMpvIpc(gen) {
                 if (pendingStreamUrl && gen === playbackGeneration) {
                     log('info', 'ipc', '📡 Loading playlist into MPV...');
                     await fetchItemInfoBatch(playQueue);
+                    // Stale-async guard: a Play command can supersede this loader
+                    // while the info fetch is in flight (it takes the loadNewQueue
+                    // path once IPC is up). Without this re-check the append below
+                    // duplicates the queue loadNewQueue just installed.
+                    if (!pendingStreamUrl || gen !== playbackGeneration) {
+                        return;
+                    }
                     // One titled M3U instead of N raw URLs: the stock OSC playlist
                     // then shows episode/movie names instead of stream URLs.
                     sendMpvCommand('loadlist', [
@@ -3522,6 +3532,9 @@ function stopProgressPoll() {
 
 function handleMpvEvent(event) {
     if (event.event === 'file-loaded') {
+        // A new file is a new intent: a stale isUnwatchedQuit (quit command
+        // lost because the IPC dropped) must not mark THIS item unwatched.
+        isUnwatchedQuit = false;
         if (queueLoadCounter > 0) {
             queueLoadCounter--;
             if (queueLoadCounter === 0) {
@@ -3654,12 +3667,6 @@ function handleMpvEvent(event) {
     ) {
         volumeLevel = Math.round(event.data);
         return;
-    }
-
-    if (event.event === 'file-loaded') {
-        // A new file is a new intent: a stale isUnwatchedQuit (quit command
-        // lost because the IPC dropped) must not mark THIS item unwatched.
-        isUnwatchedQuit = false;
     }
 
     if (event.event === 'property-change' && event.name === 'aid') {

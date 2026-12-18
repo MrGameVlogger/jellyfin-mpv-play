@@ -206,6 +206,34 @@ test('every platform settings window manages every documented config key', () =>
     }
 });
 
+test('default IPC socket is derived per-config in every implementation', () => {
+    // Two configs must never share a socket: the shim's startup reaper quits
+    // whatever mpv is on it (the audit found a fixed default that let one
+    // config's boot kill another's live player). The shim and all three platform
+    // apps compute the default independently, so pin the derivation everywhere.
+    const impls = {
+        'shim.js': fs.readFileSync('shim.js', 'utf8'),
+        'macapp/Sources/ConfigParser.swift': fs.readFileSync(
+            'macapp/Sources/ConfigParser.swift',
+            'utf8',
+        ),
+        'linuxapp/src/config_parser.py': fs.readFileSync(
+            'linuxapp/src/config_parser.py',
+            'utf8',
+        ),
+        'winapp/Core/NodeProcessManager.cs': fs.readFileSync(
+            'winapp/Core/NodeProcessManager.cs',
+            'utf8',
+        ),
+    };
+    for (const [file, text] of Object.entries(impls)) {
+        assert(
+            text.includes('mpv-ipc-'),
+            `${file} must derive the default IPC socket per config (mpv-ipc-<base>)`,
+        );
+    }
+});
+
 test('settings windows implement the secret round-trip rule', () => {
     // The Windows test campaign found macOS re-encrypting stored enc: tokens on
     // save (double prefix, unparseable, 401 loop). The rule: decrypt on load,
