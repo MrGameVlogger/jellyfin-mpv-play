@@ -2,6 +2,7 @@
 *.vbs text eol=crlf
 *.sh text eol=lf
 *.js text eol=lf
+*.mjs text eol=lf
 *.json text eol=lf
 *.md text eol=lf
 *.swift text eol=lf

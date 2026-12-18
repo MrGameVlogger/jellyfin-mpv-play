@@ -619,3 +619,18 @@ test('e2e logs the test-user identity only through redact()', () => {
         );
     }
 });
+
+test('.gitattributes pins LF for every extension the formatter checks', () => {
+    // Windows checkouts convert line endings for files with no eol rule, and
+    // prettier --check then fails on the EOL alone - the verdict is only
+    // machine-stable when every formatted extension has an explicit rule.
+    // *.js had one while *.mjs did not, which made the check pass on macOS and
+    // fail on Windows for the same commit.
+    const attrs = fs.readFileSync('.gitattributes', 'utf8');
+    for (const ext of ['js', 'mjs', 'json', 'md', 'yml']) {
+        assert(
+            new RegExp(`\\*\\.${ext} text eol=lf`).test(attrs),
+            `*.${ext} must have an explicit eol=lf rule in .gitattributes`,
+        );
+    }
+});
