@@ -58,7 +58,7 @@ if not exist "%SCRIPT_DIR%\shim.js" (
 :: Resolve MPV path: prefer configured mpvPath, fall back to PATH
 set "MPV_PATH="
 set "MPV_CONFIG="
-for /f "usebackq delims=" %%P in (`"%NODE_BIN%" -e "try { const c=require(process.argv[1]); process.stdout.write(c.mpvPath||''); } catch(e) { process.exit(2) }" "%CONFIG_FILE%" 2^>nul`) do set "MPV_CONFIG=%%P"
+for /f "usebackq delims=" %%P in (`^""%NODE_BIN%" -e "try { const c=require(process.argv[1]); process.stdout.write(c.mpvPath||''); } catch(e) { process.exit(2) }" "%CONFIG_FILE%" 2^>nul^"`) do set "MPV_CONFIG=%%P"
 
 if defined MPV_CONFIG (
     if exist "%MPV_CONFIG%" (
