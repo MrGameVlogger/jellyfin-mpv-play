@@ -487,6 +487,13 @@ test('regression guards for verified mpv and Jellyfin semantics', () => {
         /ownsLock = false/.test(shim) && /if \(ownsLock\)/.test(shim),
         "a duplicate instance must not overwrite the running owner's lock",
     );
+    // An aborted Play must re-anchor reporting to the still-playing previous
+    // item instead of leaving a dead session (audit F-5).
+    assert(
+        /abortToPrevious\(\);/.test(shim) &&
+            /reportPlaybackStart\(previousItemId\)/.test(shim),
+        'loadNewQueue aborts must re-anchor reporting to the previous item',
+    );
 
     // "Quit and Mark Unwatched" must DELETE user data AFTER the stop report —
     // Jellyfin's stop handler writes UserData, so a racing fire-and-forget delete

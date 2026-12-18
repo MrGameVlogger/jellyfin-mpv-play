@@ -74,6 +74,15 @@ Features, bugs, and improvements planned for Jellyfin MPV Play.
 
 ---
 
+## Known issues
+
+- Behavioral coverage still e2e-only for two paths: a non-playable item into
+  `loadNewQueue` (the abort re-anchor under live playback) and two rapid Play
+  commands (queueLoadGeneration supersession). The generation guards are
+  source-pinned and the decryptConfigValue runtime is covered by
+  tests/shim-runtime.test.mjs; the interleavings themselves need a live
+  server (`npm run test:e2e`).
+
 ## Not Our Bug
 
 ### JP subtitle freeze
