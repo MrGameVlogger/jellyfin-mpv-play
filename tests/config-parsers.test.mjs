@@ -61,13 +61,18 @@ src = open('linuxapp/src/config_parser.py', encoding='utf-8').read()
 mod = types.ModuleType('cp'); exec(compile(src, 'cp', 'exec'), mod.__dict__)
 mode = sys.argv[1] if len(sys.argv) > 1 else 'extract'
 if mode == 'extract':
-    sys.stdout.write(mod.extract_value(sys.stdin.read(), 'v'))
+    out = mod.extract_value(sys.stdin.read(), 'v')
 elif mode == 'strip':
-    sys.stdout.write(mod.strip_comments(sys.stdin.read()))
+    out = mod.strip_comments(sys.stdin.read())
 elif mode == 'escape':
-    sys.stdout.write(mod.escape_config_value(sys.stdin.read()))
+    out = mod.escape_config_value(sys.stdin.read())
 elif mode == 'split':
-    sys.stdout.write('\\n'.join(mod.split_config_array(sys.stdin.read())))
+    out = '\\n'.join(mod.split_config_array(sys.stdin.read()))
+else:
+    out = ''
+# Bytes, never text-mode stdout: on Windows text mode translates \\n to
+# \\r\\n and the joined items compared one byte off (windows-app failure).
+sys.stdout.buffer.write(out.encode('utf-8'))
 `;
 
 let python = null;
