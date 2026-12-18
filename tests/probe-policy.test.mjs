@@ -41,10 +41,20 @@ function startFakes(specs, records) {
         assert.ok(spec, `no fake probe spec for ${name}`);
         const record = { path: name, killed: false };
         records.push(record);
+        let settleHang = null;
         return {
             done:
                 spec.kind === 'hang'
-                    ? new Promise(() => {})
+                    ? new Promise((resolve) => {
+                          // A killed probe settles like a real process whose
+                          // kill delivers an exit. A never-settling placeholder
+                          // leaves a promise pending forever, which node:test
+                          // reports as a runner-level error once the loop
+                          // drains (seen on the Windows CI runner: 'Promise
+                          // resolution is still pending but the event loop has
+                          // already resolved').
+                          settleHang = () => resolve(false);
+                      })
                     : new Promise((resolve) =>
                           setTimeout(
                               () => resolve(spec.kind === 'ok'),
@@ -53,6 +63,7 @@ function startFakes(specs, records) {
                       ),
             kill: () => {
                 record.killed = true;
+                if (settleHang) settleHang();
             },
         };
     };
