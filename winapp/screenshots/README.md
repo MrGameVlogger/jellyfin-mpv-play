@@ -24,6 +24,14 @@ Per the review thread: strip this folder in the final cleanup before merge.
 - The Settings menu label ends with a Unicode ellipsis (U+2026), not a period - automation must prefix-match or it silently fails.
 - Windows parked a minimized window at (-32000,-32000) with a stale UIA rect after a live DPI switch; `ShowWindow(SW_RESTORE)` plus `GetWindowRect` fixes both.
 
+## 200%
+
+- bout.png - About window: dark-mode logo correct at 200%.
+- settings.png - App Settings: accent headers, uncut Test Connection and Choose labels, scroll gap, accent Save, no clipped controls.
+- 	ray-menu.png - Tray menu at 200%.
+- wizard.png - Setup wizard spacing at 200%: no clipped controls, accent CTA label intact.
+- scaling-context.png - Machine-state evidence: Windows Display settings showing Scale 200%, HDR on, 3840x2160.
+
 ## Pending
 
-The 200% set from the human scaling pass.
+None. All three scalings complete; the campaign is ready for maintainer review.
