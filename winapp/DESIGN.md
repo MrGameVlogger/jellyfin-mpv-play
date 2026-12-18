@@ -177,7 +177,7 @@ Intro skipping radio mapping matches the other apps: Auto-skip sets `autoSkipInt
 
 ### Secret round-trip rule
 
-The macOS Settings window has a defect: it loads `enc:` ciphertext into the password field and re-encrypts it on save, corrupting the value. The Windows app must not copy this.
+All three platform settings windows (macOS, Linux, Windows) follow one rule for secret fields. The macOS window originally re-encrypted whatever the field held, which corrupted stored `enc:` tokens on save-without-retype; the rule was defined here during the Windows port and then adopted everywhere.
 
 - On load, values starting with `enc:` are decrypted for display (the Fernet key derives from the machine identity, same as the shim). A failed decrypt shows an empty field and the stored token is kept aside.
 - On save, a field whose value is unchanged from load keeps its stored token verbatim. A changed value is encrypted fresh. An empty field keeps the stored value: a token that failed to decrypt (config moved between machines) is preserved, never erased. The required-field validation for the password allows this case.

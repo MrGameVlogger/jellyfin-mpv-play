@@ -145,3 +145,49 @@ test('Windows Settings window manages every documented config key', () => {
     );
   }
 });
+
+test('every platform settings window manages every documented config key', () => {
+  const panels = {
+    'macapp/Sources/PreferencesWindowController.swift':
+      fs.readFileSync('macapp/Sources/PreferencesWindowController.swift', 'utf8'),
+    'linuxapp/src/preferences.py':
+      fs.readFileSync('linuxapp/src/preferences.py', 'utf8'),
+    'winapp/Windows/SettingsWindow.xaml.cs':
+      fs.readFileSync('winapp/Windows/SettingsWindow.xaml.cs', 'utf8')
+  };
+
+  const managedKeys = [
+    'serverUrl', 'username', 'password', 'apiKey', 'mpvPath', 'deviceName',
+    'deviceId', 'ipcSocketPath', 'mpvFlags', 'fullscreen', 'autoClose',
+    'headless', 'autoSkipIntros', 'disableSkipIntro', 'verbose',
+    'wsPresenceSocket'
+  ];
+
+  for (const [file, text] of Object.entries(panels)) {
+    for (const key of managedKeys) {
+      assert(
+        text.includes(`"${key}"`) || text.includes(`'${key}'`),
+        `${file} must manage the "${key}" config key`
+      );
+    }
+  }
+});
+
+test('settings windows implement the secret round-trip rule', () => {
+  // The Windows test campaign found macOS re-encrypting stored enc: tokens on
+  // save (double prefix, unparseable, 401 loop). The rule: decrypt on load,
+  // re-emit the stored token when the field is untouched or empty, encrypt
+  // fresh only when the value changed. Every platform settings window must
+  // follow it.
+  const mac = fs.readFileSync('macapp/Sources/PreferencesWindowController.swift', 'utf8');
+  assert(mac.includes('decryptValue'), 'macOS settings must decrypt enc: values on load');
+  assert(mac.includes('storedPassword'), 'macOS settings must keep the stored secret for re-emission');
+
+  const linux = fs.readFileSync('linuxapp/src/preferences.py', 'utf8');
+  assert(linux.includes('decrypt_value'), 'Linux settings must decrypt enc: values on load');
+  assert(linux.includes('_stored_password'), 'Linux settings must keep the stored secret for re-emission');
+
+  const win = fs.readFileSync('winapp/Windows/SettingsWindow.xaml.cs', 'utf8');
+  assert(win.includes('NormalizeToken') || win.includes('_passwordStored'),
+    'Windows settings must keep the stored secret for re-emission');
+});

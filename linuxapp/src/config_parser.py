@@ -1,6 +1,7 @@
 """Config.js parsing, writing, and path utilities.
 Port of macapp/Sources/ConfigParser.swift for Linux/GTK.
 """
+
 import os
 import re
 import json
@@ -23,6 +24,7 @@ APP_NAME = "JellyfinMpvPlay"
 # filesystem access (backups, other users). Use full-disk encryption for
 # real protection against an attacker with physical access.
 
+
 def _derive_fernet_key() -> bytes:
     """Derive a 32-byte Fernet key from machine identity using PBKDF2."""
     material = f"{socket.gethostname()}:{getpass.getuser()}:jf-mpv-play".encode("utf-8")
@@ -36,6 +38,7 @@ def encrypt_value(plaintext: str) -> str:
     if not plaintext:
         return plaintext
     from cryptography.fernet import Fernet
+
     f = Fernet(_derive_fernet_key())
     encrypted = f.encrypt(plaintext.encode("utf-8"))
     return "enc:" + encrypted.decode("ascii")
@@ -48,20 +51,35 @@ def get_fernet():
     as a sanitizer (it can't see through function boundaries).
     """
     from cryptography.fernet import Fernet
+
     return Fernet(_derive_fernet_key())
+
+
+def normalize_secret(value: str) -> str:
+    """Collapse a doubled enc: prefix (early winapp builds wrote one) back to a
+    single prefix. Plain values pass through, so this is safe for any field."""
+    if not value.startswith("enc:"):
+        return value
+    body = value[4:]
+    while body.startswith("enc:"):
+        body = body[4:]
+    return "enc:" + body
 
 
 def decrypt_value(value: str) -> str:
     """Decrypt a sensitive string read from config.js.
 
     Values without the 'enc:' prefix are returned as-is (backward compatible).
+    Doubled enc: prefixes (written by early winapp builds) are healed first,
+    matching shim.js's decryptConfigValue.
     """
     if not value or not isinstance(value, str) or not value.startswith("enc:"):
         return value
     try:
         from cryptography.fernet import Fernet
+
         f = Fernet(_derive_fernet_key())
-        decrypted = f.decrypt(value[4:].encode("ascii"))
+        decrypted = f.decrypt(normalize_secret(value)[4:].encode("ascii"))
         return decrypted.decode("utf-8")
     except Exception:
         return value
@@ -69,7 +87,9 @@ def decrypt_value(value: str) -> str:
 
 def app_support_dir():
     """Returns the app data directory (equivalent to macOS Application Support)."""
-    base = os.environ.get("XDG_DATA_HOME", os.path.join(os.path.expanduser("~"), ".local", "share"))
+    base = os.environ.get(
+        "XDG_DATA_HOME", os.path.join(os.path.expanduser("~"), ".local", "share")
+    )
     d = os.path.join(base, APP_NAME)
     os.makedirs(d, exist_ok=True)
     return d
@@ -133,9 +153,9 @@ def strip_comments(text: str) -> str:
         if stripped.startswith("//"):
             continue
         # Trailing comments: only when preceded by whitespace (so https:// survives)
-        m = re.search(r'\s//.*$', line)
+        m = re.search(r"\s//.*$", line)
         if m:
-            line = line[:m.start()]
+            line = line[: m.start()]
         result.append(line)
     return "\n".join(result)
 
@@ -143,14 +163,14 @@ def strip_comments(text: str) -> str:
 def extract_value(text: str, key: str) -> str:
     """Extracts a config value by key. Handles strings, arrays, booleans, numbers."""
     stripped = strip_comments(text)
-    anchor = r'(?<![A-Za-z0-9_])' + re.escape(key) + r':'
-    m = re.search(anchor + r'\s*(.*)', stripped)
+    anchor = r"(?<![A-Za-z0-9_])" + re.escape(key) + r":"
+    m = re.search(anchor + r"\s*(.*)", stripped)
     if not m:
         return ""
     rest = m.group(1).strip()
 
     # String array
-    arr_m = re.match(r'\[(.*?)\]', rest)
+    arr_m = re.match(r"\[(.*?)\]", rest)
     if arr_m:
         items = re.findall(r"['\"]([^'\"]*)['\"]", arr_m.group(1))
         return '", "'.join(items)
@@ -167,7 +187,7 @@ def extract_value(text: str, key: str) -> str:
         return "false"
 
     # Number
-    num_m = re.match(r'(\d+)', rest)
+    num_m = re.match(r"(\d+)", rest)
     if num_m:
         return num_m.group(1)
 
@@ -199,11 +219,13 @@ def escape_config_value(s: str) -> str:
 
 def line_key(line: str) -> Optional[str]:
     """Returns the config key for a line like '    serverUrl: ...' or None."""
-    m = re.match(r'^([A-Za-z_][A-Za-z0-9_]*):', line.strip())
+    m = re.match(r"^([A-Za-z_][A-Za-z0-9_]*):", line.strip())
     return m.group(1) if m else None
 
 
-def build_config(managed_keys: set, managed_lines: list, existing: Optional[str] = None) -> str:
+def build_config(
+    managed_keys: set, managed_lines: list, existing: Optional[str] = None
+) -> str:
     """Builds a config.js body, preserving unmanaged lines and comments.
 
     managed_keys: set of key names the UI owns.
@@ -230,7 +252,9 @@ def build_config(managed_keys: set, managed_lines: list, existing: Optional[str]
     return "\n".join(out) + "\n"
 
 
-def test_connection(server_url, username, password, device_id="test-device", device_name="Setup"):
+def test_connection(
+    server_url, username, password, device_id="test-device", device_name="Setup"
+):
     """Tests Jellyfin connection. Returns (success, message)."""
     url = server_url.strip().rstrip("/")
     if not url.startswith("http://") and not url.startswith("https://"):
@@ -268,7 +292,8 @@ def list_config_files():
     if not os.path.isdir(d):
         return ["config.js"]
     files = [
-        f for f in os.listdir(d)
+        f
+        for f in os.listdir(d)
         if f == "config.js" or (f.startswith("config.") and f.endswith(".js"))
     ]
     return sorted(files) if files else ["config.js"]
