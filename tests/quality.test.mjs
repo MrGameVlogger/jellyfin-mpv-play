@@ -797,6 +797,26 @@ test('prettier ignores every build output a test run leaves behind', () => {
     }
 });
 
+test('the duplicate-instance dialog names what its buttons do', () => {
+    // Windows cannot label MessageBox buttons, so the message must carry the
+    // legend; macOS/Linux dialogs already name theirs (Stop / Continue). The
+    // old "What would you like to do?" with bare Yes/No left the choice
+    // unanswerable (reported by the user during the v1.19.1 round).
+    const shim = fs.readFileSync('shim.js', 'utf8');
+    assert(
+        !shim.includes('What would you like to do?'),
+        'the duplicate-instance dialog must not ask an open question over unlabeled buttons',
+    );
+    assert(
+        shim.includes('Run this instance alongside it anyway?'),
+        'the dialog must ask the actual question (run alongside, or exit)',
+    );
+    assert(
+        shim.includes('Yes = run both instances'),
+        'the Windows dialog must spell out what Yes and No do',
+    );
+});
+
 test('.gitattributes pins LF for every extension the formatter checks', () => {
     // Windows checkouts convert line endings for files with no eol rule, and
     // prettier --check then fails on the EOL alone - the verdict is only
