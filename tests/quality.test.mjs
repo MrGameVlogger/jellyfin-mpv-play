@@ -803,7 +803,14 @@ test('an upgrade preserves the Start with Windows setting', () => {
     // preference. The installer captures the value before install and restores
     // it after, re-pointed at this install's exe. Layout-proof views again.
     const t = (x) => x.replace(/\s+/g, '');
-    const iss = t(fs.readFileSync('winapp/installer.iss', 'utf8'));
+    // Comments stripped too - but only Inno comment LINES (`;`-prefixed):
+    // a semicolon also terminates every Pascal statement, so stripping from
+    // any `;` would destroy the shapes themselves.
+    const iss = t(
+        fs
+            .readFileSync('winapp/installer.iss', 'utf8')
+            .replace(/^[ \t]*;[^\n]*/gm, ' '),
+    );
     assert(
         iss.includes('InitializeSetup():Boolean;') &&
             iss.includes(
@@ -818,6 +825,19 @@ test('an upgrade preserves the Start with Windows setting', () => {
             iss.includes('RegWriteStringValue(') &&
             iss.includes('JellyfinMpvPlay.exe'),
         'the installer must restore the captured value after install (#517)',
+    );
+    // The uninstall cleanup must survive the restore logic: a tray-created
+    // value must not outlive the app, and the restore never fires on
+    // uninstall (it is install-step-gated).
+    assert(
+        /ValueType:none;ValueName:"JellyfinMpvPlay";Flags:uninsdeletevalue/.test(
+            iss,
+        ),
+        'the delete-only registry entry must keep the uninstall cleanup (#473)',
+    );
+    assert(
+        iss.includes('Flags:uncheckeddontinheritcheck'),
+        'the startupicon task must not inherit its check state (a remembered task must not resurrect a setting the user turned off)',
     );
 });
 
