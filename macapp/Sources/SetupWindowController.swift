@@ -391,14 +391,29 @@ class SetupWindowController: NSWindowController, NSWindowDelegate {
         // Empty deviceId is valid: shim.js generates a unique per-config id.
         let id = deviceIdField?.stringValue ?? ""
 
-        // Only the fields the wizard actually edits are managed here — everything
+        // A failed encryption must not write an empty secret: abort the save.
+        guard let encPass = ConfigParser.encryptValue(pass) else {
+            let alert = NSAlert()
+            alert.messageText = "Failed to encrypt password"
+            alert.informativeText = "Nothing was written. Try saving again."
+            alert.alertStyle = .warning
+            alert.addButton(withTitle: "OK")
+            if let window = window {
+                alert.beginSheetModal(for: window)
+            } else {
+                alert.runModal()
+            }
+            return
+        }
+
+        // Only the fields the wizard actually edits are managed here - everything
         // else (mpvFlags arrays, ipcSocketPath, booleans, comments, user-added keys)
         // passes through verbatim from the existing config.
         let managedKeys = ["serverUrl", "username", "password", "mpvPath", "deviceName", "deviceId"]
         let lines: [String] = [
             "    serverUrl: '\(ConfigParser.escapeConfigValue(server))',",
             "    username: '\(ConfigParser.escapeConfigValue(user))',",
-            "    password: '\(ConfigParser.encryptValue(pass))',",
+            "    password: '\(encPass)',",
             "    mpvPath: '\(ConfigParser.escapeConfigValue(mpv))',",
             "    deviceName: '\(ConfigParser.escapeConfigValue(name))',",
             "    deviceId: '\(ConfigParser.escapeConfigValue(id))',",
