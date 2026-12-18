@@ -202,7 +202,7 @@ jobs:
         shell: pwsh
         run: |
           $ver = "${{ needs.get-version.outputs.version }}"
-          $name = "JellyfinMPVPlay-Windows-v$ver"
+          $name = "JellyfinMPVPlay-Windows-Headless-v$ver"
           New-Item -ItemType Directory -Force -Path "$name/node" | Out-Null
 
           Expand-Archive -Path "${{ env.NODE_ZIP }}" -DestinationPath .node-cache -Force
@@ -342,7 +342,7 @@ jobs:
           fi
 
           # Prepend Downloads table
-          DOWNLOADS="### Downloads\n| Platform | File |\n|----------|------|\n| macOS | \`JellyfinMPVPlay-macOS-v${VERSION}.zip\` |\n| Linux (tray app, x86_64) | \`JellyfinMPVPlay-Linux-Tray-x86_64-v${VERSION}.tar.gz\` |\n| Linux (tray app, arm64) | \`JellyfinMPVPlay-Linux-Tray-arm64-v${VERSION}.tar.gz\` |\n| Linux (headless) | \`JellyfinMPVPlay-Linux-Headless-v${VERSION}.tar.gz\` |\n| Windows (tray app) | \`JellyfinMPVPlay-Windows-Tray-v${VERSION}.zip\` |\n| Windows (tray app, installer) | \`JellyfinMPVPlay-Windows-Tray-Setup-v${VERSION}.exe\` |\n| Windows (CLI) | \`JellyfinMPVPlay-Windows-v${VERSION}.zip\` |\n"
+          DOWNLOADS="### Downloads\n| Platform | File |\n|----------|------|\n| macOS | \`JellyfinMPVPlay-macOS-v${VERSION}.zip\` |\n| Linux (tray app, x86_64) | \`JellyfinMPVPlay-Linux-Tray-x86_64-v${VERSION}.tar.gz\` |\n| Linux (tray app, arm64) | \`JellyfinMPVPlay-Linux-Tray-arm64-v${VERSION}.tar.gz\` |\n| Linux (headless) | \`JellyfinMPVPlay-Linux-Headless-v${VERSION}.tar.gz\` |\n| Windows (tray app) | \`JellyfinMPVPlay-Windows-Tray-v${VERSION}.zip\` |\n| Windows (tray app, installer) | \`JellyfinMPVPlay-Windows-Tray-Setup-v${VERSION}.exe\` |\n| Windows (headless, CLI) | \`JellyfinMPVPlay-Windows-Headless-v${VERSION}.zip\` |\n"
           echo -e "$DOWNLOADS" > /tmp/downloads.md
           cat notes.md >> /tmp/downloads.md
           mv /tmp/downloads.md notes.md
@@ -359,7 +359,7 @@ jobs:
             echo ""
             echo "**Windows (tray app):** Extract, run \`JellyfinMpvPlay.exe\`. The setup wizard will guide you. The installer variant adds Start Menu shortcuts."
           echo ""
-          echo "**Windows (CLI):** Extract, edit \`config.js\`, run \`launch.bat\`."
+          echo "**Windows (CLI / headless):** Extract, edit \`config.js\`, run \`launch.bat\`."
             echo ""
             echo "All bundles include their own Node.js runtime. Only [MPV Player](https://mpv.io/installation/) is required."
             echo ""
