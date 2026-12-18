@@ -238,6 +238,36 @@ enum ConfigParser {
             .joined(separator: "\n")
     }
 
+    // Per-character true where text is OUTSIDE a string literal. Anchor
+    // scanning must not see key mentions inside values ('see v: 1' must not
+    // shadow the real v: key) - same quote machine as stripComments.
+    private static func outsideQuoteMask(_ text: String) -> [Bool] {
+        let chars = Array(text)
+        var mask = [Bool](repeating: true, count: chars.count)
+        var quote: Character? = nil
+        var i = 0
+        while i < chars.count {
+            let ch = chars[i]
+            if let q = quote {
+                mask[i] = false
+                if ch == "\\", i + 1 < chars.count {
+                    mask[i + 1] = false
+                    i += 2
+                    continue
+                }
+                if ch == q { quote = nil }
+                i += 1
+                continue
+            }
+            if ch == "'" || ch == "\"" {
+                quote = ch
+                mask[i] = false
+            }
+            i += 1
+        }
+        return mask
+    }
+
     static func extractValue(from content: String, key: String) -> String {
         let stripped = stripComments(from: content)
         let escapedKey = NSRegularExpression.escapedPattern(for: key)
@@ -250,7 +280,12 @@ enum ConfigParser {
         var rest = ""
         if let anchorRegex = try? NSRegularExpression(pattern: anchored) {
             let whole = NSRange(stripped.startIndex..., in: stripped)
+            let mask = outsideQuoteMask(stripped)
+            // Anchors inside string literals are ignored (a key mention in a
+            // later value must not shadow the real key); the value must start
+            // on the key's own line (every writer emits one line per key).
             let matches = anchorRegex.matches(in: stripped, range: whole)
+                .filter { $0.range.location < mask.count && mask[$0.range.location] }
             if let last = matches.last {
                 let tailStart = last.range.upperBound
                 let tailText = String(stripped[Range(NSRange(location: tailStart, length: whole.length - tailStart), in: stripped)!])

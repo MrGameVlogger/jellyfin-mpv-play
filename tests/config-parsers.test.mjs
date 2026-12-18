@@ -189,6 +189,21 @@ const ROUNDTRIP_CASES = [
     ],
     ["v: 'x',\nv: 1,", '1', 'the LAST key wins regardless of its value form'],
     [
+        "v: 'real',\nnote: 'see v: 1',",
+        'real',
+        'a key mention inside a later string value must not shadow the real key (#505)',
+    ],
+    [
+        "note: 'see v: 1',\nv: 'real',",
+        'real',
+        'the same in the other ordering (the mention is never an anchor)',
+    ],
+    [
+        "v:\n'x',",
+        '',
+        'the value must start on the key line (single-line values; every writer emits one line per key)',
+    ],
+    [
         'v: https://demo.example.com',
         'https://demo.example.com',
         'an unquoted URL survives extraction (extract level)',
