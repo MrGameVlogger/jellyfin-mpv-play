@@ -306,9 +306,10 @@ class SetupWindowController: NSWindowController, NSWindowDelegate {
             }
             serverField.stringValue = url
         }
-        if currentStep == 2 && (usernameField.stringValue.isEmpty || passwordField.stringValue.isEmpty) {
-            if usernameField.stringValue.isEmpty { shakeField(usernameField) }
-            if passwordField.stringValue.isEmpty { shakeField(passwordField) }
+        // Username is required; the password may be empty for passwordless
+        // Jellyfin accounts.
+        if currentStep == 2 && usernameField.stringValue.isEmpty {
+            shakeField(usernameField)
             return
         }
 

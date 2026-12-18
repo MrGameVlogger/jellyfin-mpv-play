@@ -550,12 +550,9 @@ class PreferencesWindow(Gtk.Window):
         password = self.password_entry.get_text()
         # A password is required unless the config already carries one we could
         # not decrypt: that token is kept as-is rather than erased.
-        if (
-            not server_url
-            or not username
-            or (not password and not self._stored_password)
-        ):
-            self._show_error_dialog("Server URL, Username, and Password are required.")
+        # The password may be empty: Jellyfin accounts can be passwordless.
+        if not server_url or not username:
+            self._show_error_dialog("Server URL and Username are required.")
             return
 
         managed = set(MANAGED_KEYS)
@@ -577,8 +574,11 @@ class PreferencesWindow(Gtk.Window):
             lines.append(
                 f"    password: 'enc:{get_fernet().encrypt(password.encode()).decode()}',"
             )
-        else:
+        elif self._stored_password:
             managed.discard("password")
+        else:
+            # Passwordless account with nothing stored: explicit empty value.
+            lines.append("    password: '',")
 
         api_key = self.api_key_entry.get_text().strip()
         if api_key and not (api_key == self._api_key_plain and self._stored_api_key):

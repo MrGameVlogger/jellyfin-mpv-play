@@ -200,14 +200,12 @@ public partial class SettingsWindow : Window
         string serverUrl = NormalizeServerUrl(ServerUrlBox.Text);
         string username = UsernameBox.Text.Trim();
         string password = PasswordValue();
-        // A password is required unless the config already carries one we could
-        // not decrypt (e.g. the config moved between machines): that token is
-        // kept as-is rather than erased.
-        if (serverUrl.Length == 0 || username.Length == 0 ||
-            (password.Length == 0 && _passwordStored.Length == 0))
+        // The password may be empty: Jellyfin accounts can be passwordless (and
+        // an untouched field keeps any stored token rather than erasing it).
+        if (serverUrl.Length == 0 || username.Length == 0)
         {
             MessageBox.Show(this,
-                "Server URL, Username, and Password are required.",
+                "Server URL and Username are required.",
                 "Missing required fields",
                 MessageBoxButton.OK, MessageBoxImage.Warning);
             return;

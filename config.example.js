@@ -5,7 +5,7 @@ module.exports = {
     // Your Jellyfin username
     username: '',
 
-    // Your Jellyfin password
+    // Your Jellyfin password (leave empty for passwordless accounts)
     password: '',
 
     // Full path to MPV executable

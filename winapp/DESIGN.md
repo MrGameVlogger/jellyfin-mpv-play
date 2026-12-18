@@ -171,7 +171,7 @@ disableSkipIntro, verbose, wsPresenceSocket
 
 `wsPresenceSocket` is the one option neither existing app exposes. The Windows app adds it, checked by default.
 
-Save validation: `Server URL`, `Username`, and `Password` are required (`Missing required fields` / `Server URL, Username, and Password are required.`). Keys left empty are omitted from the file so shim defaults apply (`apiKey`, `ipcSocketPath`, `deviceId`, `mpvFlags`). Booleans are written lowercase. The write merges with existing lines so comments and unrecognized keys survive.
+Save validation: `Server URL` and `Username` are required (`Missing required fields` / `Server URL and Username are required.`). The password may be empty for passwordless Jellyfin accounts. Keys left empty are omitted from the file so shim defaults apply (`apiKey`, `ipcSocketPath`, `deviceId`, `mpvFlags`). Booleans are written lowercase. The write merges with existing lines so comments and unrecognized keys survive.
 
 Intro skipping radio mapping matches the other apps: Auto-skip sets `autoSkipIntros: true` and `disableSkipIntro: false`; Off sets `disableSkipIntro: true`; Show prompt sets both false.
 

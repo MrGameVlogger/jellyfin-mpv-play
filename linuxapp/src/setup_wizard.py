@@ -449,9 +449,6 @@ class SetupWizardWindow(Gtk.Window):
             ).strip():
                 self._shake(self.username_field)
                 ok = False
-            if not (self.password_field.get_text() if self.password_field else ""):
-                self._shake(self.password_field)
-                ok = False
             if not ok:
                 return
 
@@ -553,8 +550,12 @@ class SetupWizardWindow(Gtk.Window):
         lines = [
             "    serverUrl: '%s'," % e(self._server),
             "    username: '%s'," % e(self._username),
-            "    password: 'enc:%s',"
-            % get_fernet().encrypt(self._password.encode()).decode(),
+            (
+                "    password: '',"
+                if not self._password
+                else "    password: 'enc:%s',"
+                % get_fernet().encrypt(self._password.encode()).decode()
+            ),
             "    mpvPath: '%s'," % e(self._mpv_path),
             "    deviceName: '%s'," % e(self._device_name),
             "    deviceId: '%s'," % e(self._device_id),
