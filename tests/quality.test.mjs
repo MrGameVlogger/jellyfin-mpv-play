@@ -459,6 +459,26 @@ test('regression guards for verified mpv and Jellyfin semantics', () => {
             /qgen !== queueLoadGeneration/.test(shim),
         'loadNewQueue must be superseded by a newer Play (generation check)',
     );
+    // e2e test 40 waits for this marker to prove the two rapid Plays really
+    // interleaved. Marker + wait must exist as a pair: without them the live
+    // test passes vacuously (both Plays simply load in turn and the guard is
+    // never exercised).
+    // The marker must exist at BOTH supersession layers: the handler-level
+    // generation checks cancel two rapid Plays before loadNewQueue is usually
+    // entered (verified live - the loadNewQueue-only marker never fired), so a
+    // marker only at loadNewQueue's windows cannot prove the interleaving.
+    assert(
+        shim.includes(
+            "log('debug', 'queue', 'Queue load superseded by a newer Play')",
+        ) &&
+            shim.includes(
+                "log('debug', 'queue', 'Play command superseded by a newer Play')",
+            ) &&
+            fs
+                .readFileSync('tests/e2e.live.mjs', 'utf8')
+                .includes("'superseded by a newer Play'"),
+        'both supersession layers must log the marker e2e test 40 waits for (and the test must wait for the shared substring)',
+    );
     // The IPC-connect loader must supersede against a loadNewQueue too: that
     // path bumps queueLoadGeneration (not playbackGeneration) and installs its
     // own queue playlist, so a stale post-fetch append would duplicate it.
@@ -475,7 +495,7 @@ test('regression guards for verified mpv and Jellyfin semantics', () => {
     );
     assert(
         /playCommandGeneration/.test(shim) &&
-            /gen !== playCommandGeneration/.test(shim),
+            /playSuperseded\(gen\)/.test(shim),
         'the Play handler must be supersession-guarded (generation check)',
     );
     // Count floors (audit F-2/F-3 completion): existence pins cannot tell one
@@ -490,7 +510,7 @@ test('regression guards for verified mpv and Jellyfin semantics', () => {
         'every navigation path must bump transitionGeneration (bump-count floor: playlist-pos, playNext queue, playNext nextEpisode, NextUp, playPrev queue, playPrev cross-season)',
     );
     assert(
-        (shim.match(/gen !== playCommandGeneration/g) || []).length >= 4,
+        (shim.match(/playSuperseded\(gen\)/g) || []).length >= 4,
         'the Play handler must re-check its generation after each await AND on the rejection path',
     );
     // The instance lock must not trust mtime alone (sleep/wake makes a live

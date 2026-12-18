@@ -23,6 +23,7 @@ public enum ConnectionStatus
 public sealed class NodeProcessManager : IDisposable
 {
     private const int MaxRestarts = 5;
+    private const int ProbeDeadlineMs = 1500;
     private const string StderrPrefix = "STDERR: ";
 
     private readonly SynchronizationContext _sync;
@@ -580,58 +581,167 @@ public sealed class NodeProcessManager : IDisposable
             }
         }
 
-        // Probe every candidate in parallel under one shared deadline.
-        // Sequential probing with a 3s timeout each meant a stack of broken
-        // (or hanging) candidates froze the UI for seconds at startup.
-        var runnable = new System.Collections.Concurrent.ConcurrentDictionary<string, bool>();
-        var probes = new List<Task>();
-        foreach ((string path, _) in candidates)
-        {
-            probes.Add(Task.Run(() =>
-            {
-                if (File.Exists(path) && ProbeNode(path))
-                {
-                    runnable[path] = true;
-                }
-            }));
-        }
-        _ = Task.WaitAll(probes.ToArray(), 1500);
-
+        // Probes run in parallel, but selection is "first success in priority
+        // order": the wait below walks the list bundled > system > newest nvm,
+        // so the first candidate that has succeeded wins immediately - a
+        // hanging probe further down cannot delay it - while a slow bundled
+        // node still beats a quick system node whenever it answers inside the
+        // budget (the documented priority is preserved).
+        //
+        // Deadline semantics (per-candidate vs global): one shared 1.5s budget
+        // for the whole selection, NOT a fresh 3s budget per probe (the
+        // pre-#491 sequential shape). The single deadline keeps startup bounded
+        // no matter how many PATH/nvm candidates exist; the cost is that a
+        // candidate still probing at the deadline loses even if it would have
+        // answered a moment later. That case is no longer silent like #491
+        // (whose group wait could return "node not found" with a runnable node
+        // present): it is logged below, its probe is killed, and selection falls
+        // back to the best COMPLETED success instead of null.
+        long deadline = Environment.TickCount64 + ProbeDeadlineMs;
+        var probes = new List<(string Path, string Kind, NodeProbe Probe)>();
         foreach ((string path, string kind) in candidates)
         {
-            if (runnable.ContainsKey(path))
-            {
-                Log($"Using {kind} node: {path}");
-                return path;
-            }
+            probes.Add((path, kind, File.Exists(path) ? NodeProbe.Start(path) : NodeProbe.Failed));
         }
-        return null;
-    }
 
-    private static bool ProbeNode(string path)
-    {
         try
         {
-            var psi = new ProcessStartInfo
+            for (int i = 0; i < probes.Count; i++)
             {
-                FileName = path,
-                UseShellExecute = false,
-                CreateNoWindow = true,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-            };
-            psi.ArgumentList.Add("--version");
-            using var probe = Process.Start(psi);
-            if (probe == null)
-            {
-                return false;
+                long remaining = deadline - Environment.TickCount64;
+                bool finished = remaining > 0 && probes[i].Probe.Done.Wait((int)remaining);
+                if (!finished)
+                {
+                    // Deadline hit while this candidate was still probing; the
+                    // fallback below decides between the successes that DID
+                    // answer.
+                    break;
+                }
+                if (probes[i].Probe.Succeeded)
+                {
+                    Log($"Using {probes[i].Kind} node: {probes[i].Path}");
+                    return probes[i].Path;
+                }
             }
-            return probe.WaitForExit(3000) && probe.ExitCode == 0;
+
+            // Probes still running here are running AT the deadline (an early
+            // winner already returned above): name them before deciding, so a
+            // "node not found" - or a fallback win - is never silent about the
+            // candidates that never answered.
+            foreach ((string path, _, NodeProbe probe) in probes)
+            {
+                if (!probe.Done.IsCompleted)
+                {
+                    Log($"WARN: node probe still running at the {ProbeDeadlineMs}ms deadline, killing: {path}");
+                }
+            }
+
+            // Deadline fallback: a completed success beats a false "node not
+            // found" - anything the parallel probes proved runnable is used,
+            // in the same priority order.
+            foreach ((string path, string kind, NodeProbe probe) in probes)
+            {
+                if (probe.Done.IsCompletedSuccessfully && probe.Succeeded)
+                {
+                    Log($"Using {kind} node: {path}");
+                    return path;
+                }
+            }
+
+            return null;
         }
-        catch
+        finally
         {
-            return false;
+            // An early winner or the deadline leaves probes mid-flight; they
+            // must not survive as hung `node --version` processes (#491 leaked
+            // up to one per candidate).
+            foreach ((_, _, NodeProbe probe) in probes)
+            {
+                probe.Kill();
+                probe.Dispose();
+            }
         }
+    }
+
+    /// <summary>
+    /// One `node --version` probe. Owns the child process so a probe that hangs
+    /// can be killed when its budget lapses or a better candidate wins (#491
+    /// disposed the Process without killing it). The probe has no timeout of
+    /// its own - the shared FindNodePath deadline is the only budget.
+    /// </summary>
+    private sealed class NodeProbe : IDisposable
+    {
+        private readonly Process? _process;
+
+        private NodeProbe(Process? process, Task<bool> done)
+        {
+            _process = process;
+            Done = done;
+        }
+
+        /// <summary>A probe that never ran and counts as "not runnable".</summary>
+        public static NodeProbe Failed => new(null, Task.FromResult(false));
+
+        /// <summary>Completes true iff the probe process ran and exited 0.</summary>
+        public Task<bool> Done { get; }
+
+        public bool Succeeded => Done.IsCompletedSuccessfully && Done.Result;
+
+        public static NodeProbe Start(string path)
+        {
+            try
+            {
+                var psi = new ProcessStartInfo
+                {
+                    FileName = path,
+                    UseShellExecute = false,
+                    CreateNoWindow = true,
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true,
+                };
+                psi.ArgumentList.Add("--version");
+                Process? started = Process.Start(psi);
+                if (started == null)
+                {
+                    return Failed;
+                }
+                Process running = started;
+                return new NodeProbe(started, Task.Run(() =>
+                {
+                    try
+                    {
+                        running.WaitForExit();
+                        return running.ExitCode == 0;
+                    }
+                    catch
+                    {
+                        return false;
+                    }
+                }));
+            }
+            catch
+            {
+                return Failed;
+            }
+        }
+
+        /// <summary>Kills the probe child if it is still running.</summary>
+        public void Kill()
+        {
+            try
+            {
+                if (_process is { HasExited: false })
+                {
+                    _process.Kill();
+                }
+            }
+            catch
+            {
+                // Exited between the check and the kill - nothing to do.
+            }
+        }
+
+        public void Dispose() => _process?.Dispose();
     }
 
     private static string PipeNameFromConfig(string configPath)

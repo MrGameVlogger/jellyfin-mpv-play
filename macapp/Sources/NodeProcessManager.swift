@@ -543,28 +543,80 @@ class NodeProcessManager {
         }
     }
 
-    // Returns true if the given node binary actually executes. Catches the case
-    // where the binary exists but cannot run on this system — e.g. its
-    // LC_BUILD_VERSION minos is newer than the running macOS (dyld load error),
-    // or a foreign architecture — which FileManager.isExecutableFile cannot see.
-    private func nodeRuns(_ path: String) -> Bool {
-        let probe = Process()
-        probe.executableURL = URL(fileURLWithPath: path)
-        probe.arguments = ["--version"]
-        probe.standardOutput = FileHandle.nullDevice
-        probe.standardError = FileHandle.nullDevice
-        let done = DispatchSemaphore(value: 0)
-        probe.terminationHandler = { _ in done.signal() }
-        do {
-            try probe.run()
-        } catch {
-            return false
+    // One `node --version` probe. Owns the Process so a probe that hangs can be
+    // killed when the shared deadline lapses or a better candidate wins (#491's
+    // group wait gave up at 1.5s while probe threads ran on to their own 3s
+    // timeout). The probe has no timeout of its own - the shared findNodePath
+    // deadline is the only budget.
+    private final class NodeProbe {
+        let path: String
+        let kind: String
+        private let process = Process()
+        private let done = DispatchSemaphore(value: 0)
+        private let lock = NSLock()
+        private var outcome: Bool?
+
+        init(path: String, kind: String) {
+            self.path = path
+            self.kind = kind
+            process.executableURL = URL(fileURLWithPath: path)
+            process.arguments = ["--version"]
+            process.standardOutput = FileHandle.nullDevice
+            process.standardError = FileHandle.nullDevice
+            // The exit check catches a binary that exists but cannot run on
+            // this system - e.g. its LC_BUILD_VERSION minos is newer than the
+            // running macOS (dyld load error), or a foreign architecture -
+            // which FileManager.isExecutableFile cannot see. A launch failure
+            // counts as "not runnable" the same way.
+            process.terminationHandler = { [weak self] proc in
+                guard let self = self else { return }
+                self.lock.lock()
+                self.outcome = proc.terminationStatus == 0
+                self.lock.unlock()
+                self.done.signal()
+            }
         }
-        if done.wait(timeout: .now() + 3) == .timedOut {
-            probe.terminate()
-            return false
+
+        /// Starts the probe. A launch failure counts as already failed.
+        func start() {
+            do {
+                try process.run()
+            } catch {
+                lock.lock()
+                outcome = false
+                lock.unlock()
+                done.signal()
+            }
         }
-        return probe.terminationStatus == 0
+
+        /// Waits for the probe to finish; false when the deadline lapses first.
+        func wait(until deadline: DispatchTime) -> Bool {
+            return done.wait(timeout: deadline) != .timedOut
+        }
+
+        /// True only if the probe process ran and exited 0.
+        var succeeded: Bool {
+            lock.lock()
+            defer { lock.unlock() }
+            return outcome == true
+        }
+
+        /// True once the probe has run its course (exit or launch failure).
+        var finished: Bool {
+            lock.lock()
+            defer { lock.unlock() }
+            return outcome != nil
+        }
+
+        /// Terminates the probe child if it is still running.
+        func kill() {
+            lock.lock()
+            let pending = outcome == nil
+            lock.unlock()
+            if pending {
+                process.terminate()
+            }
+        }
     }
 
     private func findNodePath() -> String {
@@ -588,41 +640,64 @@ class NodeProcessManager {
             }
         }
 
-        // Probe every candidate in parallel under one shared deadline.
-        // Sequential probing with a 3s timeout each meant a stack of broken
-        // (or hanging) candidates froze the UI for seconds at startup.
-        let lock = NSLock()
-        var runnable = Set<String>()
-        let group = DispatchGroup()
-        for candidate in candidates {
-            group.enter()
-            DispatchQueue.global(qos: .userInitiated).async {
-                if self.nodeRuns(candidate.path) {
-                    lock.lock()
-                    runnable.insert(candidate.path)
-                    lock.unlock()
-                }
-                group.leave()
-            }
+        // Probes run in parallel, but selection is "first success in priority
+        // order": the wait below walks the list bundled > system > newest nvm,
+        // so the first candidate that has succeeded wins immediately - a
+        // hanging probe further down cannot delay it - while a slow bundled
+        // node still beats a quick system node whenever it answers inside the
+        // budget (the documented priority is preserved).
+        //
+        // Deadline semantics (per-candidate vs global): one shared 1.5s budget
+        // for the whole selection, NOT a fresh 3s budget per probe (the
+        // pre-#491 sequential shape). The single deadline keeps startup
+        // bounded no matter how many PATH/nvm candidates exist; the cost is
+        // that a candidate still probing at the deadline loses even if it
+        // would have answered a moment later. That case is no longer silent
+        // like #491 (whose group wait could return "" with a runnable node
+        // present): it is logged below, its probe is killed, and selection
+        // falls back to the best COMPLETED success instead of not-found.
+        let deadline = DispatchTime.now() + 1.5
+        let probes = candidates.map { NodeProbe(path: $0.path, kind: $0.kind) }
+        for probe in probes {
+            probe.start()
         }
-        _ = group.wait(timeout: .now() + 1.5)
 
-        if candidates.contains(where: { $0.kind == "bundled" }) {
-            lock.lock()
-            let bundledOk = runnable.contains(candidates.first(where: { $0.kind == "bundled" })!.path)
-            lock.unlock()
-            if !bundledOk {
-                logHandler("Bundled node is not runnable on this system, trying system node")
+        var chosen: NodeProbe?
+        var deadlineHit = false
+        for probe in probes {
+            if !probe.wait(until: deadline) {
+                // Deadline hit while this candidate was still probing; the
+                // fallback below decides between the successes that DID answer.
+                deadlineHit = true
+                break
+            }
+            if probe.succeeded {
+                chosen = probe
+                break
             }
         }
-        for (path, kind) in candidates {
-            lock.lock()
-            let ok = runnable.contains(path)
-            lock.unlock()
-            if ok {
-                logHandler("Using \(kind) node: \(path)")
-                return path
+        if chosen == nil {
+            // Deadline fallback: a completed success beats a false "node not
+            // found" - anything the parallel probes proved runnable is used,
+            // in the same priority order.
+            chosen = probes.first(where: { $0.succeeded })
+        }
+
+        if let bundled = probes.first(where: { $0.kind == "bundled" }), chosen?.path != bundled.path {
+            logHandler("Bundled node is not runnable on this system, trying system node")
+        }
+        // An early winner or the deadline leaves probes mid-flight; kill them
+        // so no probe thread outlives its budget with a live process (#491).
+        for probe in probes where !probe.finished {
+            if deadlineHit {
+                logHandler("WARN: node probe still running at the 1.5s deadline, killing: \(probe.path)")
             }
+            probe.kill()
+        }
+
+        if let chosen = chosen {
+            logHandler("Using \(chosen.kind) node: \(chosen.path)")
+            return chosen.path
         }
         logHandler("ERROR: node not found in bundle or system")
         return ""
