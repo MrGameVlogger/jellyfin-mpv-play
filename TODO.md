@@ -76,12 +76,12 @@ Features, bugs, and improvements planned for Jellyfin MPV Play.
 
 ## Known issues
 
-- Behavioral coverage still e2e-only for two paths: a non-playable item into
-  `loadNewQueue` (the abort re-anchor under live playback) and two rapid Play
-  commands (queueLoadGeneration supersession). The generation guards are
-  source-pinned and the decryptConfigValue runtime is covered by
-  tests/shim-runtime.test.mjs; the interleavings themselves need a live
-  server (`npm run test:e2e`).
+- The two interleaving behaviors (non-playable abort re-anchor, two rapid
+  Plays / queueLoadGeneration supersession) are covered by tests 39-40 in
+  tests/e2e.live.mjs and run with `npm run test:e2e` against a live server.
+  Test 39 skips when the library holds no non-playable leaf item
+  (Photo/Book/Recording/LiveTvProgram) - Jellyfin expands folders and
+  by-name items into playable children before the shim ever sees them.
 
 ## Not Our Bug
 

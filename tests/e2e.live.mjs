@@ -2723,6 +2723,105 @@ t(
     },
 );
 
+t(
+    39,
+    'non-playable Play aborts and re-anchors reporting to the playing item',
+    async ({ items }) => {
+        // The abort path in loadNewQueue (audit F-5) needs a LEAF item the shim
+        // rejects: Jellyfin's TranslateItemForPlayback expands folders
+        // (Series/Season/BoxSet) and by-name items (Genre/Person) into playable
+        // children, and a nonexistent id becomes an empty Play that never
+        // reaches the shim. Photo/Book/Recording/LiveTvProgram pass through as
+        // leaves and are not in the shim's playable-type list.
+        const wanted = ['Photo', 'Book', 'Recording', 'LiveTvProgram'];
+        const cands = await get(`/Users/${authHeaders.userId}/Items`, {
+            IncludeItemTypes: wanted.join(','),
+            Limit: 5,
+            Recursive: true,
+        });
+        const nonPlayable = (cands.data.Items || []).find((i) =>
+            wanted.includes(i.Type),
+        );
+        if (!nonPlayable) {
+            skip(
+                'no non-playable leaf item in library (Photo/Book/Recording/LiveTvProgram)',
+            );
+            return;
+        }
+
+        await playItem(items.movie.Id);
+        await waitForMpvPath(items.movie.Id);
+
+        const mark = markLog();
+        await playItem(nonPlayable.Id);
+        await waitForSince(
+            mark,
+            'Skipping non-playable item',
+            15000,
+            'abort logged',
+        );
+
+        // mpv kept playing the previous item...
+        await waitForMpvPath(items.movie.Id);
+        // ...and reporting re-anchored to it: the session must still name it as
+        // NowPlayingItem (the old code left currentItemId null with the stop
+        // gate down - a dead session with no progress or watched marking).
+        let ses = null;
+        for (let i = 0; i < 20 && !(ses && ses.NowPlayingItem); i++) {
+            await sleep(500);
+            ses = await findSession();
+        }
+        check(ses, 'session lost after aborted Play');
+        eq(
+            ses.NowPlayingItem && ses.NowPlayingItem.Id,
+            items.movie.Id,
+            'abort must re-anchor reporting to the still-playing item',
+        );
+    },
+);
+
+t(
+    40,
+    'two rapid Play commands: the newer queue wins with no stale entries',
+    async ({ items }) => {
+        // queueLoadGeneration supersession (audit follow-up to #469): the two
+        // Plays are sent back-to-back so the second lands while the first is
+        // still inside its info fetch. Whichever interleaving occurs, the END
+        // state must be the second request's queue: one playlist entry, the
+        // newer item, and nothing left over from the superseded run.
+        await playItem(items.movie.Id);
+        await waitForMpvPath(items.movie.Id);
+
+        await playItem(items.episode.Id); // expands to a full season queue
+        await playItem(items.movie2.Id); // must supersede it
+
+        await waitForMpvPath(items.movie2.Id, 30000);
+        // Give a superseded run time to (mis)land any queued playlist sends.
+        await sleep(2500);
+
+        eq(
+            itemIdOf(await mpvGet('path')),
+            items.movie2.Id,
+            'the newer Play must win',
+        );
+        const pl = await mpvPlaylist();
+        eq(
+            pl.length,
+            1,
+            'superseded queue must leave no stale playlist entries',
+        );
+        eq(pl[0], items.movie2.Id, 'playlist must hold only the newer Play');
+
+        const ses = await findSession();
+        check(ses && ses.NowPlayingItem, 'session lost after rapid Plays');
+        eq(
+            ses.NowPlayingItem.Id,
+            items.movie2.Id,
+            'session must report the newer Play',
+        );
+    },
+);
+
 // ---------- test user (scrobble isolation) ----------
 // The identity the shim runs under. MUST NOT be the real account and MUST NOT
 // be configured in jellyfin-ani-sync — see the header note. Password is stored
