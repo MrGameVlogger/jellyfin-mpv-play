@@ -136,6 +136,12 @@ enum ConfigParser {
     }
 
     private static func aesCbcDecrypt(_ data: Data, key: Data, iv: Data) -> Data? {
+        // AES-CBC input must be block-aligned. Reject up front: single-shot
+        // CCCrypt on unaligned input returns SUCCESS with uninitialized tail
+        // bytes (observed: the garbage tail varied per build), so the status
+        // check alone cannot catch it and the call must never see such data.
+        // An empty result is legal - an empty secret round-trips as 0 bytes.
+        guard data.count % kCCBlockSizeAES128 == 0 else { return nil }
         let bufferSize = data.count + kCCBlockSizeAES128
         var buffer = Data(count: bufferSize)
         var numBytesDecrypted = 0
