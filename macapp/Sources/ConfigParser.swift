@@ -243,12 +243,29 @@ enum ConfigParser {
         let escapedKey = NSRegularExpression.escapedPattern(for: key)
         // Word boundary so key "deviceId" does not match "mydeviceId"
         let anchored = "(?<![A-Za-z0-9_])\(escapedKey):"
+        // LAST anchor wins: the config is a JS object literal where a later key
+        // overwrites an earlier one, so the UI must show what the shim reads.
+        // The value forms below then parse only that occurrence's line (values
+        // are single-line in every writer).
+        var rest = ""
+        if let anchorRegex = try? NSRegularExpression(pattern: anchored) {
+            let whole = NSRange(stripped.startIndex..., in: stripped)
+            let matches = anchorRegex.matches(in: stripped, range: whole)
+            if let last = matches.last {
+                let tailStart = last.range.upperBound
+                let tailText = String(stripped[Range(NSRange(location: tailStart, length: whole.length - tailStart), in: stripped)!])
+                rest = String(tailText.prefix(while: { $0 != "\n" }))
+            } else {
+                return ""
+            }
+        }
+        let scanRange = NSRange(location: 0, length: (rest as NSString).length)
         // Match: key: ['a', 'b'] or key: ["a", "b"] (string arrays) -> "a, b"
-        let arrayPattern = "\(anchored)\\s*\\[([^\\]]*)\\]"
+        let arrayPattern = "\\s*\\[([^\\]]*)\\]"
         if let regex = try? NSRegularExpression(pattern: arrayPattern),
-           let match = regex.firstMatch(in: stripped, range: NSRange(stripped.startIndex..., in: stripped)),
-           let range = Range(match.range(at: 1), in: stripped) {
-            let inner = String(stripped[range])
+           let match = regex.firstMatch(in: rest, range: scanRange),
+           let range = Range(match.range(at: 1), in: rest) {
+            let inner = String(rest[range])
             // Quote-matched body: an escape pair or any non-backslash char
             // (a raw " is legal inside '...' and vice versa), closed by the
             // SAME quote, so escaped and raw quotes round-trip alike.
@@ -264,33 +281,33 @@ enum ConfigParser {
             return items.joined(separator: ", ")
         }
         // Match: key: 'value' or key: "value" (quoted strings)
-        let quotedPattern = "\(anchored)\\s*(['\"])((?:\\\\.|[^\\\\])*?)\\1"
+        let quotedPattern = "\\s*(['\"])((?:\\\\.|[^\\\\])*?)\\1"
         if let regex = try? NSRegularExpression(pattern: quotedPattern),
-           let match = regex.firstMatch(in: stripped, range: NSRange(stripped.startIndex..., in: stripped)),
-           let range = Range(match.range(at: 2), in: stripped) {
-            return unescapeConfigValue(String(stripped[range]))
+           let match = regex.firstMatch(in: rest, range: scanRange),
+           let range = Range(match.range(at: 2), in: rest) {
+            return unescapeConfigValue(String(rest[range]))
         }
         // Match: key: true/false (booleans)
-        let boolPattern = "\(anchored)\\s*(true|false)"
+        let boolPattern = "\\s*(true|false)"
         if let regex = try? NSRegularExpression(pattern: boolPattern),
-           let match = regex.firstMatch(in: stripped, range: NSRange(stripped.startIndex..., in: stripped)),
-           let range = Range(match.range(at: 1), in: stripped) {
-            return String(stripped[range])
+           let match = regex.firstMatch(in: rest, range: scanRange),
+           let range = Range(match.range(at: 1), in: rest) {
+            return String(rest[range])
         }
         // Match: key: 123 (numbers)
-        let numberPattern = "\(anchored)\\s*(\\d+)"
+        let numberPattern = "\\s*(\\d+)"
         if let regex = try? NSRegularExpression(pattern: numberPattern),
-           let match = regex.firstMatch(in: stripped, range: NSRange(stripped.startIndex..., in: stripped)),
-           let range = Range(match.range(at: 1), in: stripped) {
-            return String(stripped[range])
+           let match = regex.firstMatch(in: rest, range: scanRange),
+           let range = Range(match.range(at: 1), in: rest) {
+            return String(rest[range])
         }
         // Match: key: https://... (bare URLs). Hand-edited configs write these
         // unquoted; the comment stripper preserves them, so extraction must too.
-        let urlPattern = "\(anchored)\\s*([A-Za-z][A-Za-z0-9+.-]*://\\S*)"
+        let urlPattern = "\\s*([A-Za-z][A-Za-z0-9+.-]*://\\S*)"
         if let regex = try? NSRegularExpression(pattern: urlPattern),
-           let match = regex.firstMatch(in: stripped, range: NSRange(stripped.startIndex..., in: stripped)),
-           let range = Range(match.range(at: 1), in: stripped) {
-            return String(stripped[range]).trimmingCharacters(in: CharacterSet(charactersIn: ","))
+           let match = regex.firstMatch(in: rest, range: scanRange),
+           let range = Range(match.range(at: 1), in: rest) {
+            return String(rest[range]).trimmingCharacters(in: CharacterSet(charactersIn: ","))
         }
         return ""
     }

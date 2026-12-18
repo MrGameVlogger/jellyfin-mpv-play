@@ -161,6 +161,17 @@ const ROUNDTRIP_CASES = [
     ["v: ['a\\'b'],", "a'b", 'array items with escaped quotes extract whole'],
     ["v: ['a\"b'],", 'a"b', 'array items with a raw " extract whole'],
     [
+        "v: ['--hwdec=auto', '--vo=gpu-next'],",
+        '--hwdec=auto, --vo=gpu-next',
+        'multi-item arrays join with plain \", \" (issue #498: the quote-comma-quote join corrupted the Windows UI)',
+    ],
+    [
+        "v: 1,\nv: 'x',",
+        'x',
+        'the LAST key wins (JS object semantics: a later key overwrites an earlier one)',
+    ],
+    ["v: 'x',\nv: 1,", '1', 'the LAST key wins regardless of its value form'],
+    [
         'v: https://demo.example.com',
         'https://demo.example.com',
         'an unquoted URL survives extraction (extract level)',

@@ -205,10 +205,14 @@ def extract_value(text: str, key: str) -> str:
     numbers, and bare URLs."""
     stripped = strip_comments(text)
     anchor = r"(?<![A-Za-z0-9_])" + re.escape(key) + r":"
-    m = re.search(anchor + r"\s*(.*)", stripped)
-    if not m:
+    # LAST anchor wins: the config is a JS object literal where a later key
+    # overwrites an earlier one, so the UI must show what the shim reads.
+    anchors = list(re.finditer(anchor, stripped))
+    if not anchors:
         return ""
-    rest = m.group(1).strip()
+    tail = stripped[anchors[-1].end() :]
+    m = re.match(r"\s*(.*)", tail)
+    rest = m.group(1).strip() if m else ''
 
     # String array
     arr_m = re.match(r"\[(.*?)\]", rest)
@@ -217,7 +221,7 @@ def extract_value(text: str, key: str) -> str:
             _unescape_config_value(mm.group(2))
             for mm in _QUOTED_ITEM_RE.finditer(arr_m.group(1))
         ]
-        return '", "'.join(items)
+        return ", ".join(items)
 
     # Quoted string
     str_m = _QUOTED_ITEM_RE.match(rest)

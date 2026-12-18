@@ -131,19 +131,23 @@ public static class ConfigParser
     {
         string stripped = StripComments(text);
         string anchor = @"(?<![A-Za-z0-9_])" + Regex.Escape(key) + @":";
-        Match m = Regex.Match(stripped, anchor + @"\s*(.*)");
-        if (!m.Success)
+        // LAST anchor wins: the config is a JS object literal where a later key
+        // overwrites an earlier one, so the UI must show what the shim reads.
+        var anchors = Regex.Matches(stripped, anchor);
+        if (anchors.Count == 0)
         {
             return "";
         }
-        string rest = m.Groups[1].Value.Trim();
+        string tail = stripped.Substring(anchors[^1].Index + anchors[^1].Length);
+        Match m = Regex.Match(tail, @"\s*(.*)");
+        string rest = m.Success ? m.Groups[1].Value.Trim() : "";
 
         Match arr = Regex.Match(rest, @"^\[(.*?)\]");
         if (arr.Success)
         {
             var items = Regex.Matches(arr.Groups[1].Value, @"(['""])((?:\\.|[^\\])*?)\1")
                 .Select(x => UnescapeConfigValue(x.Groups[2].Value));
-            return string.Join("\", \"", items);
+            return string.Join(", ", items);
         }
 
         Match str = Regex.Match(rest, @"^(['""])((?:\\.|[^\\])*?)\1");

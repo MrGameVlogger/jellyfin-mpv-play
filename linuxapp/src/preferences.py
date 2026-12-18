@@ -494,11 +494,7 @@ class PreferencesWindow(Gtk.Window):
         ipc_path = extract_value(content, "ipcSocketPath") or default_ipc_socket_path()
         self.ipc_socket_entry.set_text(ipc_path)
 
-        # extract_value joins array items with a literal `", "` (quote-comma-quote);
-        # normalize back to plain comma separation so the field round-trips.
-        self.mpv_flags_entry.set_text(
-            extract_value(content, "mpvFlags").replace('", "', ", ")
-        )
+        self.mpv_flags_entry.set_text(extract_value(content, "mpvFlags"))
 
         self.fullscreen_check.set_active(extract_value(content, "fullscreen") == "true")
         self.auto_close_check.set_active(extract_value(content, "autoClose") == "true")
