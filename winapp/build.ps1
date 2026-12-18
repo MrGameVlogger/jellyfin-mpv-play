@@ -53,22 +53,25 @@ $NodeZip = Join-Path $CacheDir "node-v$NodeVersion-win-x64.zip"
 if (-not (Test-Path $NodeZip)) {
     Write-Host "Downloading Node.js $NodeVersion..."
     Invoke-WebRequest -Uri "https://nodejs.org/dist/v$NodeVersion/node-v$NodeVersion-win-x64.zip" -OutFile $NodeZip
-
-    # Verify against the published checksums, like macapp/build.sh does.
-    $Shasums = Join-Path $CacheDir "SHASUMS256.txt"
-    Invoke-WebRequest -Uri "https://nodejs.org/dist/v$NodeVersion/SHASUMS256.txt" -OutFile $Shasums
-    # Select-String objects stringify as file:line:content; use .Line for the raw line.
-    $Match = Select-String -Path $Shasums -Pattern "node-v$NodeVersion-win-x64\.zip" | Select-Object -First 1
-    if (-not $Match) {
-        throw "node-v$NodeVersion-win-x64.zip not listed in SHASUMS256.txt"
-    }
-    $Expected = ($Match.Line -split "\s+")[0].Trim()
-    $Actual = (Get-FileHash -Algorithm SHA256 $NodeZip).Hash.ToLower()
-    if ($Actual -ne $Expected.ToLower()) {
-        throw "SHA256 mismatch for $NodeZip (expected $Expected, got $Actual)."
-    }
-    Write-Host "Node.js checksum verified."
 }
+
+# Verify against the published checksums every run (not just fresh downloads:
+# a corrupted or poisoned cached zip must not ship), like macapp/build.sh.
+$Shasums = Join-Path $CacheDir "SHASUMS256.txt"
+if (-not (Test-Path $Shasums)) {
+    Invoke-WebRequest -Uri "https://nodejs.org/dist/v$NodeVersion/SHASUMS256.txt" -OutFile $Shasums
+}
+# Select-String objects stringify as file:line:content; use .Line for the raw line.
+$Match = Select-String -Path $Shasums -Pattern "node-v$NodeVersion-win-x64\.zip" | Select-Object -First 1
+if (-not $Match) {
+    throw "node-v$NodeVersion-win-x64.zip not listed in SHASUMS256.txt"
+}
+$Expected = ($Match.Line -split "\s+")[0].Trim()
+$Actual = (Get-FileHash -Algorithm SHA256 $NodeZip).Hash.ToLower()
+if ($Actual -ne $Expected.ToLower()) {
+    throw "SHA256 mismatch for $NodeZip (expected $Expected, got $Actual)."
+}
+Write-Host "Node.js checksum verified."
 
 # ---- assemble ----
 if (Test-Path $AppDir) {
@@ -77,7 +80,7 @@ if (Test-Path $AppDir) {
 New-Item -ItemType Directory -Force -Path $AppDir | Out-Null
 
 Write-Host "Publishing the tray app (self-contained win-x64)..."
-dotnet publish (Join-Path $WinAppDir "JellyfinMpvPlay.csproj") -c Release -r win-x64 --self-contained -o $AppDir
+dotnet publish (Join-Path $WinAppDir "JellyfinMpvPlay.csproj") -c Release -r win-x64 --self-contained -o $AppDir -p:Version=$Version
 if ($LASTEXITCODE -ne 0) {
     throw "dotnet publish failed."
 }
@@ -97,7 +100,11 @@ if (-not (Test-Path (Join-Path $NodeExtract "node.exe"))) {
 }
 New-Item -ItemType Directory -Force -Path (Join-Path $AppDir "node") | Out-Null
 Copy-Item (Join-Path $NodeExtract "node.exe") (Join-Path $AppDir "node")
-Copy-Item (Join-Path $NodeExtract "*.dll") (Join-Path $AppDir "node")
+# Current Node win-x64 zips ship no DLLs; kept as forward-compat for dists that do.
+$nodeDlls = Get-ChildItem (Join-Path $NodeExtract "*.dll") -ErrorAction SilentlyContinue
+if ($nodeDlls) {
+    $nodeDlls | Copy-Item -Destination (Join-Path $AppDir "node")
+}
 
 Write-Host "Bundle ready: $AppDir"
 

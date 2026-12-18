@@ -40,11 +40,15 @@
             <TextBlock Text="Stop: stop playback and close MPV" Style="{StaticResource Row}"/>
             <TextBlock Text="Copy Now Playing: copy the current title to the clipboard" Style="{StaticResource Row}"/>
             <TextBlock Text="Show Logs: open the log viewer window" Style="{StaticResource Row}"/>
-            <TextBlock Text="Copy Log to Clipboard: copy the full log to the clipboard" Style="{StaticResource Row}"/>
-            <TextBlock Text="Settings: open the settings window" Style="{StaticResource Row}"/>
-            <TextBlock Text="About: show about information" Style="{StaticResource Row}"/>
-            <TextBlock Text="Restart: restart the connection to Jellyfin" Style="{StaticResource Row}"/>
-            <TextBlock Text="Quit: quit Jellyfin MPV Play" Style="{StaticResource Row}"/>
+            <TextBlock Text="Copy Log to Clipboard: copy the recent log (last 1000 lines) to the clipboard" Style="{StaticResource Row}"/>
+            <TextBlock Text="Settings…: open the settings window" Style="{StaticResource Row}"/>
+            <TextBlock Text="About Jellyfin MPV Play: show about information" Style="{StaticResource Row}"/>
+            <TextBlock Text="Help: open this help window" Style="{StaticResource Row}"/>
+            <TextBlock Text="Start with Windows: start the app when you sign in" Style="{StaticResource Row}"/>
+            <TextBlock Text="Open Config File: open the active config file in an editor" Style="{StaticResource Row}"/>
+            <TextBlock Text="Open App Folder: open the app data folder" Style="{StaticResource Row}"/>
+            <TextBlock Text="Restart: restart the shim (closes MPV and stops playback)" Style="{StaticResource Row}"/>
+            <TextBlock Text="Quit Jellyfin MPV Play: quit the app" Style="{StaticResource Row}"/>
 
             <TextBlock Text="Keyboard Shortcuts (in MPV)" Style="{StaticResource SectionHeader}"/>
             <TextBlock Text="&gt;: next episode" Style="{StaticResource Row}"/>

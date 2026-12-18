@@ -27,7 +27,7 @@ public partial class SetupWizardWindow : Window
         MpvPathBox.Text = ConfigParser.DefaultMpvPath;
         DeviceNameBox.Text = "Jellyfin MPV Play";
         HeaderIcon.Source = new System.Windows.Media.Imaging.BitmapImage(
-            new Uri("pack://application:,,,/Assets/icon-light.png"));
+            new Uri($"pack://application:,,,/Assets/{(Core.Theme.IsDark ? "icon-dark" : "icon-light")}.png"));
         ShowStep(0);
     }
 

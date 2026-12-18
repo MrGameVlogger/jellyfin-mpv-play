@@ -45,6 +45,9 @@ Name: "startupicon"; Description: "Start with Windows"; Flags: unchecked
 
 [Registry]
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "JellyfinMpvPlay"; ValueData: """{app}\JellyfinMpvPlay.exe"""; Flags: uninsdeletevalue; Tasks: startupicon
+; Also record deletion for a value written by the tray/Settings (not the
+; installer): without this, uninstall left a Run entry pointing at nothing.
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: none; ValueName: "JellyfinMpvPlay"; Flags: uninsdeletevalue
 
 [Run]
 Filename: "{app}\JellyfinMpvPlay.exe"; Description: "Launch {#AppName}"; Flags: nowait postinstall skipifsilent

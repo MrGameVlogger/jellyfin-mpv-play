@@ -139,7 +139,7 @@ A named mutex (`Local\JellyfinMpvPlay-Tray`) guards against a second launch. The
 
 ### Setup wizard
 
-Same 5 steps as macOS and Linux, 520 x 420, values preserved across Back. Enter advances. Shown when `config.js` is missing or lacks `serverUrl`, `username`, or `password`.
+Same 5 steps as macOS and Linux, 520 x 440, values preserved across Back. Enter advances. Shown when `config.js` is missing or lacks `serverUrl`, `username`, or `password`.
 
 1. Welcome. Four feature rows: Play from Jellyfin web UI, Auto-play next episode, Resume where you left off, Tray controls. Button `Get Started`.
 2. Connect to Your Server. Field `Server URL:` with placeholder `http://192.168.1.100:8096`. Continue validates non-empty, trims trailing `/`, prepends `http://` when no scheme.

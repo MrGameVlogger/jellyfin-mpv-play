@@ -175,7 +175,7 @@ public partial class SettingsWindow : Window
         TestStatusText.Text = "Testing…";
         TestStatusText.Foreground = System.Windows.Media.Brushes.Goldenrod;
         (bool ok, string message) = await ConfigParser.TestConnection(
-            ServerUrlBox.Text, UsernameBox.Text, PasswordValue());
+            NormalizeServerUrl(ServerUrlBox.Text), UsernameBox.Text, PasswordValue());
         TestStatusText.Text = message;
         TestStatusText.Foreground = ok ? System.Windows.Media.Brushes.Green : System.Windows.Media.Brushes.Red;
     }
