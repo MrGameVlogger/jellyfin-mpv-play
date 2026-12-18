@@ -15,6 +15,7 @@
 
   <ItemGroup>
     <Compile Include="..\Core\Fernet.cs" Link="Core\Fernet.cs" />
+    <Compile Include="..\Core\ConfigParser.cs" Link="Core\ConfigParser.cs" />
   </ItemGroup>
 
 </Project>

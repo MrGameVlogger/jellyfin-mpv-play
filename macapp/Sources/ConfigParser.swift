@@ -183,18 +183,40 @@ enum ConfigParser {
         return result
     }
     private static func stripComments(from content: String) -> String {
+        // Quote-aware: a value like 'a // b' must survive (the old regex
+        // truncated at any whitespace-preceded //).
         return content.components(separatedBy: .newlines)
             .map { line -> String in
-                // Strip whole-line comments (including indented ones like "    // key: x")
-                if line.range(of: "^\\s*//", options: .regularExpression) != nil {
-                    return ""
+                var out = ""
+                var quote: Character? = nil
+                let chars = Array(line)
+                var i = 0
+                while i < chars.count {
+                    let ch = chars[i]
+                    if let q = quote {
+                        out.append(ch)
+                        if ch == "\\", i + 1 < chars.count {
+                            out.append(chars[i + 1])
+                            i += 2
+                            continue
+                        }
+                        if ch == q { quote = nil }
+                        i += 1
+                        continue
+                    }
+                    if ch == "'" || ch == "\"" {
+                        quote = ch
+                        out.append(ch)
+                        i += 1
+                        continue
+                    }
+                    if ch == "/", i + 1 < chars.count, chars[i + 1] == "/" {
+                        break
+                    }
+                    out.append(ch)
+                    i += 1
                 }
-                // Strip trailing // comments, but only when preceded by whitespace
-                // (so URLs like https:// survive)
-                if let range = line.range(of: "\\s//", options: .regularExpression) {
-                    return String(line[line.startIndex..<range.lowerBound])
-                }
-                return line
+                return out
             }
             .joined(separator: "\n")
     }
@@ -210,7 +232,7 @@ enum ConfigParser {
            let match = regex.firstMatch(in: stripped, range: NSRange(stripped.startIndex..., in: stripped)),
            let range = Range(match.range(at: 1), in: stripped) {
             let inner = String(stripped[range])
-            let itemPattern = "['\"]([^'\"]*)['\"]"
+            let itemPattern = "['\"]((?:[^'\"\\\\]|\\\\.)*)['\"]"
             var items: [String] = []
             if let itemRegex = try? NSRegularExpression(pattern: itemPattern) {
                 for m in itemRegex.matches(in: inner, range: NSRange(inner.startIndex..., in: inner)) {
@@ -222,7 +244,7 @@ enum ConfigParser {
             return items.joined(separator: ", ")
         }
         // Match: key: 'value' or key: "value" (quoted strings)
-        let quotedPattern = "\(anchored)\\s*(['\"])([^'\"]*(?:\\\\.[^'\"]*)*)\\1"
+        let quotedPattern = "\(anchored)\\s*(['\"])((?:[^'\"\\\\]|\\\\.)*)\\1"
         if let regex = try? NSRegularExpression(pattern: quotedPattern),
            let match = regex.firstMatch(in: stripped, range: NSRange(stripped.startIndex..., in: stripped)),
            let range = Range(match.range(at: 2), in: stripped) {
