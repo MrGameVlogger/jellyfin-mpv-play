@@ -458,7 +458,7 @@ See [CHANGELOG.md](CHANGELOG.md) for full release history.
 
 ### Recent Releases
 
-**v1.19.1** — Passwordless accounts, config-value round-trip fixes in all three settings editors, Windows launcher path fixes, restart and startup robustness ([details](CHANGELOG.md#v1191))
+**v1.19.1** — Passwordless accounts, config-value round-trip fixes in all three settings editors, Windows launcher path fixes, restart and startup robustness, and 25+ further fixes across all three apps ([details](CHANGELOG.md#v1191))
 
 **v1.19.0** — Native Windows tray app (wizard, settings, log viewer, installer); cross-platform settings secret fixes, instance-lock heartbeat, Windows MPV lifecycle fixes ([details](CHANGELOG.md#v1190))
 
