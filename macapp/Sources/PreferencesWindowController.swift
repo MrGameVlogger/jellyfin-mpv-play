@@ -481,12 +481,13 @@ class PreferencesWindowController: NSWindowController {
         // A password is required unless the config already carries one we could
         // not decrypt: that token is kept as-is rather than erased.
         let passwordValue = passwordField.stringValue
+        // The password may be empty: Jellyfin accounts can be passwordless and
+        // the shim sends an empty Pw for them.
         guard !serverUrlField.stringValue.isEmpty,
-              !usernameField.stringValue.isEmpty,
-              (!passwordValue.isEmpty || !storedPassword.isEmpty) else {
+              !usernameField.stringValue.isEmpty else {
             let alert = NSAlert()
             alert.messageText = "Missing required fields"
-            alert.informativeText = "Server URL, Username, and Password are required."
+            alert.informativeText = "Server URL and Username are required."
             alert.alertStyle = .warning
             alert.addButton(withTitle: "OK")
             if let window = window {
@@ -511,6 +512,11 @@ class PreferencesWindowController: NSWindowController {
         if let passwordLine = secretLine("password", passwordValue, loadedPasswordPlain, storedPassword) {
             managedKeys.append("password")
             lines.append(passwordLine)
+        } else if storedPassword.isEmpty {
+            // Passwordless account with nothing stored: write an explicit empty
+            // value rather than dropping the key.
+            managedKeys.append("password")
+            lines.append("    password: '',")
         }
 
         lines.append("    mpvPath: '\(ConfigParser.escapeConfigValue(mpvPathField.stringValue))',")

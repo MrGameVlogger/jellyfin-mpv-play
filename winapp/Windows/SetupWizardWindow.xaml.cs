@@ -79,11 +79,6 @@ public partial class SetupWizardWindow : Window
                     IndicateError(UsernameBox);
                     return;
                 }
-                if (PasswordInput.Password.Length == 0)
-                {
-                    IndicateError(PasswordInput);
-                    return;
-                }
                 break;
             case 4:
                 SaveAndFinish();
