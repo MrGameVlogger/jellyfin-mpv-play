@@ -52,7 +52,7 @@ public partial class LogViewerWindow : Window
         Color color = dark ? Color.FromRgb(0xE0, 0xE0, 0xE0) : Colors.Black;
         foreach ((string[] markers, Color candidate) in LineColors)
         {
-            if (markers.Any(m => line.Contains(m)))
+            if (markers.Any(m => line.Contains(m, StringComparison.OrdinalIgnoreCase)))
             {
                 color = Lift(candidate);
                 break;

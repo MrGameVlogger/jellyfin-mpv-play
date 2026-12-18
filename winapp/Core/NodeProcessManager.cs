@@ -166,7 +166,9 @@ public sealed class NodeProcessManager : IDisposable
         // quit safety net) or when its process tree does not cover the spawned
         // player, which left orphaned mpv processes on Windows (T19). Sending
         // quit is harmless when nothing is playing.
-        SendMpvCommand("{\"command\": [\"quit\"]}");
+        // Bounded wait later: the mpv quit must land before the Ctrl+C that
+        // stops the shim (the T19 defense depends on mpv hearing quit first).
+        var mpvQuit = SendMpvCommand("{\"command\": [\"quit\"]}");
 
         Process? process = _process;
         if (process == null)
@@ -189,6 +191,14 @@ public sealed class NodeProcessManager : IDisposable
             return;
         }
 
+        try
+        {
+            mpvQuit.Wait(1000);
+        }
+        catch
+        {
+            // The quit is best-effort; the tree-kill sweep is the backstop.
+        }
         TrySendCtrlC(process);
         Task.Run(() =>
         {
@@ -271,7 +281,7 @@ public sealed class NodeProcessManager : IDisposable
             Log("Max restart attempts reached. Click Restart to try again.");
             CrashDetected?.Invoke(
                 $"The shim process exited unexpectedly (code: {code}). Click Restart to try again. " +
-                $"Please report it with the log file:\n{LatestLogPath}");
+                $"Please report it with the log file below. Click OK to open it, or Cancel to dismiss.\n{LatestLogPath}");
         }
     }
 
@@ -334,7 +344,7 @@ public sealed class NodeProcessManager : IDisposable
         {
             return;
         }
-        SendMpvCommand("{\"command\": [\"cycle\", \"pause\"]}");
+        _ = SendMpvCommand("{\"command\": [\"cycle\", \"pause\"]}");
     }
 
     public void StopPlayback()
@@ -345,15 +355,17 @@ public sealed class NodeProcessManager : IDisposable
         NowPlaying = null;
         NowPlayingChanged?.Invoke(null);
         PauseStateChanged?.Invoke(false);
-        SendMpvCommand("{\"command\": [\"quit\"]}");
+        _ = SendMpvCommand("{\"command\": [\"quit\"]}");
         _stopGateTimer?.Dispose();
         _stopGateTimer = new Timer(_ => Post(() => IsStoppingPlayback = false), null, 15_000, Timeout.Infinite);
     }
 
-    public void SendMpvCommand(string command)
+    /// <summary>Fire-and-forget mpv command; the returned task lets callers
+    /// that depend on ordering (Stop) wait for the write to complete.</summary>
+    public Task SendMpvCommand(string command)
     {
         string pipeName = _pipeName;
-        Task.Run(() =>
+        return Task.Run(() =>
         {
             try
             {
