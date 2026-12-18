@@ -660,9 +660,16 @@ Both `uncaughtException` and `unhandledRejection` handlers call `shutdown()` to 
 **Automated tests** (`npm test`):
 
 - `tests/log-contracts.test.mjs` — verifies macOS app contract patterns exist in shim.js, error patterns present, log function signature, no conflicts between new and existing log lines, and that all three platform parsers (macOS, Linux, Windows) contain every contract string
-- `tests/config.test.mjs` — verifies config.example.js is valid JavaScript, all required options present, CONFIG object has all expected properties, all options documented, and that the macOS Preferences panel and Windows Settings window manage every documented key (incl. `apiKey` and `wsPresenceSocket`)
-- `tests/quality.test.mjs` — verifies no duplicate keyboard shortcuts, all PlaystateCommand/GeneralCommand types handled, no hardcoded secrets, version consistency, SupportedCommands enum names
+- `tests/config.test.mjs` — verifies config.example.js is valid JavaScript, all required options present, CONFIG object has all expected properties, all options documented, that every platform settings window manages every documented key (incl. `apiKey` and `wsPresenceSocket`), the secret round-trip rule, the per-config IPC socket derivation, and that the setup gate accepts passwordless configs
+- `tests/quality.test.mjs` — verifies no duplicate keyboard shortcuts, all PlaystateCommand/GeneralCommand types handled, no hardcoded secrets, version consistency, SupportedCommands enum names, the generation/supersession pins, the e2e test-40 marker pair, and that prettier/gitattributes state is machine-stable
 - `tests/fernet-interop.test.mjs` — round-trips Fernet config secrets between the C# `Fernet.cs` and the `fernet` npm package the shim uses (both directions plus a tamper check). Skips without a .NET 10+ SDK; CI's Windows job runs it unskipped
+- `tests/enc-prefix.test.mjs` — behavioral pins that no config writer double-prefixes the `enc:` marker
+- `tests/shim-runtime.test.mjs` — extracts the real `decryptConfigValue` from shim.js and executes it (passthrough, valid decrypt, doubled-prefix healing, corrupted/foreign tokens fail closed with a warning)
+- `tests/config-parsers.test.mjs` — behavioral suite for the three config parsers through their public API (comment stripping, value forms, quote round-trip, field split/join, macOS crypto guards). Python runs everywhere; the C# (InteropCheck) and Swift (compiled driver) runners are skip-guarded on their toolchains
+- `tests/linux-integrity.test.mjs` — drives the real Linux Python sources (self-call signatures, import hygiene); skip-guarded on Python
+- `tests/linux-restart.test.mjs` — drives the real `node_manager.py` restart mechanics with a harness (the kill-fallback-must-not-hit-the-replacement bug is mutation-proven here); skip-guarded on Python
+- `tests/probe-policy.test.mjs` — mirror + source pins for the Node-probe selection model shared by winapp/macapp (first success in priority order, bounded deadline, kill-on-timeout)
+- `tests/launch-bat-probe.test.mjs` — runs the real `launch.bat` node probe under cmd.exe against a spaced path; Windows-only, skips elsewhere
 
 **Manual testing** with a real Jellyfin server:
 
