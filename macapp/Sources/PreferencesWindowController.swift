@@ -487,8 +487,7 @@ class PreferencesWindowController: NSWindowController {
     }
 
     @objc private func saveConfig() {
-        // A password is required unless the config already carries one we could
-        // not decrypt: that token is kept as-is rather than erased.
+        // A stored token we could not decrypt is kept as-is rather than erased.
         let passwordValue = passwordField.stringValue
         // The password may be empty: Jellyfin accounts can be passwordless and
         // the shim sends an empty Pw for them.

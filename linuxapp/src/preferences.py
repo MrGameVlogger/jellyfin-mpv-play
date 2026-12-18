@@ -548,8 +548,7 @@ class PreferencesWindow(Gtk.Window):
         server_url = self.server_url_entry.get_text().strip()
         username = self.username_entry.get_text().strip()
         password = self.password_entry.get_text()
-        # A password is required unless the config already carries one we could
-        # not decrypt: that token is kept as-is rather than erased.
+        # A stored token we could not decrypt is kept as-is rather than erased.
         # The password may be empty: Jellyfin accounts can be passwordless.
         if not server_url or not username:
             self._show_error_dialog("Server URL and Username are required.")

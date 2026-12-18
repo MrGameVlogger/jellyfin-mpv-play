@@ -139,7 +139,7 @@ class HelpWindowController: NSWindowController {
         addSection("Keyboard Shortcuts (in MPV)", icon: "keyboard")
         addKeybind(">", "Next episode")
         addKeybind("<", "Previous episode")
-        addKeybind("S", "Skip intro / outro")
+        addKeybind("S", "Skip intro / outro (when enabled in Settings)")
         addKeybind("Media Next", "Next episode (media key)")
         addKeybind("Media Previous", "Previous episode (media key)")
         addSpacing()
