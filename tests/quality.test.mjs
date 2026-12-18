@@ -809,7 +809,13 @@ test('the lock path logs its owner and handles orphaned instances safely', () =>
     // every expected shape are compared with all whitespace removed (the same
     // discipline as the setup-gate pins).
     const t = (x) => x.replace(/\s+/g, '');
-    const shim = t(fs.readFileSync('shim.js', 'utf8'));
+    // Comments stripped before tightening: a comment must never satisfy a pin.
+    const shim = t(
+        fs
+            .readFileSync('shim.js', 'utf8')
+            .replace(/\/\*[\s\S]*?\*\//g, ' ')
+            .replace(/\/\/[^\n]*/g, ' '),
+    );
     assert(
         shim.includes(
             t('⚠️ Another instance is running (PID: ${lockData.pid}, started:'),
@@ -817,8 +823,12 @@ test('the lock path logs its owner and handles orphaned instances safely', () =>
         'the lock conflict must name the owner in the log before any dialog',
     );
     assert(
-        shim.includes(t('parentPid: process.ppid')),
-        'the lock file must record its parent pid for the orphan check',
+        (shim.match(/parentPid:process\.ppid/g) || []).length >= 2,
+        'both lock writes (initial and heartbeat fallback) must record the parent pid',
+    );
+    assert(
+        shim.includes(t("orphaned = !!(e && e.code === 'ESRCH')")),
+        'the orphan check must treat only ESRCH as orphaned (EPERM means a live but unsignalable parent)',
     );
     assert(
         shim.includes(t('!CONFIG.headless && Number.isInteger(parentPid)')) &&
