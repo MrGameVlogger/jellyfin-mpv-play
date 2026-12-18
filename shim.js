@@ -2760,6 +2760,9 @@ async function playMedia(itemId, startTicks) {
 
     playbackGeneration++;
     const gen = playbackGeneration;
+    // loadNewQueue bumps only queueLoadGeneration (and installs its own queue
+    // playlist), so the IPC loader below must supersede against it too.
+    const qgen = queueLoadGeneration;
 
     currentItemId = itemId;
     currentPositionSeconds = startTicks / TICKS_PER_SECOND;
@@ -2853,7 +2856,7 @@ async function playMedia(itemId, startTicks) {
 
         setTimeout(() => {
             if (gen === playbackGeneration) {
-                connectToMpvIpc(gen);
+                connectToMpvIpc(gen, qgen);
             }
         }, 500);
 
@@ -3023,7 +3026,7 @@ async function playMedia(itemId, startTicks) {
     }
 }
 
-function connectToMpvIpc(gen) {
+function connectToMpvIpc(gen, qgen) {
     if (ipcClient) {
         // Remove listeners BEFORE destroy so the old socket's close handler can't
         // fire later and clobber a newer connection (stale-close race).
@@ -3089,7 +3092,11 @@ function connectToMpvIpc(gen) {
                     // while the info fetch is in flight (it takes the loadNewQueue
                     // path once IPC is up). Without this re-check the append below
                     // duplicates the queue loadNewQueue just installed.
-                    if (!pendingStreamUrl || gen !== playbackGeneration) {
+                    if (
+                        !pendingStreamUrl ||
+                        gen !== playbackGeneration ||
+                        qgen !== queueLoadGeneration
+                    ) {
                         return;
                     }
                     // One titled M3U instead of N raw URLs: the stock OSC playlist

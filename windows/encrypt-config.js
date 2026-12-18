@@ -63,9 +63,9 @@ function unescapeJs(s) {
 // quote styles are handled.
 function encryptFieldLine(line, key) {
     const re = new RegExp(
-        `(\\b${key}:\\s*)'((?:[^'\\\\]|\\\\.)*)'|"((?:[^"\\\\]|\\\\.)*)"`,
+        `(\\b${key}:\\s*)('((?:[^'\\\\]|\\\\.)*)'|"((?:[^"\\\\]|\\\\.)*)")`,
     );
-    return line.replace(re, (match, prefix, sq, dq) => {
+    return line.replace(re, (match, prefix, _quoted, sq, dq) => {
         const raw = sq !== undefined ? sq : dq;
         const value = unescapeJs(raw);
         if (!value || value.startsWith('enc:')) return match;

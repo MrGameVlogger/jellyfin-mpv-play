@@ -123,6 +123,19 @@ test('no hardcoded secrets in source files', () => {
         /password:\s*'[^\s']{12,}'/, // hardcoded passwords (12+ chars, no spaces)
         /Bearer\s+[A-Za-z0-9\-._~+\/]{40,}/, // Bearer tokens (40+ chars)
     ];
+    // Positive controls: each pattern must still detect a known-bad sample, so
+    // an accidental weakening cannot pass the scan by going vacuous.
+    const secretProbes = [
+        'api_key=0123456789abcdef0123456789abcdef',
+        "password: 'hunter2hunter2'",
+        `Bearer ${'A'.repeat(40)}`,
+    ];
+    secretPatterns.forEach((pattern, i) =>
+        assert(
+            pattern.test(secretProbes[i]),
+            `secret pattern ${i} has gone vacuous; it no longer detects its probe sample`,
+        ),
+    );
 
     const filesToCheck = ['shim.js', 'config.example.js'];
 
@@ -408,6 +421,10 @@ test('regression guards for verified mpv and Jellyfin semantics', () => {
         ),
         'isReportingStop must NOT be cleared when the stop report lands (it resurrects the session)',
     );
+    assert(
+        shim.includes('Playback stop reported correctly'),
+        "the isReportingStop negative pin's anchor is gone from shim.js; update the pin",
+    );
 
     // Paths that pre-update queuePosition/currentItemId before navigating mpv
     // bypass the playlist-pos handler's transition block (its guard is
@@ -440,6 +457,15 @@ test('regression guards for verified mpv and Jellyfin semantics', () => {
         /queueLoadGeneration/.test(shim) &&
             /qgen !== queueLoadGeneration/.test(shim),
         'loadNewQueue must be superseded by a newer Play (generation check)',
+    );
+    // The IPC-connect loader must supersede against a loadNewQueue too: that
+    // path bumps queueLoadGeneration (not playbackGeneration) and installs its
+    // own queue playlist, so a stale post-fetch append would duplicate it.
+    assert(
+        tight(shim).includes(
+            '!pendingStreamUrl||gen!==playbackGeneration||qgen!==queueLoadGeneration',
+        ),
+        'the IPC-connect loader must re-check queueLoadGeneration after its info fetch',
     );
     assert(
         /transitionGeneration/.test(shim) &&
@@ -488,6 +514,12 @@ test('regression guards for verified mpv and Jellyfin semantics', () => {
             /axios\.post\(`\$\{CONFIG\.serverUrl\}\/Sessions\/Playing/g,
         ) || []
     ).length;
+    assert(
+        /axios\.post\(`\$\{CONFIG\.serverUrl\}\/Sessions\/Playing/g.test(
+            'axios.post(`${CONFIG.serverUrl}/Sessions/Playing?playCommand=`',
+        ),
+        'the rawSessionsPosts pattern has gone vacuous; update it to the code shape it guards',
+    );
     assert(
         rawSessionsPosts === 0,
         'playback reports must go through apiPost (401 recovery), not raw axios',
