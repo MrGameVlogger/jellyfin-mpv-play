@@ -117,7 +117,7 @@ All bundles include their own Node.js runtime. Only [MPV Player](https://mpv.io/
 
 Click the tray icon for playback controls, Settings, logs, and Help. Settings edits `config.js` for you (passwords are stored encrypted).
 
-**Prefer the CLI?** The `JellyfinMPVPlay-Windows-v*.zip` bundle is the headless variant: extract it, double-click `launch.bat` once to create `config.js`, edit it with your server details:
+**Prefer the CLI?** The `JellyfinMPVPlay-Windows-Headless-v*.zip` bundle is the headless variant: extract it, double-click `launch.bat` once to create `config.js`, edit it with your server details:
 
 ```javascript
 module.exports = {

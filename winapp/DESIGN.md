@@ -324,7 +324,7 @@ The `build-windows` job in `.github/workflows/build.yml` gains, after the existi
 3. `winapp/build.ps1 -Package -Installer` (chocolatey provides Inno Setup on `windows-latest`).
 4. Upload `JellyfinMPVPlay-Windows-Tray-v*.zip` and `JellyfinMPVPlay-Windows-Tray-Setup-v*.exe` as artifacts.
 
-The release job's Downloads table gains two rows: `Windows (tray app)` and `Windows (tray app, installer)`. The existing `JellyfinMPVPlay-Windows-v*.zip` (CLI, `launch.bat`) keeps its name and contents.
+The release job's Downloads table gains two rows: `Windows (tray app)` and `Windows (tray app, installer)`. The CLI bundle (`launch.bat`) ships as `JellyfinMPVPlay-Windows-Headless-v*.zip`, named in parallel with `Linux-Headless` so a bare platform name never hides which variant it is.
 
 ## Tests
 
