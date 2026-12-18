@@ -580,9 +580,26 @@ public sealed class NodeProcessManager : IDisposable
             }
         }
 
+        // Probe every candidate in parallel under one shared deadline.
+        // Sequential probing with a 3s timeout each meant a stack of broken
+        // (or hanging) candidates froze the UI for seconds at startup.
+        var runnable = new System.Collections.Concurrent.ConcurrentDictionary<string, bool>();
+        var probes = new List<Task>();
+        foreach ((string path, _) in candidates)
+        {
+            probes.Add(Task.Run(() =>
+            {
+                if (File.Exists(path) && ProbeNode(path))
+                {
+                    runnable[path] = true;
+                }
+            }));
+        }
+        _ = Task.WaitAll(probes.ToArray(), 1500);
+
         foreach ((string path, string kind) in candidates)
         {
-            if (File.Exists(path) && ProbeNode(path))
+            if (runnable.ContainsKey(path))
             {
                 Log($"Using {kind} node: {path}");
                 return path;
