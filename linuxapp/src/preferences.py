@@ -22,7 +22,6 @@ from config_parser import (
     extract_value,
     get_fernet,
     list_config_files,
-    normalize_secret,
     selected_config_file_name,
     set_selected_config_file_name,
     test_connection,
@@ -532,19 +531,6 @@ class PreferencesWindow(Gtk.Window):
             return stored
         plain = decrypt_value(stored)
         return "" if plain == stored else plain
-
-    def _secret_line(self, key, field_value, loaded_plain, stored):
-        """Secret round-trip rule (winapp/DESIGN.md): a changed field encrypts
-        fresh. Unchanged or empty fields return None: the managed key is then
-        excluded from this write so build_config preserves the stored line from
-        the existing file verbatim (byte-identical, and the field's value never
-        flows to disk re-encrypted)."""
-        if not field_value or (field_value == loaded_plain and stored):
-            return None
-        return (
-            f"    {key}: 'enc:{get_fernet().encrypt(field_value.encode()).decode()}',"
-        )
-
     @staticmethod
     def _parse_mpv_flags(text):
         # Split on commas first (flag values may contain spaces); fall back
@@ -578,23 +564,27 @@ class PreferencesWindow(Gtk.Window):
             f"    username: '{escape_config_value(username)}',",
         ]
 
-        # Secret round-trip rule: unchanged or empty secrets are excluded from
-        # this write entirely, so build_config preserves their stored lines from
-        # the existing file byte-for-byte. Changed values encrypt fresh.
-        password_line = self._secret_line(
-            "password", password, self._password_plain, self._stored_password
-        )
-        if password_line:
-            lines.append(password_line)
+        # Secret round-trip rule: an unchanged or empty secret is excluded from
+        # this write entirely, so build_config preserves its stored line from the
+        # existing file byte-for-byte. A changed value encrypts fresh. The
+        # Fernet.encrypt call must stay inline here: CodeQL does not see
+        # sanitizers through function boundaries (see get_fernet in
+        # config_parser.py), and an encrypted value built in a helper was
+        # flagged as clear-text storage.
+        if password and not (
+            password == self._password_plain and self._stored_password
+        ):
+            lines.append(
+                f"    password: 'enc:{get_fernet().encrypt(password.encode()).decode()}',"
+            )
         else:
             managed.discard("password")
 
         api_key = self.api_key_entry.get_text().strip()
-        api_key_line = self._secret_line(
-            "apiKey", api_key, self._api_key_plain, self._stored_api_key
-        )
-        if api_key_line:
-            lines.append(api_key_line)
+        if api_key and not (api_key == self._api_key_plain and self._stored_api_key):
+            lines.append(
+                f"    apiKey: 'enc:{get_fernet().encrypt(api_key.encode()).decode()}',"
+            )
         else:
             managed.discard("apiKey")
 
@@ -623,7 +613,7 @@ class PreferencesWindow(Gtk.Window):
 
         # The panel owns all 16 keys. Everything else in the file (comments,
         # user-added keys) is preserved verbatim; unchanged or empty secret
-        # keys are preserved too (see _secret_line), and ipcSocketPath is
+        # keys are preserved too (unchanged secrets keep their stored lines), and ipcSocketPath is
         # omitted entirely when empty so the shim falls back to its defaults.
         config_file_name = selected_config_file_name()
         path = config_path(config_file_name)
