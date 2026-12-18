@@ -1,0 +1,117 @@
+<Window x:Class="JellyfinMpvPlay.Windows.SettingsWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Settings"
+        Width="560" Height="740"
+        WindowStartupLocation="CenterScreen">
+    <Window.Resources>
+        <!-- Brand accent (#CC6600, matching Help) and a uniform spacing rhythm:
+             sections sit 16px apart, headers 6px above their fields. -->
+        <Style x:Key="SectionHeader" TargetType="TextBlock">
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="Foreground" Value="#CC6600"/>
+            <Setter Property="Margin" Value="0,16,0,6"/>
+        </Style>
+    </Window.Resources>
+    <Grid Margin="16">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <ScrollViewer Grid.Row="0" VerticalScrollBarVisibility="Auto">
+            <StackPanel Margin="0,0,16,0">
+
+                <TextBlock Text="Config File" Style="{StaticResource SectionHeader}" Margin="0,0,0,6"/>
+                <DockPanel Margin="0,0,0,8">
+                    <Button Content="Refresh" DockPanel.Dock="Right" Width="80" Click="OnRefreshConfigs"/>
+                    <TextBlock Text="Active config:" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                    <ComboBox x:Name="ConfigCombo" SelectionChanged="OnConfigSelected"/>
+                </DockPanel>
+
+                <TextBlock Text="Connection" Style="{StaticResource SectionHeader}"/>
+                <TextBlock Text="Server URL:"/>
+                <TextBox x:Name="ServerUrlBox"
+                         ToolTip="Jellyfin server URL, including the port (e.g. http://192.168.1.100:8096)"/>
+                <TextBlock Text="Username:"/>
+                <TextBox x:Name="UsernameBox"/>
+                <TextBlock Text="Password:"/>
+                <DockPanel>
+                    <CheckBox x:Name="ShowPasswordCheck" Content="Show" DockPanel.Dock="Right"
+                              VerticalAlignment="Center" Checked="OnShowPassword" Unchecked="OnShowPassword"/>
+                    <Grid>
+                        <PasswordBox x:Name="PasswordInput"/>
+                        <TextBox x:Name="PasswordText" Visibility="Collapsed"/>
+                    </Grid>
+                </DockPanel>
+                <TextBlock Text="API Key:"/>
+                <DockPanel>
+                    <CheckBox x:Name="ShowApiKeyCheck" Content="Show" DockPanel.Dock="Right"
+                              VerticalAlignment="Center" Checked="OnShowApiKey" Unchecked="OnShowApiKey"/>
+                    <Grid>
+                        <PasswordBox x:Name="ApiKeyInput"
+                                     ToolTip="Optional. Dashboard → API Keys → Generate. Used for the media URLs handed to MPV so a mid-session token revocation cannot break the queue. Leave empty to use your login token."/>
+                        <TextBox x:Name="ApiKeyText" Visibility="Collapsed"
+                                 ToolTip="Optional. Dashboard → API Keys → Generate. Used for the media URLs handed to MPV so a mid-session token revocation cannot break the queue. Leave empty to use your login token."/>
+                    </Grid>
+                </DockPanel>
+                <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                    <Button Content="Test Connection" MinWidth="120" Click="OnTestConnection"/>
+                    <TextBlock x:Name="TestStatusText" VerticalAlignment="Center" Margin="12,0,0,0"/>
+                </StackPanel>
+
+                <TextBlock Text="Playback" Style="{StaticResource SectionHeader}"/>
+                <TextBlock Text="MPV Path:"/>
+                <DockPanel>
+                    <Button Content="Choose…" DockPanel.Dock="Right" Width="80" Click="OnChooseMpv"/>
+                    <TextBox x:Name="MpvPathBox" Margin="0,2,8,8"
+                             ToolTip="Full path to the mpv binary (e.g. C:\Program Files\mpv\mpv.exe)"/>
+                </DockPanel>
+                <TextBlock Text="Device Name:"/>
+                <TextBox x:Name="DeviceNameBox"/>
+                <TextBlock Text="Device ID:"/>
+                <TextBox x:Name="DeviceIdBox" ToolTip="Leave empty to auto-generate a unique ID per config"/>
+                <TextBlock Text="IPC Socket:"/>
+                <TextBox x:Name="IpcSocketBox"
+                         ToolTip="MPV control socket path (max 100 characters)"
+                         MaxLength="100"/>
+                <TextBlock Text="MPV Flags:"/>
+                <TextBox x:Name="MpvFlagsBox"
+                         ToolTip="Comma-separated extra mpv arguments (e.g. --hwdec=auto, --vo=gpu-next)"/>
+
+                <TextBlock Text="Options" Style="{StaticResource SectionHeader}"/>
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Grid.Column="0">
+                        <CheckBox x:Name="FullscreenCheck" Content="Start in fullscreen" Margin="0,2,0,2"/>
+                        <CheckBox x:Name="HeadlessCheck" Content="Headless mode" Margin="0,2,0,2"/>
+                        <TextBlock Text="Intro skipping:" Margin="0,6,0,2"/>
+                        <RadioButton x:Name="AutoSkipRadio" Content="Auto-skip" GroupName="IntroSkip" Margin="0,2,0,2"/>
+                        <RadioButton x:Name="PromptRadio" Content="Show prompt" GroupName="IntroSkip" Margin="0,2,0,2"/>
+                        <RadioButton x:Name="SkipOffRadio" Content="Off" GroupName="IntroSkip" Margin="0,2,0,2"/>
+                    </StackPanel>
+                    <StackPanel Grid.Column="1">
+                        <CheckBox x:Name="AutoCloseCheck" Content="Close when playback ends" Margin="0,2,0,2"/>
+                        <CheckBox x:Name="VerboseCheck" Content="Verbose logging" Margin="0,2,0,2"/>
+                        <CheckBox x:Name="PresenceCheck" Content="Redundant presence socket" Margin="0,2,0,2"
+                                  ToolTip="Keeps a second connection to the server so the session stays listed in /Sessions through a single-socket drop. On by default."/>
+                    </StackPanel>
+                </Grid>
+
+                <TextBlock Text="General" Style="{StaticResource SectionHeader}"/>
+                <CheckBox x:Name="StartupCheck" Content="Start with Windows" Margin="0,2,0,8"/>
+
+            </StackPanel>
+        </ScrollViewer>
+
+        <StackPanel Grid.Row="1" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,0,0">
+            <Button Content="Cancel" Width="90" Margin="0,0,8,0" IsCancel="True" Click="OnCancel"/>
+            <Button Content="Save" Width="90" IsDefault="True" Click="OnSave"
+                    Background="#CC6600" Foreground="White" BorderBrush="#B35A00"/>
+        </StackPanel>
+    </Grid>
+</Window>

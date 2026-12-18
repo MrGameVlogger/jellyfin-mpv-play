@@ -112,3 +112,36 @@ test('macOS Preferences panel supports apiKey', () => {
     'Preferences must read apiKey from the config on load'
   );
 });
+
+test('Windows Settings window manages every documented config key', () => {
+  const settings = fs.readFileSync('winapp/Windows/SettingsWindow.xaml.cs', 'utf8');
+
+  // Same rule as the macOS panel: a key missing from the Settings window is
+  // invisible to Windows users. Includes wsPresenceSocket, which neither of
+  // the other apps exposes yet.
+  const managedKeys = [
+    'serverUrl',
+    'username',
+    'password',
+    'apiKey',
+    'mpvPath',
+    'deviceName',
+    'deviceId',
+    'ipcSocketPath',
+    'mpvFlags',
+    'fullscreen',
+    'autoClose',
+    'headless',
+    'autoSkipIntros',
+    'disableSkipIntro',
+    'verbose',
+    'wsPresenceSocket'
+  ];
+
+  for (const key of managedKeys) {
+    assert(
+      settings.includes(`"${key}"`),
+      `Windows Settings must manage the "${key}" config key`
+    );
+  }
+});

@@ -1,0 +1,73 @@
+name: Windows Preview Build
+
+# Builds the Windows tray app bundle and installer from whatever ref this
+# workflow runs on, and publishes both to the rolling `winpreview` prerelease
+# for manual testing. Trigger with workflow_dispatch or by force-pushing the
+# `winpreview` tag at the commit to test. Not part of the release pipeline;
+# the tag deliberately does not match build.yml's v* pattern.
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'winpreview'
+
+permissions:
+  contents: write
+
+jobs:
+  preview:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Install Inno Setup
+        shell: pwsh
+        run: choco install innosetup -y --no-progress
+
+      - name: Install dependencies
+        shell: pwsh
+        run: npm ci
+
+      - name: Build tray bundle and installer
+        shell: pwsh
+        run: winapp/build.ps1 -Package -Installer
+
+      - name: Publish to the rolling test-build prerelease
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $ver = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          $zip = "build/JellyfinMPVPlay-Windows-Tray-v$ver.zip"
+          $setup = "build/JellyfinMPVPlay-Windows-Tray-Setup-v$ver.exe"
+          $lines = @(
+            'Rolling test build of the Windows tray app (winapp/).'
+            ''
+            "Built from $($env:GITHUB_SHA) ($($env:GITHUB_SERVER_URL)/$($env:GITHUB_REPOSITORY)/actions/runs/$($env:GITHUB_RUN_ID))."
+            ''
+            "- JellyfinMPVPlay-Windows-Tray-v$ver.zip: extract anywhere and run JellyfinMpvPlay.exe"
+            "- JellyfinMPVPlay-Windows-Tray-Setup-v$ver.exe: per-user installer (Start Menu shortcut, optional autostart)"
+            ''
+            'Only MPV is required (https://mpv.io/installation/). Manual test checklist: winapp/DESIGN.md.'
+            ''
+            'Assets are replaced on every new build of this prerelease.'
+          )
+          $lines | Out-File -Encoding utf8 notes.md
+
+          gh release view winpreview -R $env:GITHUB_REPOSITORY 2>$null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload winpreview -R $env:GITHUB_REPOSITORY --clobber $zip $setup
+            gh release edit winpreview -R $env:GITHUB_REPOSITORY --notes-file notes.md
+          } else {
+            gh release create winpreview -R $env:GITHUB_REPOSITORY --prerelease `
+              --target $env:GITHUB_SHA `
+              --title "Windows tray app test build" `
+              --notes-file notes.md `
+              $zip $setup
+          }

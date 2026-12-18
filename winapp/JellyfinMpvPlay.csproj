@@ -1,0 +1,49 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <!-- Allows `dotnet build` on macOS/Linux for compile checking. Ignored on Windows. -->
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <RootNamespace>JellyfinMpvPlay</RootNamespace>
+    <AssemblyName>JellyfinMpvPlay</AssemblyName>
+    <ApplicationIcon>Assets\app.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <!-- The version source of truth is the repo package.json, read at runtime. -->
+    <Version>1.0.0</Version>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <AssemblyTitle>Jellyfin MPV Play</AssemblyTitle>
+    <Product>Jellyfin MPV Play</Product>
+    <Copyright>Copyright © 2026 MrGameVlogger. MIT License.</Copyright>
+  </PropertyGroup>
+
+  <!-- The interop test tool has its own project; keep it out of the app build. -->
+  <ItemGroup>
+    <Compile Remove="InteropCheck\**" />
+    <None Remove="InteropCheck\**" />
+    <Page Remove="InteropCheck\**" />
+  </ItemGroup>
+
+    <!-- WinForms is used only for the tray icon. Drop its implicit global usings
+       so WPF types (Application, Color, Timer) never collide in mixed files. -->
+  <ItemGroup>
+    <Using Remove="System.Windows.Forms" />
+    <Using Remove="System.Drawing" />
+  </ItemGroup>
+
+  <!-- WFO0003: the manifest DPI section is for WPF, which has no SetHighDpiMode API. -->
+  <PropertyGroup>
+    <NoWarn>$(NoWarn);WFO0003</NoWarn>
+  </PropertyGroup>
+
+  <!-- Logo bitmaps (About window and wizard header); app.ico is ApplicationIcon. -->
+  <ItemGroup>
+    <Resource Include="Assets\icon-light.png" />
+    <Resource Include="Assets\icon-dark.png" />
+  </ItemGroup>
+
+</Project>

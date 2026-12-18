@@ -44,8 +44,9 @@
 - **Better Logging** — Structured `[timestamp] [component]` format with `verbose` config option
 - **Native macOS App** — Menubar icon, notifications, preferences editor, log viewer, setup wizard, config file selector
 - **Native Linux App** — System tray icon, notifications, settings editor, log viewer, setup wizard (GTK3 + AyatanaAppIndicator3)
+- **Native Windows App** — System tray icon, toast notifications, settings editor, log viewer, setup wizard (WPF + .NET), portable zip or installer
 - **Self-Contained Bundles** — All platforms bundle Node.js 26 LTS; just install MPV and go
-- **Built-in Help** — Reference guide accessible from the menu bar (macOS) or tray menu (Linux)
+- **Built-in Help** — Reference guide accessible from the menu bar (macOS) or tray menu (Linux, Windows)
 
 ---
 
@@ -101,11 +102,17 @@ All bundles include their own Node.js runtime. Only [MPV Player](https://mpv.io/
 
 1. **Install MPV** — download from [mpv.io/installation](https://mpv.io/installation/) and add to your PATH
 
-2. **Download** the latest `JellyfinMPVPlay-Windows-*.zip` from [Releases](https://github.com/MrGameVlogger/jellyfin-mpv-play/releases)
+2. **Download** the latest `JellyfinMPVPlay-Windows-Tray-v*.zip` (or the `-Setup-v*.exe` installer) from [Releases](https://github.com/MrGameVlogger/jellyfin-mpv-play/releases)
 
-3. **Extract** the zip to any folder (e.g. `C:\Apps\JellyfinMPVPlay`)
+3. **Extract** the zip to any folder (e.g. `C:\Apps\JellyfinMPVPlay`), or run the installer
 
-4. **Configure** — double-click `launch.bat` once. It creates `config.js` from the template. Edit it with your Jellyfin server details:
+4. **Run** `JellyfinMpvPlay.exe` — the setup wizard asks for your Jellyfin server URL, username, and password, and tests the connection. The app then lives in the system tray.
+
+5. **Play** — open Jellyfin in your browser, click the cast icon (Play on), and select 'Jellyfin MPV Play'
+
+Click the tray icon for playback controls, Settings, logs, and Help. Settings edits `config.js` for you (passwords are stored encrypted).
+
+**Prefer the CLI?** The `JellyfinMPVPlay-Windows-v*.zip` bundle is the headless variant: extract it, double-click `launch.bat` once to create `config.js`, edit it with your server details:
    ```javascript
    module.exports = {
        serverUrl: 'http://192.168.1.100:8096',
@@ -116,8 +123,7 @@ All bundles include their own Node.js runtime. Only [MPV Player](https://mpv.io/
        deviceId: 'my-pc'
    };
    ```
-
-5. **Run** — double-click `launch.bat`
+Then run `launch.bat`. Use `launch.bat --headless` for background operation.
 
 ### Linux
 
@@ -203,7 +209,7 @@ To remove the service:
 
 ## How to Use
 
-1. **Start the app** — macOS: click the menu bar icon · Windows: double-click `launch.bat` · Linux: launch from your app menu (tray app) or run `./launch.sh`
+1. **Start the app** — macOS: click the menu bar icon · Windows: run `JellyfinMpvPlay.exe` and click the tray icon (or double-click `launch.bat` for the CLI bundle) · Linux: launch from your app menu (tray app) or run `./launch.sh`
 2. **Open Jellyfin** in your web browser
 3. **Pick something to watch** — any movie or episode
 4. **Click "Play on"** — the cast icon or "Play on" button
@@ -313,9 +319,11 @@ crontab -e
 
 ### Windows
 
-**Option A: Use the bundle** — edit `launch.bat` to add it to your Startup folder, or create a shortcut.
+**Tray app:** Tick `Start with Windows` in Settings (or in the installer). This registers the app under HKCU `Run`; no admin rights needed.
 
-**Option B: Manual setup:**
+**CLI bundle: Option A: Use the bundle** — edit `launch.bat` to add it to your Startup folder, or create a shortcut.
+
+**CLI bundle: Option B: Manual setup:**
 
 **Create `start.bat`:**
 ```batch
@@ -383,8 +391,16 @@ jellyfin-mpv-play/
 │   ├── headless/            #   Headless launcher + systemd service
 │   ├── build.sh             #   Build script (bundles Node.js + shim + Python)
 │   └── jellyfin-mpv-play.desktop  # Desktop entry template
-├── windows/                 # Windows bundle launcher
-│   └── launch.bat           #   Launcher script
+├── winapp/                  # Native Windows tray app
+│   ├── Core/                #   Shim process manager, config parser, Fernet encryption
+│   ├── Tray/                #   Tray icon and context menu
+│   ├── Windows/             #   WPF windows (wizard, settings, logs, about, help)
+│   ├── build.ps1            #   Build script (bundles Node.js + .NET publish)
+│   ├── installer.iss        #   Inno Setup script
+│   └── DESIGN.md            #   Full design spec
+├── windows/                 # Windows CLI bundle launcher
+│   ├── launch.bat           #   Launcher script
+│   └── encrypt-config.js    #   Config secret encryption helper
 ├── images/                  # Logo SVGs and screenshots
 │   ├── logo.svg             #   Full logo with text
 │   ├── icon.svg             #   App icon (no text)

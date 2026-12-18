@@ -1,0 +1,205 @@
+# Windows tray app test plan
+
+Machine-runnable testing for `winapp/`, the Windows tray app. Use this plan on a
+Windows 10/11 machine with mpv installed and access to a Jellyfin server.
+
+Two audiences:
+
+- **An agent (OpenCode on Windows)** runs the AUTO steps, executes the evidence
+  commands, and reports. The UI steps it can drive if it has desktop access,
+  otherwise it marks them MANUAL and a human performs them.
+- **A human** works through the steps interactively and can ignore the commands.
+
+## Ground rules
+
+1. Test the build from the `winpreview` prerelease
+   (https://github.com/MrGameVlogger/jellyfin-mpv-play/releases/tag/winpreview)
+   or build locally with `winapp\build.ps1 -Package`.
+2. Work on the `feat/windows-tray-app` branch. Fixes go there, never to main.
+3. Keep evidence. Every FAIL must attach the log excerpt that proves it.
+4. The app data dir is `%APPDATA%\JellyfinMpvPlay`. Logs are
+   `%APPDATA%\JellyfinMpvPlay\data\jellyfin-mpv-play-*.log` (one per run).
+5. Do not run these tests while someone is watching through the same Jellyfin
+   server: they start real playback and compete for bandwidth.
+
+## Step format
+
+| Field    | Meaning                                                                                                 |
+| -------- | ------------------------------------------------------------------------------------------------------- |
+| Type     | AUTO: fully verifiable from the shell. SEMI: UI action, proof is in the logs. MANUAL: needs human eyes. |
+| Action   | What to do. Commands are PowerShell unless stated.                                                      |
+| Expected | The pass condition.                                                                                     |
+| Evidence | Command that prints the proof. Paste its output into the report.                                        |
+
+## Report format
+
+Post one comment on the PR. End every comment you post on the PR with the
+marker `<!-- jf-mpv-win -->` (the macOS side marks its replies
+`<!-- jf-mpv-mac -->`, so each side's automation can ignore its own voice):
+
+```
+## Windows test report
+Build: <zip or setup.exe name>  Machine: <winver>  Date:
+
+| Step | Result | Notes |
+|------|--------|-------|
+| T01  | PASS   |       |
+| T02  | FAIL   | <one line> |
+
+### Evidence for failures
+<step id>: <log excerpt or screenshot>
+
+<!-- jf-mpv-win -->
+```
+
+Result is PASS, FAIL, or SKIP (with the reason).
+
+## Screenshot evidence
+
+Visual checks (T23 and anything else worth seeing) commit their captures under
+`winapp/screenshots/<scaling>/` (one folder per DPI) with a README describing
+each shot, and the report links the paths. The folder is test evidence, not
+shipped product: it is stripped from the branch in the final cleanup before
+merge.
+
+## Fix loop protocol (for agents)
+
+1. Report first, even when you also fix. A fix without a report is lost context.
+2. Fixes: implement, run `npm test` and `dotnet build winapp\JellyfinMpvPlay.csproj`,
+   commit to `feat/windows-tray-app` with a descriptive message, push, and note
+   the commit SHA in the report comment.
+3. The macOS-side agent watches the PR and picks up reports automatically. It
+   replies on the PR and pushes follow-up commits. Nothing merges without the
+   maintainer.
+4. After a fix, re-run only the failed steps plus T01 (smoke boot).
+5. Triage replies are owed for reports (a step table or a defect list) and for
+   commits. Conversational status notes are FYI and need no reply: ack them at
+   most once and say what the next expected event is. Repeated acks ping the
+   other side's watcher and grow the thread the maintainer has to read.
+
+## Steps
+
+### A. Install and first run
+
+| ID  | Type | Action                                                               | Expected                                                                                                | Evidence                                                                                                                                                                       |
+| --- | ---- | -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| T01 | AUTO | Unzip the tray build, run `JellyfinMpvPlay.exe`.                     | Process stays alive 10s, no error dialog.                                                               | `Get-Process JellyfinMpvPlay, node -ErrorAction SilentlyContinue \| Select Name, Id`                                                                                           |
+| T02 | SEMI | Launch `JellyfinMpvPlay.exe` a second time.                          | Message box "Jellyfin MPV Play is already running. Check the system tray." Exactly one process remains. | T01 command again                                                                                                                                                              |
+| T03 | SEMI | On a machine with no config, launch the app.                         | Setup wizard opens. No `node.exe` child runs yet (the shim starts only after the wizard saves).         | T01 command                                                                                                                                                                    |
+| T04 | SEMI | In the wizard, press Continue with an empty server URL on step 2.    | Field turns red and gets focus; the wizard does not advance.                                            | screenshot                                                                                                                                                                     |
+| T05 | SEMI | Complete steps 2 and 3 with real credentials, press Test Connection. | Status reads `Connected` in green.                                                                      | screenshot                                                                                                                                                                     |
+| T06 | AUTO | Finish the wizard (Start).                                           | `config.js` exists, `password` starts with `enc:`, `node.exe` is running, a log file appeared.          | `Select-String -Path "$env:APPDATA\JellyfinMpvPlay\config.js" -Pattern "password: 'enc:"` and `Get-Process node` and `Get-ChildItem "$env:APPDATA\JellyfinMpvPlay\data\*.log"` |
+
+### B. Playback and the tray
+
+| ID  | Type | Action                                                                 | Expected                                                                           | Evidence                                                     |
+| --- | ---- | ---------------------------------------------------------------------- | ---------------------------------------------------------------------------------- | ------------------------------------------------------------ |
+| T07 | SEMI | From jellyfin-web, cast (Play on) an episode to the app.               | mpv opens and plays. Tray tooltip and the menu header show `Series - SxEp - Name`. | log excerpt containing `Episode detected:`                   |
+| T08 | SEMI | Tray menu: Pause, then Resume.                                         | Icon shows pause while paused; label reads `Paused - <title>`; Resume works.       | log excerpt with `Playback paused` and `Playback resumed`    |
+| T09 | SEMI | Tray menu: Stop.                                                       | mpv closes, menu returns to `Not playing`, icon shows connected.                   | `Get-Process mpv -ErrorAction SilentlyContinue` is empty     |
+| T10 | SEMI | Let an episode play to the end (or seek to 10 seconds before the end). | Next episode starts; label updates.                                                | log excerpt with `Starting next episode:`                    |
+| T11 | AUTO | While mpv is playing, check the control pipe.                          | The mpv IPC pipe exists.                                                           | `Get-ChildItem \\.\pipe\ \| Where-Object Name -like '*mpv*'` |
+
+### C. Config and settings
+
+| ID  | Type | Action                                                                                                               | Expected                                                                                                | Evidence                                                                                               |
+| --- | ---- | -------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| T12 | AUTO | Read the password line from `config.js`, open Settings, change only Device Name, Save, read the password line again. | The two `password: '...'` values are byte-identical (the stored token is re-emitted, not re-encrypted). | `Select-String ... -Pattern "password:"` before and after                                              |
+| T13 | SEMI | Open Settings.                                                                                                       | Password field is populated (decrypted for display), API Key empty if unset.                            | screenshot                                                                                             |
+| T14 | SEMI | Settings: create or pick a second config (e.g. `config.work.js`), Save.                                              | The shim restarts against the other config.                                                             | `(Get-CimInstance Win32_Process -Filter "Name='node.exe'").CommandLine` shows the selected config path |
+| T15 | SEMI | Log viewer: trigger a connection error (stop the server briefly), reopen the log viewer.                             | Error lines are red, connections green, playback lines orange. Export writes a `.log` file.             | exported file                                                                                          |
+
+### D. Resilience
+
+| ID  | Type | Action                                                                             | Expected                                                                                                                                                                                                                                     | Evidence                                                                  |
+| --- | ---- | ---------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| T16 | AUTO | Kill `node.exe` (the shim) once while the app runs.                                | The app restarts it within a few seconds and logs the attempt.                                                                                                                                                                               | log excerpt with `Process exited unexpectedly (code:` and `Restarting in` |
+| T17 | SEMI | Kill `node.exe` five times in a row, each kill landing before the shim reconnects. | Attempts log `attempt 1/5` to `attempt 5/5` with delays 2, 4, 8, 16, 30 seconds. After attempt 5/5 one final restart is still scheduled; the crash dialog appears when that one dies too (six crashes total), offering to open the log file. | log excerpt with `Max restart attempts reached`                           |
+| T18 | SEMI | Stop the Jellyfin server mid-playback, wait 30s, start it again.                   | The app recovers without user action and toasts `Connected`.                                                                                                                                                                                 | log excerpt with `WebSocket connection established` after the gap         |
+| T19 | SEMI | Quit from the tray while playing (confirm dialog).                                 | After quit: no `JellyfinMpvPlay.exe`, `node.exe`, or `mpv.exe` left; the session disappears from jellyfin-web.                                                                                                                               | T01 command, empty output                                                 |
+
+### E. Integration
+
+| ID  | Type   | Action                                                                                                                      | Expected                                                                                          | Evidence                                                                                           |
+| --- | ------ | --------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| T20 | AUTO   | Enable Start with Windows in Settings or the tray menu.                                                                     | `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` gains `JellyfinMpvPlay`. Disable removes it. | `Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' \| Select JellyfinMpvPlay` |
+| T21 | SEMI   | Run the Inno Setup installer, launch from the Start Menu, then uninstall.                                                   | Install and launch work. Uninstall removes the app but leaves `%APPDATA%\JellyfinMpvPlay` intact. | `Test-Path "$env:APPDATA\JellyfinMpvPlay\config.js"` after uninstall is `True`                     |
+| T22 | AUTO   | Run the Fernet interop test on the Windows machine (needs a .NET 10+ SDK).                                                  | All three subtests pass on Windows too.                                                           | `node --test tests/fernet-interop.test.mjs`                                                        |
+| T23 | MANUAL | General fit and finish: wizard spacing at 100%, 150%, 200% DPI; dark mode About logo; tray tooltip length with long titles. | No clipped controls, dark logo in dark mode, tooltip truncates instead of throwing.               | screenshots                                                                                        |
+
+## API notes for test tooling
+
+Verified against a live Jellyfin 12.x server while driving playback without the
+web UI (round 2 of the Windows test loop):
+
+- `POST /Sessions/{id}/Playing` binds `playCommand` and `itemIds` from the
+  **query string** (`?playCommand=PlayNow&itemIds=<guid>`). A JSON body is
+  ignored: the shim logs `itemIds: []` for body-based requests.
+- Remote `Seek` never forwards a position (raw body, query param, and
+  `PlaystateRequest` JSON all arrive as `Command=Seek` with no position). The
+  shim correctly ignores positionless seeks. Test end-of-file behavior by
+  playing a short item or waiting, not by seeking.
+
+## UIA automation notes
+
+For automating the click-driven steps with Windows UI Automation (round 4
+proved all of T02/T04/T15/T19 this way):
+
+- The classic Save As dialog enumerates nested under its owner window, not as a
+  root child.
+- `InvokePattern.Invoke` on a menu item blocks while the handler's modal dialog
+  is open (and times out). Use a mouse click at the item's rect center instead.
+- Tray icons are `NotifyItemIcon` buttons named after the tooltip. Filter on the
+  AutomationId: an mpv window titled "Jellyfin - ..." steals name matches.
+- `GetClickablePoint` can fail on dialogs; the `BoundingRectangle` center is
+  reliable. UIA rects are physical pixels, so account for display scaling.
+- The tray menu's Settings label ends with U+2026 (ellipsis), not a period.
+  Exact-match lookups silently fail; prefix-match instead. The same applies to
+  every menu string shipped with an ellipsis.
+- Two windows are named "Settings" (the app's and Windows Settings). Filter by
+  owning PID before locating or capturing one.
+- Minimized windows park at (-32000,-32000) with stale UIA rects after a live
+  DPI switch. `ShowWindow(SW_RESTORE)` plus `GetWindowRect` captures reliably.
+- When UIA providers wedge (seen after modal-invoke timeouts), the vision
+  fallback works: screenshot the screen, locate the target, click its
+  coordinates.
+
+## Helper script
+
+`winapp\tests\smoke.ps1` automates the evidence collection for the AUTO steps
+and the resilience basics:
+
+```powershell
+# Snapshot of current state (processes, config secrets, logs, pipe, registry)
+.\winapp\tests\smoke.ps1 -Check
+
+# Kill the shim once and verify the restart cadence (T16)
+.\winapp\tests\smoke.ps1 -CrashTest
+
+# Everything
+.\winapp\tests\smoke.ps1 -Check -CrashTest
+```
+
+It prints `PASS`/`FAIL` per assertion and exits non-zero on any FAIL. Attach its
+output to the report even when every assertion passes.
+
+## Kickoff prompt for the Windows agent
+
+Paste this into OpenCode running in a clone of this repository on Windows:
+
+```
+You are testing the Windows tray app for jellyfin-mpv-play.
+
+1. Check out the feat/windows-tray-app branch and pull.
+2. Read winapp/TEST-PLAN.md and follow it exactly: the ground rules, the step
+   format, the report format, and the fix loop protocol.
+3. Test the build from the winpreview prerelease (or build with
+   winapp\build.ps1 -Package). Play real media through a Jellyfin server you
+   have access to; the plan tells you when a human must perform UI steps.
+4. Run winapp\tests\smoke.ps1 -Check -CrashTest and attach its output.
+5. Post the report as a comment on the GitHub pull request for this branch
+   (gh pr comment ...). Fix what you can, commit to this branch, and note the
+   commit SHAs in the report.
+
+Never push to main. Never merge anything.
+```

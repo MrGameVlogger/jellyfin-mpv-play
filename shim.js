@@ -45,6 +45,10 @@ const TICKS_PER_SECOND = 10000000;
 // are returned as-is (backward compatible with plain text).
 function decryptConfigValue(value) {
     if (!value || typeof value !== 'string' || !value.startsWith('enc:')) return value;
+    // Heal tokens whose prefix was written twice by an early winapp build:
+    // keep exactly one enc: marker before the fernet token body.
+    let body = value.slice(4);
+    while (body.startsWith('enc:')) body = body.slice(4);
     try {
         const fernet = require('fernet');
         const os = require('os');
@@ -53,7 +57,7 @@ function decryptConfigValue(value) {
         const b64 = rawKey.toString('base64url');
         const fernetKey = b64 + '='.repeat((4 - b64.length % 4) % 4);
         const secret = new fernet.Secret(fernetKey);
-        const token = new fernet.Token({ secret, token: value.slice(4), ttl: 0 });
+        const token = new fernet.Token({ secret, token: body, ttl: 0 });
         return token.decode();
     } catch {
         return value;
@@ -749,7 +753,10 @@ function loadToken() {
         if (fs.existsSync(TOKEN_FILE)) {
             const stats = fs.statSync(TOKEN_FILE);
             const mode = stats.mode & 0o777;
-            if (mode !== 0o600) {
+            // Windows reports no POSIX modes (stat shows 0666 for any writable
+            // file), so this check misfires on every start there and forces a
+            // re-auth. NTFS ACLs already scope the file to the user profile.
+            if (process.platform !== 'win32' && mode !== 0o600) {
                 log('warn', 'auth', '⚠️ Token file has insecure permissions, re-authenticating');
                 return false;
             }
@@ -2183,7 +2190,11 @@ async function playMedia(itemId, startTicks) {
                 log('info', 'mpv', `🛑 MPV closed (code ${code}, signal: ${signal})`);
             }
             
-            if (code === 1) {
+            // A kill from killMpv() nulls mpvProcess first, so the block below
+            // only fires for genuinely unexpected exits. The forced taskkill
+            // exit code is 1, which used to log a false crash report for every
+            // intentional stop.
+            if (code === 1 && mpvProcess !== null) {
                 log('error', 'mpv', '⚠️ MPV closed with error. Possible causes:');
                 log('error', 'mpv', '   - Command line argument issue');
                 log('error', 'mpv', '   - Cannot create window');
@@ -2284,8 +2295,13 @@ function connectToMpvIpc(gen) {
             return;
         }
 
-        // Wait for socket file to exist before attempting connection
-        if (!fs.existsSync(CONFIG.ipcSocketPath)) {
+        // Wait for socket file to exist before attempting connection.
+        // On Windows the IPC endpoint is a named pipe (\\.\pipe\...), which has
+        // no filesystem entry: existsSync is always false there and this loop
+        // would exhaust its attempts and kill a healthy MPV (found on the
+        // Windows test machine). The connect-error retry below covers
+        // "mpv not up yet" on every platform.
+        if (process.platform !== 'win32' && !fs.existsSync(CONFIG.ipcSocketPath)) {
             if (connectionAttempts < maxAttempts) {
                 setTimeout(attemptConnection, retryDelay);
             } else {
@@ -2501,7 +2517,19 @@ function killMpv() {
     }
     if (mpvProcess) {
         log('info', 'mpv', '⏹️ Forcing previous MPV shutdown...');
-        mpvProcess.kill();
+        if (process.platform === 'win32') {
+            // Kill the tree: on Windows the spawned "mpv" can resolve
+            // through mpv.com (PATHEXT orders .COM before .EXE) or a
+            // wrapper, and killing only the recorded PID left the real
+            // player orphaned (found on the Windows test machine).
+            try {
+                require('child_process').spawnSync('taskkill', ['/pid', String(mpvProcess.pid), '/T', '/F']);
+            } catch (e) {
+                try { mpvProcess.kill(); } catch (e2) {}
+            }
+        } else {
+            mpvProcess.kill();
+        }
         mpvProcess = null;
     }
     if (progressInterval) {
@@ -3914,13 +3942,23 @@ async function main() {
     const allowDuplicates = args.includes('--allow-duplicates');
     const configBase = path.basename(configFile, path.extname(configFile));
     const lockFile = path.join(dataDir, `${configBase}.lock`);
+    // A lock is only trusted while its owner keeps touching it (the heartbeat
+    // written below). PID liveness alone lies: after a force-kill the OS can
+    // hand the dead instance's PID to an unrelated process (observed with
+    // conhost), which raised a false duplicate-instance dialog.
+    const LOCK_HEARTBEAT_MS = 5000;
+    const LOCK_STALE_MS = 25000;
     try {
         if (fs.existsSync(lockFile)) {
             const lockData = JSON.parse(fs.readFileSync(lockFile, 'utf8'));
             // Check if the process is still running
             try {
                 process.kill(lockData.pid, 0); // Signal 0 checks if process exists
-                if (allowDuplicates) {
+                const lockAge = Date.now() - fs.statSync(lockFile).mtimeMs;
+                if (lockAge > LOCK_STALE_MS) {
+                    // A live PID but a silent lock: stale, or a reused PID.
+                    fs.unlinkSync(lockFile);
+                } else if (allowDuplicates) {
                     log('info', 'main', `ℹ️ Another instance is running (PID: ${lockData.pid}), --allow-duplicates specified`);
                 } else {
                     const message = `Another instance is already running.\n\nConfig: ${configFile}\nPID: ${lockData.pid}\nStarted: ${lockData.started}\n\nWhat would you like to do?`;
@@ -3950,6 +3988,13 @@ async function main() {
     } catch (e) {
         // Ignore lock file errors
     }
+
+    // Heartbeat the lock while we live so a restarted instance can trust it
+    // even after the OS reuses our PID. unref() keeps the process exitable.
+    const lockHeartbeat = setInterval(() => {
+        try { fs.utimesSync(lockFile, new Date(), new Date()); } catch (e) {}
+    }, LOCK_HEARTBEAT_MS);
+    if (lockHeartbeat.unref) lockHeartbeat.unref();
 	
     const hasToken = loadToken();
     
