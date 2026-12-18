@@ -93,7 +93,8 @@ enum ConfigParser {
 
         let iv = payload.subdata(in: 9..<25)
         let ciphertext = payload.subdata(in: 25..<payload.count)
-        let plaintext = aesCbcDecrypt(ciphertext, key: Data(encryptionKey), iv: iv)
+        guard let plaintext = aesCbcDecrypt(ciphertext, key: Data(encryptionKey), iv: iv)
+        else { return nil }
         return String(data: plaintext, encoding: .utf8)
     }
 
@@ -134,15 +135,22 @@ enum ConfigParser {
         return buffer.prefix(numBytesEncrypted)
     }
 
-    private static func aesCbcDecrypt(_ data: Data, key: Data, iv: Data) -> Data {
+    private static func aesCbcDecrypt(_ data: Data, key: Data, iv: Data) -> Data? {
+        // AES-CBC input must be block-aligned. Reject up front: single-shot
+        // CCCrypt on unaligned input returns SUCCESS with uninitialized tail
+        // bytes (observed: the garbage tail varied per build), so the status
+        // check alone cannot catch it and the call must never see such data.
+        // An empty result is legal - an empty secret round-trips as 0 bytes.
+        guard data.count % kCCBlockSizeAES128 == 0 else { return nil }
         let bufferSize = data.count + kCCBlockSizeAES128
         var buffer = Data(count: bufferSize)
         var numBytesDecrypted = 0
+        var status = CCCryptorStatus(kCCSuccess)
         buffer.withUnsafeMutableBytes { bufferPtr in
             data.withUnsafeBytes { dataPtr in
                 key.withUnsafeBytes { keyPtr in
                     iv.withUnsafeBytes { ivPtr in
-                        _ = CCCrypt(
+                        status = CCCrypt(
                             CCOperation(kCCDecrypt),
                             CCAlgorithm(kCCAlgorithmAES),
                             CCOptions(kCCOptionPKCS7Padding),
@@ -156,6 +164,7 @@ enum ConfigParser {
                 }
             }
         }
+        guard status == CCCryptorStatus(kCCSuccess) else { return nil }
         return buffer.prefix(numBytesDecrypted)
     }
 
