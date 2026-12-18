@@ -129,7 +129,10 @@ jobs:
           # self-contained. The lib needs glibc 2.14 symbols only (Node itself needs
           # 2.28), so it can never be the breaking link. GCC Runtime Library Exception
           # permits redistribution alongside user programs.
-          LIBATOMIC_URL="http://archive.ubuntu.com/ubuntu/pool/main/g/gcc-14/libatomic1_14.2.0-4ubuntu2~24.04.1_amd64.deb"
+          # Launchpad +files links are permanent per package file; Ubuntu pool
+          # URLs rotate as security updates replace the version (the ~24.04.1
+          # pool URL 404ed once 24.04.2 superseded it).
+          LIBATOMIC_URL="https://launchpad.net/ubuntu/+archive/primary/+files/libatomic1_14.2.0-4ubuntu2~24.04.1_amd64.deb"
           LIBATOMIC_SHA256="fe49cbbc7be753528380c724a8eef5f1e31dffa9221f692c5069048d81c7449d"
           curl -fsSL --retry 3 --retry-delay 2 "$LIBATOMIC_URL" -o /tmp/libatomic1.deb
           echo "$LIBATOMIC_SHA256  /tmp/libatomic1.deb" | sha256sum -c -

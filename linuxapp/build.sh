@@ -102,14 +102,17 @@ if [ ! -d "$BUILD_DIR/node" ]; then
 
     # Bundle libatomic.so.1 (Node 25+ Linux binaries link against it; minimal
     # distros may lack it). Pinned Ubuntu 24.04 package, SHA256-verified.
+    # Launchpad +files links are permanent per package file; Ubuntu pool URLs
+    # rotate as security updates replace the version (the ~24.04.1 pool URLs
+    # 404ed once 24.04.2 superseded them).
     case "$NODE_ARCH" in
         x64)
-            LIBATOMIC_URL="http://archive.ubuntu.com/ubuntu/pool/main/g/gcc-14/libatomic1_14.2.0-4ubuntu2~24.04.1_amd64.deb"
+            LIBATOMIC_URL="https://launchpad.net/ubuntu/+archive/primary/+files/libatomic1_14.2.0-4ubuntu2~24.04.1_amd64.deb"
             LIBATOMIC_SHA256="fe49cbbc7be753528380c724a8eef5f1e31dffa9221f692c5069048d81c7449d"
             LIBATOMIC_LIBDIR="usr/lib/x86_64-linux-gnu"
             ;;
         arm64)
-            LIBATOMIC_URL="http://ports.ubuntu.com/pool/main/g/gcc-14/libatomic1_14.2.0-4ubuntu2~24.04.1_arm64.deb"
+            LIBATOMIC_URL="https://launchpad.net/ubuntu/+archive/primary/+files/libatomic1_14.2.0-4ubuntu2~24.04.1_arm64.deb"
             LIBATOMIC_SHA256="fdeab74e7ad8572cf69c7024e8040c7ac851f6e667d35f0d429e7a0352840f73"
             LIBATOMIC_LIBDIR="usr/lib/aarch64-linux-gnu"
             ;;
