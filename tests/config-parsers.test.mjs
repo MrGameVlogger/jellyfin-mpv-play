@@ -42,8 +42,16 @@ const CASES = [
         'https://jellyfin2.local:8096',
         'a digit-bearing bare URL must extract whole (number forms must not scan into it)',
     ],
-    ['v: -5,', '', 'a signed number matches no value form consistently (all three return empty)'],
-    ['v: 123 \'x\',', '123', 'value forms are tried in order from the start of the tail'],
+    [
+        'v: -5,',
+        '',
+        'a signed number matches no value form consistently (all three return empty)',
+    ],
+    [
+        "v: 123 'x',",
+        '123',
+        'value forms are tried in order from the start of the tail',
+    ],
 ];
 
 // ---- Python runner (always available) ----
