@@ -85,6 +85,16 @@ test:e2e`): test 40 passes with the supersession marker observed, so the
   Jellyfin expands folders and by-name items into playable children
   before the shim ever sees them.
 
+- From the v1.19.1 round's lock-race incident (reported in the #502 thread):
+  the duplicate-instance path shows a dialog but logs nothing to the shim log
+  (it stops after "Starting Jellyfin MPV Shim...") - a line naming the lock
+  owner would make that diagnosis instant. And a live-but-unwanted lock (an
+  orphaned shim after its parent was hard-killed) blocks new instances
+  indefinitely: the 2-minute heartbeat threshold distinguishes stale from
+  live, but an orphan with no parent is indistinguishable from a healthy
+  owner. #480's semantics are right for true overlaps; consider a parent-pid
+  liveness check as an extra signal.
+
 ## Not Our Bug
 
 ### JP subtitle freeze
