@@ -45,6 +45,16 @@ class NodeProcessManager {
         if let process = process, process.isRunning {
             process.terminationHandler = nil
             process.terminate()
+            // Wait for the old shim to actually exit so the replacement never
+            // overlaps it on the IPC socket. Graceful shutdown (stop report,
+            // kill mpv, close WS) takes a moment; SIGKILL past 5s.
+            let deadline = Date().addingTimeInterval(5)
+            while process.isRunning && Date() < deadline {
+                Thread.sleep(forTimeInterval: 0.05)
+            }
+            if process.isRunning {
+                kill(pid_t(process.processIdentifier), SIGKILL)
+            }
             cleanupPipes()
         }
         isShuttingDown = false
