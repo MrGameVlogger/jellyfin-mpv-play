@@ -41,7 +41,7 @@ Name: "{autodesktop}\{#AppName}"; Filename: "{app}\JellyfinMpvPlay.exe"; Tasks: 
 
 [Tasks]
 Name: "desktopicon"; Description: "Create a desktop icon"; Flags: unchecked
-Name: "startupicon"; Description: "Start with Windows"; Flags: unchecked
+Name: "startupicon"; Description: "Start with Windows"; Flags: unchecked dontinheritcheck
 
 [Registry]
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "JellyfinMpvPlay"; ValueData: """{app}\JellyfinMpvPlay.exe"""; Flags: uninsdeletevalue; Tasks: startupicon
