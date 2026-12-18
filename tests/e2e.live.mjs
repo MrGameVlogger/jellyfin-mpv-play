@@ -691,15 +691,30 @@ function writeConfig({
 }
 
 // ---------- discovery ----------
+// get() never rejects (its contract): a failed fixture query must not
+// surface as "fixture missing" - the same misreport class #500/#506 fixed for
+// the discovery loop (#523).
+function requireOk(res, what) {
+    if (res.status !== 200 || !res.data) {
+        throw new Error(
+            `${what} failed (HTTP ${res.status}) - refusing to treat it as a missing fixture`,
+        );
+    }
+    return res.data;
+}
+
 async function discoverItems() {
     const items = {};
-    const movies = await get(`/Users/${authHeaders.userId}/Items`, {
-        IncludeItemTypes: 'Movie',
-        Limit: 5,
-        Fields: 'MediaStreams,RunTimeTicks',
-    });
-    items.movie = (movies.data.Items || [])[0];
-    items.movie2 = (movies.data.Items || [])[1];
+    const movies = requireOk(
+        await get(`/Users/${authHeaders.userId}/Items`, {
+            IncludeItemTypes: 'Movie',
+            Limit: 5,
+            Fields: 'MediaStreams,RunTimeTicks',
+        }),
+        'the movies fixture query',
+    );
+    items.movie = (movies.Items || [])[0];
+    items.movie2 = (movies.Items || [])[1];
     check(items.movie && items.movie2, 'need at least 2 movies in library');
 
     // multi-track item: >=2 subtitle streams or >=2 audio streams. Paginate:
@@ -862,21 +877,27 @@ async function discoverItems() {
         items.shuffleSeason = f.list;
     };
 
-    const nextUp = await get('/Shows/NextUp', {
-        userId: authHeaders.userId,
-        limit: 5,
-    });
-    await considerEpisodes(nextUp.data.Items || []);
+    const nextUp = requireOk(
+        await get('/Shows/NextUp', {
+            userId: authHeaders.userId,
+            limit: 5,
+        }),
+        'the NextUp fixture query',
+    );
+    await considerEpisodes(nextUp.Items || []);
     if (!items.episode) {
         // A fresh user (like the e2e test user) has NO NextUp at all — Jellyfin
         // only continues started series. Scan series for a specials-free season
         // with 2+ episodes and take one with a follower (and a predecessor when
         // the season has room) so the next/prev tests get real coverage.
-        const allSeries = await get(`/Users/${authHeaders.userId}/Items`, {
-            IncludeItemTypes: 'Series',
-            Limit: 50,
-        });
-        for (const s of allSeries.data.Items || []) {
+        const allSeries = requireOk(
+            await get(`/Users/${authHeaders.userId}/Items`, {
+                IncludeItemTypes: 'Series',
+                Limit: 50,
+            }),
+            'the series fixture query',
+        );
+        for (const s of allSeries.Items || []) {
             const eps = await get(`/Shows/${s.Id}/Episodes`, {
                 userId: authHeaders.userId,
                 fields: 'IndexNumber,ParentIndexNumber,SeasonId',
@@ -911,11 +932,14 @@ async function discoverItems() {
 
     // a series whose episode list mixes specials and regular episodes — used to
     // pin the "series play starts past specials, explicit special plays itself" rule
-    const allSeries = await get(`/Users/${authHeaders.userId}/Items`, {
-        IncludeItemTypes: 'Series',
-        Limit: 50,
-    });
-    for (const s of allSeries.data.Items || []) {
+    const allSeries = requireOk(
+        await get(`/Users/${authHeaders.userId}/Items`, {
+            IncludeItemTypes: 'Series',
+            Limit: 50,
+        }),
+        'the series fixture query',
+    );
+    for (const s of allSeries.Items || []) {
         const eps = await get(`/Shows/${s.Id}/Episodes`, {
             userId: authHeaders.userId,
             fields: 'ParentIndexNumber,UserData',
@@ -952,12 +976,15 @@ async function discoverItems() {
     }
     if (!items.srtItem) {
         // the first 30 episodes can be all-ASS (anime libraries); widen the search
-        const wide = await get(`/Users/${authHeaders.userId}/Items`, {
-            IncludeItemTypes: 'Episode,Movie',
-            Limit: 200,
-            Fields: 'MediaStreams',
-        });
-        for (const it of wide.data.Items || []) {
+        const wide = requireOk(
+            await get(`/Users/${authHeaders.userId}/Items`, {
+                IncludeItemTypes: 'Episode,Movie',
+                Limit: 200,
+                Fields: 'MediaStreams',
+            }),
+            'the wide subtitle fixture query',
+        );
+        for (const it of wide.Items || []) {
             const subs = (it.MediaStreams || []).filter(
                 (s) => s.Type === 'Subtitle',
             );

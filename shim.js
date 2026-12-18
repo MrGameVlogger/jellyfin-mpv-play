@@ -3185,9 +3185,25 @@ function connectToMpvIpc(gen, qgen) {
 
             sendMpvCommand('keybind', ['>', 'script-message jellyfin-next']);
             sendMpvCommand('keybind', ['<', 'script-message jellyfin-prev']);
+            // Help advertises media-key navigation; bind it explicitly rather
+            // than trusting mpv's platform media-key handling (#523).
+            sendMpvCommand('keybind', [
+                'XF86AudioNext',
+                'script-message jellyfin-next',
+            ]);
+            sendMpvCommand('keybind', [
+                'XF86AudioPrev',
+                'script-message jellyfin-prev',
+            ]);
             if (!CONFIG.disableSkipIntro) {
                 sendMpvCommand('keybind', [
                     's',
+                    'script-message jellyfin-skip-intro',
+                ]);
+                // mpv keybinds are case-sensitive and Help advertises S: bind
+                // both so the capitalized label is true and plain s works (#523).
+                sendMpvCommand('keybind', [
+                    'S',
                     'script-message jellyfin-skip-intro',
                 ]);
                 log(
