@@ -3,3 +3,13 @@ package-lock.json
 
 node_modules/
 build/
+
+# dotnet / app build outputs: `prettier --check .` must be tree-state
+# independent (issue #498) - a test run leaves these behind and they are
+# ignored by git but not by a directory-wide prettier walk.
+winapp/bin/
+winapp/obj/
+winapp/InteropCheck/bin/
+winapp/InteropCheck/obj/
+"Jellyfin MPV Play.app/"
+sync-output/
