@@ -773,8 +773,15 @@ test('shim.js has no unresolved identifiers (ESLint no-undef)', (t) => {
 test('prettier ignores every build output a test run leaves behind', () => {
     // `prettier --check .` must be tree-state independent (issue #498): a
     // test or build run leaves dotnet/app outputs that git ignores but a
-    // directory-wide prettier walk would not.
-    const ignore = fs.readFileSync('.prettierignore', 'utf8');
+    // directory-wide prettier walk would not. Parse EFFECTIVE entries only:
+    // a substring check passes when the entry is commented out or quoted
+    // dead (both mutations proven against the naive pin), and quotes are
+    // literal in this syntax - a quoted entry matches nothing.
+    const effective = fs
+        .readFileSync('.prettierignore', 'utf8')
+        .split(/\r?\n/)
+        .map((l) => l.trim())
+        .filter((l) => l !== '' && !l.startsWith('#'));
     for (const dir of [
         'winapp/bin/',
         'winapp/obj/',
@@ -784,8 +791,8 @@ test('prettier ignores every build output a test run leaves behind', () => {
         'sync-output/',
     ]) {
         assert(
-            ignore.includes(dir),
-            `.prettierignore must exclude the build output ${dir}`,
+            effective.includes(dir),
+            `.prettierignore must exclude the build output ${dir} as a live entry (not commented out, not quoted)`,
         );
     }
 });
