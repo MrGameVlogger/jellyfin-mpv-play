@@ -797,6 +797,47 @@ test('prettier ignores every build output a test run leaves behind', () => {
     }
 });
 
+test('the lock path logs its owner and handles orphaned instances safely', () => {
+    // The v1.19.1 round's lock-race incident: the dialog was the only evidence
+    // (the log stopped after "Starting..."), and a live-but-orphaned shim
+    // (parent app force-quit) blocked new instances indefinitely. Both fixed:
+    // the conflict names the owner in the log, and an app-spawned orphan gets
+    // a distinct dialog with a user-authorized take-over that stops the old
+    // instance first. Headless shims are user-managed and never orphaned;
+    // pid-only parent liveness errs toward today's behavior.
+    // Layout-proof view: prettier may re-wrap source lines, so the view and
+    // every expected shape are compared with all whitespace removed (the same
+    // discipline as the setup-gate pins).
+    const t = (x) => x.replace(/\s+/g, '');
+    const shim = t(fs.readFileSync('shim.js', 'utf8'));
+    assert(
+        shim.includes(
+            t('⚠️ Another instance is running (PID: ${lockData.pid}, started:'),
+        ),
+        'the lock conflict must name the owner in the log before any dialog',
+    );
+    assert(
+        shim.includes(t('parentPid: process.ppid')),
+        'the lock file must record its parent pid for the orphan check',
+    );
+    assert(
+        shim.includes(t('!CONFIG.headless && Number.isInteger(parentPid)')) &&
+            shim.includes(t('parentPid > 1')),
+        'the orphan check must skip headless shims and non-recorded parents',
+    );
+    assert(
+        shim.includes(
+            t('An instance from a previous session is still running.'),
+        ) && shim.includes(t('Yes = stop the old instance and run this one')),
+        'the orphan dialog must name the situation and its button meanings',
+    );
+    assert(
+        shim.includes(t("process.kill(lockData.pid, 'SIGTERM')")) &&
+            shim.includes(t('Stopping orphaned instance')),
+        'the take-over must stop the orphan before running (never two shims on one socket)',
+    );
+});
+
 test('the duplicate-instance dialog names what its buttons do', () => {
     // Windows cannot label MessageBox buttons, so the message must carry the
     // legend; macOS/Linux dialogs already name theirs (Stop / Continue). The
