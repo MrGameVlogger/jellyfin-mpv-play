@@ -27,7 +27,15 @@ APP_NAME = "JellyfinMpvPlay"
 
 def _derive_fernet_key() -> bytes:
     """Derive a 32-byte Fernet key from machine identity using PBKDF2."""
-    material = f"{socket.gethostname()}:{getpass.getuser()}:jf-mpv-play".encode("utf-8")
+    # Node's os.userInfo().username resolves via the passwd database, not the
+    # environment. getpass.getuser() checks LOGNAME/USER first, so a modified
+    # env (su, service managers) silently produced a different Fernet key.
+    try:
+        import pwd
+        username = pwd.getpwuid(os.getuid()).pw_name
+    except Exception:
+        username = getpass.getuser()
+    material = f"{socket.gethostname()}:{username}:jf-mpv-play".encode("utf-8")
     salt = b"jf-mpv-play-config-key-v1"
     raw = hashlib.pbkdf2_hmac("sha256", material, salt, 390000, dklen=32)
     return base64.urlsafe_b64encode(raw)  # Fernet expects urlsafe-b64 32-byte key

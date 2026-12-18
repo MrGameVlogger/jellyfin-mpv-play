@@ -17,7 +17,6 @@ from config_parser import (
     decrypt_value,
     default_ipc_socket_path,
     default_mpv_path,
-    encrypt_value,
     escape_config_value,
     extract_value,
     get_fernet,
@@ -525,7 +524,7 @@ class PreferencesWindow(Gtk.Window):
     def _js_bool(widget):
         return str(widget.get_active()).lower()
 
-    def _decrypted_display(stored: str) -> str:
+    def _decrypted_display(self, stored: str) -> str:
         """Decrypt an enc: value for display; empty when undecryptable here."""
         if not stored.startswith("enc:"):
             return stored

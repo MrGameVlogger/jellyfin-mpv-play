@@ -45,21 +45,40 @@ function encryptValue(plaintext) {
 const content = fs.readFileSync(CONFIG_FILE, 'utf8');
 let changed = false;
 
-// Encrypt password field
-const updated = content
-    .replace(/(\bpassword:\s*)'([^']*)'/g, (match, prefix, value) => {
-        if (!value || value.startsWith('enc:')) return match;
-        changed = true;
-        return prefix + "'" + encryptValue(value) + "'";
-    })
-    .replace(/(\bapiKey:\s*)'([^']*)'/g, (match, prefix, value) => {
+// Unescape a single-quoted JS string body (mirrors the shim's config parsing).
+function unescapeJs(s) {
+    return s
+        .replace(/\\x00/g, '\x00').replace(/\\n/g, '\n').replace(/\\r/g, '\r')
+        .replace(/\\t/g, '\t').replace(/\\'/g, "'").replace(/\\"/g, '"')
+        .replace(/\\\\/g, '\\').replace(/\x00/g, '\\x00');
+}
+
+// Encrypt password/apiKey fields. Comment lines keep their example values
+// (encrypting the commented template would poison it for later use), and both
+// quote styles are handled.
+function encryptFieldLine(line, key) {
+    const re = new RegExp(`(\\b${key}:\\s*)'((?:[^'\\\\]|\\\\.)*)'|"((?:[^"\\\\]|\\\\.)*)"`);
+    return line.replace(re, (match, prefix, sq, dq) => {
+        const raw = sq !== undefined ? sq : dq;
+        const value = unescapeJs(raw);
         if (!value || value.startsWith('enc:')) return match;
         changed = true;
         return prefix + "'" + encryptValue(value) + "'";
     });
+}
+
+const updated = content
+    .split('\n')
+    .map((line) => {
+        if (/^\s*\/\//.test(line)) return line;
+        return encryptFieldLine(encryptFieldLine(line, 'password'), 'apiKey');
+    })
+    .join('\n');
 
 if (changed) {
     fs.writeFileSync(CONFIG_FILE, updated, { mode: 0o600 });
+    // writeFileSync's mode only applies at creation; chmod for existing files.
+    fs.chmodSync(CONFIG_FILE, 0o600);
     console.log(`Encrypted password and apiKey in ${CONFIG_FILE}`);
 } else {
     console.log(

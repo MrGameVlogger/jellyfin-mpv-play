@@ -103,9 +103,14 @@ if [ "$1" = "--install-service" ]; then
         exit 1
     fi
     # Patch ExecStart and WorkingDirectory to actual install path
-    sed "s|/opt/jellyfin-mpv-play|$SCRIPT_DIR|g" "$SERVICE_FILE" > /tmp/jellyfin-mpv-play.service
+    # Escape the replacement (sed & | \\ are special) and use a private temp
+    # file: /tmp/jellyfin-mpv-play.service is a predictable multi-user target.
+    ESCAPED_DIR=$(printf '%s' "$SCRIPT_DIR" | sed -e 's/[&|\\]/\\&/g')
+    TMP_SERVICE=$(mktemp)
+    sed "s|/opt/jellyfin-mpv-play|$ESCAPED_DIR|g" "$SERVICE_FILE" > "$TMP_SERVICE"
     mkdir -p ~/.config/systemd/user
-    cp /tmp/jellyfin-mpv-play.service ~/.config/systemd/user/jellyfin-mpv-play.service
+    cp "$TMP_SERVICE" ~/.config/systemd/user/jellyfin-mpv-play.service
+    rm -f "$TMP_SERVICE"
     systemctl --user daemon-reload
     systemctl --user enable jellyfin-mpv-play.service
     echo "Service installed and enabled. Start with: systemctl --user start jellyfin-mpv-play"
@@ -124,6 +129,7 @@ if [ "$1" = "--uninstall-service" ]; then
 fi
 
 set +e
+SELF_PATH="$(readlink -f "$0")"
 cd "$SCRIPT_DIR"
 
 # Check if headless is enabled in config
@@ -146,7 +152,7 @@ elif [ ! -t 0 ] && [ "$1" != "--terminal" ]; then
     # Not in a terminal and not explicitly requesting terminal — re-exec in one
     for TERM_CMD in x-terminal-emulator gnome-terminal konsole xfce4-terminal mate-terminal tilix alacritty kitty xterm; do
         if command -v "$TERM_CMD" &>/dev/null; then
-            exec "$TERM_CMD" -e "$0" --terminal
+            exec "$TERM_CMD" -e "$SELF_PATH" --terminal "$@"
         fi
     done
     # No terminal found, fall back to running silently
@@ -165,7 +171,8 @@ fi
 
 EXIT_CODE=$?
 set -e
-if [ $EXIT_CODE -ne 0 ]; then
+# 130/143 are Ctrl-C / kill: normal signal exits, not shim errors
+if [ $EXIT_CODE -ne 0 ] && [ $EXIT_CODE -ne 130 ] && [ $EXIT_CODE -ne 143 ]; then
     echo "" >&2
     echo "Shim exited with error code $EXIT_CODE" >&2
 fi

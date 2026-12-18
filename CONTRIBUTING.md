@@ -48,8 +48,15 @@ jellyfin-mpv-play/
 │   ├── src/                 #   Python/GTK3 source files
 │   ├── headless/            #   Headless launcher + systemd service
 │   └── build.sh             #   Build script
-├── windows/                 # Windows launcher
-│   └── launch.bat
+├── winapp/                  # Native Windows tray app
+│   ├── Core/                #   Process manager, config parser, Fernet encryption
+│   ├── Tray/                #   Tray icon and menu
+│   ├── Windows/             #   WPF windows (wizard, settings, logs, about, help)
+│   ├── build.ps1            #   Build script
+│   └── installer.iss        #   Inno Setup script
+├── windows/                 # Windows CLI launcher
+│   ├── launch.bat
+│   └── encrypt-config.js
 ├── tests/                   # Automated tests (npm test)
 ├── .github/
 │   ├── ISSUE_TEMPLATE/      # Bug report, feature request
