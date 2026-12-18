@@ -2792,8 +2792,21 @@ t(
         await playItem(items.movie.Id);
         await waitForMpvPath(items.movie.Id);
 
+        const mark = markLog();
         await playItem(items.episode.Id); // expands to a full season queue
         await playItem(items.movie2.Id); // must supersede it
+
+        // The interleaving must actually have occurred: the supersession marker
+        // is the debug line loadNewQueue logs when its generation re-check bails
+        // (verbose is on for the test config). Without this wait the end-state
+        // checks below can pass vacuously - both Plays simply loaded in turn,
+        // the guard never fired, and nothing was proven about supersession.
+        await waitForSince(
+            mark,
+            'Queue load superseded by a newer Play',
+            15000,
+            'supersession marker (the second Play landed inside the first load)',
+        );
 
         await waitForMpvPath(items.movie2.Id, 30000);
         // Give a superseded run time to (mis)land any queued playlist sends.

@@ -459,6 +459,19 @@ test('regression guards for verified mpv and Jellyfin semantics', () => {
             /qgen !== queueLoadGeneration/.test(shim),
         'loadNewQueue must be superseded by a newer Play (generation check)',
     );
+    // e2e test 40 waits for this marker to prove the two rapid Plays really
+    // interleaved. Marker + wait must exist as a pair: without them the live
+    // test passes vacuously (both Plays simply load in turn and the guard is
+    // never exercised).
+    assert(
+        shim.includes(
+            "log('debug', 'queue', 'Queue load superseded by a newer Play')",
+        ) &&
+            fs
+                .readFileSync('tests/e2e.live.mjs', 'utf8')
+                .includes("'Queue load superseded by a newer Play'"),
+        'the loadNewQueue supersession re-check must log the marker e2e test 40 waits for (and the test must wait for it)',
+    );
     // The IPC-connect loader must supersede against a loadNewQueue too: that
     // path bumps queueLoadGeneration (not playbackGeneration) and installs its
     // own queue playlist, so a stale post-fetch append would duplicate it.
