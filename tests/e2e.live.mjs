@@ -137,10 +137,46 @@ function redact(value) {
 // Everything the suite plays runs as `testUser`, never as cfg.username — see
 // the scrobble isolation note at the top. cfg.username only logs in for admin
 // work (test-user provisioning, /Auth/Keys in test 35, cross-user busy check).
+// The e2e user is per-machine (#536): two machines sharing one user corrupt
+// each other's runs - any run whose credential verify fails "recovers" by
+// resetting the password, which invalidates the other machine's live session.
+// Set E2E_USERNAME=jellyfin-mpv-play-e2e-<tag> (provisioning creates it and
+// stores the creds locally). The legacy shared name requires an explicit
+// opt-in: it is exactly the name that raced.
 const E2E_USERNAME = process.env.E2E_USERNAME || 'jellyfin-mpv-play-e2e';
+if (
+    E2E_USERNAME === 'jellyfin-mpv-play-e2e' &&
+    process.env.E2E_ALLOW_SHARED_USER !== '1'
+) {
+    throw new Error(
+        'E2E_USERNAME must be a per-machine user (e.g. jellyfin-mpv-play-e2e-win or -mac): ' +
+            'the shared name races across machines and resets invalidate live runs (#536). ' +
+            'Set E2E_USERNAME=<name> (it is auto-provisioned), or opt in to the shared name ' +
+            'with E2E_ALLOW_SHARED_USER=1.',
+    );
+}
 // persistent across runs (kept by teardown — a rerun must not reshuffle the
 // password); gitignored like the rest of data/
 const E2E_USER_FILE = path.join(ROOT, 'data', 'e2e-test-user.json');
+
+// Sweep this run's test mpvs. The pkill one-liner is POSIX-only and silently
+// did nothing on Windows - the post-run cleanup audit found eight leaked mpv
+// processes from runs that used it. The needle is the run's socket name, so
+// concurrent runs are never touched.
+function sweepTestMpvs(needle) {
+    if (process.platform === 'win32') {
+        try {
+            const ps = `Get-CimInstance Win32_Process -Filter "Name='mpv.exe'" | Where-Object { $_.CommandLine -match '${needle.replace(/[^A-Za-z0-9-]/g, '.')}' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }`;
+            execSync(
+                `powershell -NoProfile -EncodedCommand ${Buffer.from(ps, 'utf16le').toString('base64')}`,
+            );
+        } catch {}
+    } else {
+        try {
+            execSync(`pkill -f "${needle}" 2>/dev/null`);
+        } catch {}
+    }
+}
 let testUser = null; // { username, password } — the identity the shim runs under
 let adminHeaders = null; // cfg.username session, when available
 const api = axios.create({ baseURL: cfg.serverUrl, timeout: 15000 });
@@ -417,7 +453,7 @@ async function teardown() {
             } catch {}
         }
         try {
-            execSync(`pkill -f "mpv-e2e-live-${process.pid}" 2>/dev/null`);
+            sweepTestMpvs(`mpv-e2e-live-${process.pid}`);
         } catch {}
         if (ipc)
             try {
@@ -451,7 +487,7 @@ function reapStaleTestMpvs() {
         }
         if (alive) continue;
         try {
-            execSync(`pkill -f "mpv-e2e-live-${pid}" 2>/dev/null`);
+            sweepTestMpvs(`mpv-e2e-live-${pid}`);
         } catch {}
         try {
             fs.unlinkSync(path.join('/tmp', f));
@@ -533,7 +569,7 @@ async function stopShim() {
     if (exited) {
         shimProc = null;
         try {
-            execSync(`pkill -f "mpv-e2e-live-${process.pid}" 2>/dev/null`);
+            sweepTestMpvs(`mpv-e2e-live-${process.pid}`);
         } catch {}
         return;
     }
@@ -551,7 +587,7 @@ async function stopShim() {
             proc.kill('SIGKILL');
         } catch {}
         try {
-            execSync(`pkill -f "mpv-e2e-live-${process.pid}" 2>/dev/null`);
+            sweepTestMpvs(`mpv-e2e-live-${process.pid}`);
         } catch {}
     }
     shimProc = null;
