@@ -5174,14 +5174,42 @@ async function toggleFavorite() {
     }
 }
 
+// The quit channel path: a control socket next to the lock on POSIX, a
+// named pipe on Windows (net server and .NET NamedPipeClientStream both
+// speak these). Derivable by every caller from the config base name - the
+// same rule as the per-config mpv IPC default (#532/#534 follow-up).
+function ctlPathFor(configBase) {
+    return process.platform === 'win32'
+        ? `\\\\.\\pipe\\mpv-quit-${configBase}`
+        : path.join(__dirname, 'data', `${configBase}.ctl`);
+}
+
+// Set once the lock is owned; shutdown() closes it.
+let ctlServer = null;
+
 function shutdown(signal) {
     if (isShuttingDown) return;
     isShuttingDown = true;
     log('info', 'main', `\n👋 Closing application (${signal})...`);
 
-    // Clean up lock file
+    // Clean up lock file and the quit channel
     const configBase = path.basename(configFile, path.extname(configFile));
     const lockFile = path.join(__dirname, 'data', `${configBase}.lock`);
+    if (ctlServer) {
+        try {
+            ctlServer.close();
+        } catch {
+            // already closing
+        }
+        ctlServer = null;
+    }
+    if (process.platform !== 'win32') {
+        try {
+            fs.unlinkSync(ctlPathFor(configBase));
+        } catch {
+            // never bound, or already removed
+        }
+    }
     try {
         if (fs.existsSync(lockFile)) {
             const lockData = JSON.parse(fs.readFileSync(lockFile, 'utf8'));
@@ -5701,22 +5729,45 @@ async function main() {
                         // whichever path actually stopped it.
                         const giveUp = Date.now() + 5000;
                         let stoppedVia = 'quit-channel';
-                        try {
-                            const net = require('net');
-                            const sock = net.connect(CONFIG.ipcSocketPath);
-                            sock.on('error', () => {});
-                            await new Promise((res) => {
-                                sock.once('connect', () => {
-                                    sock.write(
-                                        '{"command":["script-message","jellyfin-quit"]}\n',
-                                    );
-                                    sock.end();
-                                    res();
-                                });
-                                sock.once('error', res);
+                        // The shim-owned channel first: it exists even when the
+                        // orphan is idle (no mpv). The mpv route stays as the
+                        // second graceful attempt for channel-less builds.
+                        const sendQuit = (target, payload) =>
+                            new Promise((res) => {
+                                try {
+                                    const s = net.connect(target);
+                                    s.on('error', () => res(false));
+                                    s.once('connect', () => {
+                                        s.write(payload);
+                                        s.end();
+                                        res(true);
+                                    });
+                                } catch {
+                                    res(false);
+                                }
                             });
-                        } catch {
-                            // no live mpv to talk through
+                        const sent =
+                            (await sendQuit(
+                                ctlPathFor(configBase),
+                                'quit\n',
+                            )) ||
+                            (await sendQuit(
+                                CONFIG.ipcSocketPath,
+                                '{"command":["script-message","jellyfin-quit"]}\n',
+                            ));
+                        if (!sent) {
+                            // Nothing to talk through - the kill IS the stop.
+                            stoppedVia = 'kill-fallback';
+                            log(
+                                'warn',
+                                'main',
+                                `⚠️ No quit channel for orphan ${lockData.pid} - killing (kill-fallback)`,
+                            );
+                            try {
+                                process.kill(lockData.pid, 'SIGTERM');
+                            } catch {
+                                // already gone
+                            }
                         }
                         while (Date.now() < giveUp) {
                             try {
@@ -5785,6 +5836,41 @@ async function main() {
             );
         } catch (e) {
             // Ignore lock file errors
+        }
+    }
+
+    // The quit channel the shim owns (#532/#534 follow-up): the mpv IPC route
+    // only exists while playing, but idle quit is the common quit - no mpv, no
+    // pipe, and the channel send fell through to a hard kill. This control
+    // socket lives next to the lock and reaches shutdown() in every state.
+    if (ownsLock) {
+        try {
+            if (process.platform !== 'win32') {
+                try {
+                    fs.unlinkSync(ctlPathFor(configBase));
+                } catch {
+                    // no stale socket from a previous run
+                }
+            }
+            ctlServer = net.createServer((conn) => {
+                let buf = '';
+                conn.on('error', () => {});
+                conn.on('data', (d) => {
+                    buf += d.toString();
+                    if (buf.includes('quit')) {
+                        try {
+                            conn.end('ok\n');
+                        } catch {
+                            // the caller is gone
+                        }
+                        shutdown('quit-channel');
+                    }
+                });
+            });
+            ctlServer.on('error', () => {});
+            ctlServer.listen(ctlPathFor(configBase));
+        } catch {
+            ctlServer = null;
         }
     }
 

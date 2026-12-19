@@ -862,6 +862,19 @@ test('every stop path is named and the quit channel is the primary', () => {
             shim.includes(t("shutdown('quit-channel')")),
         'the shim must stop gracefully when any IPC holder sends jellyfin-quit (#532)',
     );
+    // The shim-owned channel: the mpv route only exists while playing, and
+    // idle quit is the common quit (#534 review - tests 24/37 went red).
+    assert(
+        shim.includes(t('functionctlPathFor(configBase)')) &&
+            shim.includes(t('ctlServer.listen(ctlPathFor(configBase))')) &&
+            shim.includes(t("shutdown('quit-channel')")),
+        'the shim must own a quit channel that works with or without mpv (#532/#534)',
+    );
+    // The stop-path marker lives on the shim side too.
+    assert(
+        shim.includes(t('Closing application (${signal})')),
+        'the closing line must name the stop path (${signal} marker, #534 review)',
+    );
     const win = t(
         fs
             .readFileSync('winapp/Core/NodeProcessManager.cs', 'utf8')
@@ -872,6 +885,13 @@ test('every stop path is named and the quit channel is the primary', () => {
             win.includes(t('shim stopped via {stopPath}')) &&
             win.includes('kill-fallback'),
         'the winapp stop chain must lead with the quit channel and name the path that worked (#532)',
+    );
+    const winRaw = fs.readFileSync('winapp/Core/NodeProcessManager.cs', 'utf8');
+    const chan = winRaw.indexOf('jellyfin-quit');
+    const mpvQuit = winRaw.indexOf('mpvQuit = SendMpvCommand');
+    assert(
+        chan > 0 && mpvQuit > chan,
+        'the winapp must send the quit channel BEFORE the mpv quit safety-net (the ordering bug the fix names, #534 review)',
     );
     const e2e = t(fs.readFileSync('tests/e2e.live.mjs', 'utf8'));
     assert(
