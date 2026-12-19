@@ -47,6 +47,36 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const { createRequire } = await import('module');
 const cfg = createRequire(import.meta.url)(path.join(ROOT, 'config.js'));
 
+// The setup wizard stores password/apiKey as machine-bound Fernet tokens
+// ("enc:" prefix). A raw require sees the ciphertext and every login fails -
+// which surfaced as a misleading "must be a Jellyfin admin" error because
+// loginAdmin() returned null. Same derivation as shim.js decryptConfigValue
+// (the source of truth); kept in sync by tests/quality.test.mjs.
+function decryptConfigValue(value) {
+    if (!value || typeof value !== 'string' || !value.startsWith('enc:'))
+        return value;
+    let body = value.slice(4);
+    while (body.startsWith('enc:')) body = body.slice(4);
+    const fernet = createRequire(import.meta.url)('fernet');
+    const os = createRequire(import.meta.url)('os');
+    const crypto = createRequire(import.meta.url)('crypto');
+    const material = `${os.hostname()}:${os.userInfo().username}:jf-mpv-play`;
+    const rawKey = crypto.pbkdf2Sync(
+        material,
+        'jf-mpv-play-config-key-v1',
+        390000,
+        32,
+        'sha256',
+    );
+    const b64 = rawKey.toString('base64url');
+    const fernetKey = b64 + '='.repeat((4 - (b64.length % 4)) % 4);
+    const secret = new fernet.Secret(fernetKey);
+    const token = new fernet.Token({ secret, token: body, ttl: 0 });
+    return token.decode();
+}
+cfg.password = decryptConfigValue(cfg.password);
+if (cfg.apiKey) cfg.apiKey = decryptConfigValue(cfg.apiKey);
+
 const TEST_ID = `e2e-live-suite-${process.pid}`; // unique per run: concurrent runs must not collide
 const TEST_NAME = 'E2E Live Suite';
 // mpv's IPC server on Windows is a named pipe, not a unix socket (#531).
@@ -3059,12 +3089,14 @@ async function ensureTestUser() {
         }
         console.log(`Test user: ${redact(E2E_USERNAME)} (created)`);
     } else {
-        // POST /Users/Password takes userId as a QUERY parameter
-        const pw = await apost(
-            '/Users/Password',
-            { NewPw: password, ResetPassword: true },
-            { userId: user.Id },
-        );
+        // POST /Users/{userId}/Password - the userId goes in the PATH. Do NOT
+        // send ResetPassword: true: on Jellyfin 12 that flag's semantics
+        // changed and the call returns 204 while leaving the account unable to
+        // log in with ANY password (probed on 12.4.0: query-form + flag = 204
+        // then 401; path form + {NewPw} = 204 then 200).
+        const pw = await apost(`/Users/${user.Id}/Password`, {
+            NewPw: password,
+        });
         if (pw.status >= 400)
             throw new Error(
                 `test user password reset rejected (${pw.status} ${JSON.stringify(pw.data).slice(0, 150)})`,
