@@ -3186,13 +3186,19 @@ function connectToMpvIpc(gen, qgen) {
             sendMpvCommand('keybind', ['>', 'script-message jellyfin-next']);
             sendMpvCommand('keybind', ['<', 'script-message jellyfin-prev']);
             // Help advertises media-key navigation; bind it explicitly rather
-            // than trusting mpv's platform media-key handling (#523).
+            // than trusting mpv's platform media-key handling (#523). mpv's
+            // key names are its own (mpv --input-keylist): NEXT/PREV plus the
+            // XF86_NEXT/XF86_PREV aliases - XF86AudioNext/XF86AudioPrev do not
+            // exist in mpv at all, the bind is rejected, and the rejection is
+            // silent (#526). Bind every name a media key can arrive under.
+            sendMpvCommand('keybind', ['NEXT', 'script-message jellyfin-next']);
+            sendMpvCommand('keybind', ['PREV', 'script-message jellyfin-prev']);
             sendMpvCommand('keybind', [
-                'XF86AudioNext',
+                'XF86_NEXT',
                 'script-message jellyfin-next',
             ]);
             sendMpvCommand('keybind', [
-                'XF86AudioPrev',
+                'XF86_PREV',
                 'script-message jellyfin-prev',
             ]);
             if (!CONFIG.disableSkipIntro) {
