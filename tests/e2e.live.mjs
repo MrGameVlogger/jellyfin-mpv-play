@@ -2663,7 +2663,10 @@ t(24, 'shutdown: lock file cleaned, session stops', async () => {
     await stopShim();
     await sleep(800);
     check(!fs.existsSync(lockPath), 'lock file not cleaned up on shutdown');
-    check(/Closing application \(quit-channel\)/.test(shimOut), 'shutdown contract missing');
+    check(
+        /Closing application \(quit-channel\)/.test(shimOut),
+        'shutdown contract missing',
+    );
 });
 
 // Minimal HTTP+WebSocket TCP proxy — lets a test sever ONE shim connection at

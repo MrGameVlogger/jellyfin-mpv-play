@@ -904,7 +904,9 @@ test('every stop path is named and the quit channel is the primary', () => {
     assert(
         e2e.includes(t('{"command":["script-message","jellyfin-quit"]}')) &&
             e2e.includes(
-                t('check(/Closing application \\(quit-channel\\)/.test(shimOut)'),
+                t(
+                    'check(/Closing application \\(quit-channel\\)/.test(shimOut)',
+                ),
             ),
         'the harness must stop via the quit channel and assert the shutdown contract (#532)',
     );
