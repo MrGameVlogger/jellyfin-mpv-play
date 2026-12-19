@@ -887,11 +887,18 @@ test('every stop path is named and the quit channel is the primary', () => {
         'the winapp stop chain must lead with the quit channel and name the path that worked (#532)',
     );
     const winRaw = fs.readFileSync('winapp/Core/NodeProcessManager.cs', 'utf8');
-    const chan = winRaw.indexOf('jellyfin-quit');
-    const mpvQuit = winRaw.indexOf('mpvQuit = SendMpvCommand');
+    // Ordering must be pinned on the SENDS, not on names: an unnamed premature
+    // mpv quit (or a commented-out channel send) sailed past the name-index
+    // version of this pin (#535 review follow-up). Comment-stripped so a
+    // commented-out channel cannot satisfy it.
+    const winCs = t(
+        winRaw.replace(/\/\/[^\n]*/g, ' ').replace(/\/\*[\s\S]*?\*\//g, ' '),
+    );
+    const chanSend = winCs.indexOf('SendQuitChannel()');
+    const quitCmd = /\[\\"quit\\"\]/.exec(winCs);
     assert(
-        chan > 0 && mpvQuit > chan,
-        'the winapp must send the quit channel BEFORE the mpv quit safety-net (the ordering bug the fix names, #534 review)',
+        chanSend > 0 && quitCmd && quitCmd.index > chanSend,
+        'the winapp must send the quit channel BEFORE any mpv quit (the mpv quit tears down the pipe the channel needs, #534 review)',
     );
     const e2e = t(fs.readFileSync('tests/e2e.live.mjs', 'utf8'));
     assert(
