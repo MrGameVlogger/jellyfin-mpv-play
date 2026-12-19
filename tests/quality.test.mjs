@@ -844,6 +844,35 @@ test('Help claims are backed by real keybinds', () => {
     );
 });
 
+test('the e2e harness decrypts secrets with the shim derivation', () => {
+    // The harness carries its own copy of decryptConfigValue (it cannot
+    // require shim.js). A copy without a drift pin is exactly the
+    // "same derivation" claim nobody can keep - so pin the derivation
+    // constants in BOTH files and require them equal (#531).
+    const derivation = (file) => {
+        const src = fs.readFileSync(file, 'utf8');
+        return {
+            material:
+                /\$\{os\.hostname\(\)\}:\$\{os\.userInfo\(\)\.username\}:jf-mpv-play\b/.test(
+                    src,
+                ),
+            salt: src.includes("'jf-mpv-play-config-key-v1'"),
+            rounds: src.includes('390000'),
+            digest: src.includes("'sha256'"),
+        };
+    };
+    const shim = derivation('shim.js');
+    const e2e = derivation('tests/e2e.live.mjs');
+    assert(
+        Object.values(shim).every(Boolean),
+        'shim.js must keep the documented Fernet derivation constants',
+    );
+    assert(
+        JSON.stringify(e2e) === JSON.stringify(shim),
+        'the e2e harness copy of decryptConfigValue must use the shim derivation (constants may never drift apart)',
+    );
+});
+
 test('the duplicate-instance path is safe unattended and name-tolerant', () => {
     // #526 hardware findings: launch.bat hard-erroring on the endorsed bare
     // `mpvPath: 'mpv'` form (headless was broken for installed setups), the
