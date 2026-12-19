@@ -38,17 +38,52 @@ import path from 'path';
 import os from 'os';
 import axios from 'axios';
 import { WebSocket } from 'ws';
+import { fileURLToPath } from 'url';
 
-const ROOT = path.resolve(
-    path.dirname(new URL(import.meta.url).pathname),
-    '..',
-);
+// fileURLToPath, not URL.pathname: on Windows pathname keeps the leading
+// slash ("/C:/...") and the root resolves to "C:\C:\..." - the suite could
+// not even load here (#531).
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const { createRequire } = await import('module');
 const cfg = createRequire(import.meta.url)(path.join(ROOT, 'config.js'));
 
+// The setup wizard stores password/apiKey as machine-bound Fernet tokens
+// ("enc:" prefix). A raw require sees the ciphertext and every login fails -
+// which surfaced as a misleading "must be a Jellyfin admin" error because
+// loginAdmin() returned null. Same derivation as shim.js decryptConfigValue
+// (the source of truth); kept in sync by tests/quality.test.mjs.
+function decryptConfigValue(value) {
+    if (!value || typeof value !== 'string' || !value.startsWith('enc:'))
+        return value;
+    let body = value.slice(4);
+    while (body.startsWith('enc:')) body = body.slice(4);
+    const fernet = createRequire(import.meta.url)('fernet');
+    const os = createRequire(import.meta.url)('os');
+    const crypto = createRequire(import.meta.url)('crypto');
+    const material = `${os.hostname()}:${os.userInfo().username}:jf-mpv-play`;
+    const rawKey = crypto.pbkdf2Sync(
+        material,
+        'jf-mpv-play-config-key-v1',
+        390000,
+        32,
+        'sha256',
+    );
+    const b64 = rawKey.toString('base64url');
+    const fernetKey = b64 + '='.repeat((4 - (b64.length % 4)) % 4);
+    const secret = new fernet.Secret(fernetKey);
+    const token = new fernet.Token({ secret, token: body, ttl: 0 });
+    return token.decode();
+}
+cfg.password = decryptConfigValue(cfg.password);
+if (cfg.apiKey) cfg.apiKey = decryptConfigValue(cfg.apiKey);
+
 const TEST_ID = `e2e-live-suite-${process.pid}`; // unique per run: concurrent runs must not collide
 const TEST_NAME = 'E2E Live Suite';
-const IPC_SOCK = `/tmp/mpv-e2e-live-${process.pid}.sock`;
+// mpv's IPC server on Windows is a named pipe, not a unix socket (#531).
+const IPC_SOCK =
+    process.platform === 'win32'
+        ? `\\\\.\\pipe\\mpv-e2e-live-${process.pid}`
+        : `/tmp/mpv-e2e-live-${process.pid}.sock`;
 const TMP_CONFIG = path.join(os.tmpdir(), `e2e-live-${Date.now()}.js`);
 const ONLY = process.argv.find((a) => a.startsWith('--only'))
     ? (process.argv[process.argv.indexOf('--only') + 1] || '')
@@ -370,9 +405,10 @@ async function teardown() {
                 fs.unlinkSync(f);
             } catch {}
         }
-        // stale artifacts of older runs (>24h) — never a live concurrent run's
+        // stale artifacts of older runs (>24h) - never a live concurrent run's
         const dayAgo = Date.now() - 24 * 3600 * 1000;
-        for (const f of fs.readdirSync(path.join(ROOT, 'data'))) {
+        const dataDir = path.join(ROOT, 'data');
+        for (const f of fs.existsSync(dataDir) ? fs.readdirSync(dataDir) : []) {
             if (!/e2e/i.test(f)) continue;
             if (f === path.basename(E2E_USER_FILE)) continue; // persistent test-user creds, not a run artifact
             const fp = path.join(ROOT, 'data', f);
@@ -455,6 +491,17 @@ async function waitFor(pattern, timeoutMs = 20000, label) {
 }
 async function stopShim() {
     if (!shimProc) return;
+    if (process.platform === 'win32') {
+        // SIGTERM and SIGINT are both TerminateProcess on Windows (probed:
+        // neither runs a handler), so there is no graceful stop to ask for.
+        // Kill the TREE so the mpv child cannot leak; tests 24/37 skip their
+        // POSIX-signal assertions and point at the recovery path instead.
+        try {
+            execSync(`taskkill /PID ${shimProc.pid} /T /F 2>nul`);
+        } catch {}
+        shimProc = null;
+        return;
+    }
     shimProc.kill('SIGTERM');
     await sleep(1500);
     try {
@@ -680,7 +727,7 @@ function writeConfig({
     mpvPath: '${jsStr(cfg.mpvPath)}',
     deviceName: '${TEST_NAME}',
     deviceId: '${TEST_ID}',
-    ipcSocketPath: '${IPC_SOCK}',
+    ipcSocketPath: '${jsStr(IPC_SOCK)}',
     mpvFlags: [${flags}],
     headless: ${headless},
     verbose: true,
@@ -2385,6 +2432,10 @@ t(
     37,
     'shutdown while sockets are mid-handshake: no crash (closeAllWs regression)',
     async () => {
+        if (process.platform === 'win32')
+            return skip(
+                'closeAllWs runs during SIGTERM shutdown, which Windows cannot deliver (no handlers run - probed); the recovery path is covered by the #516/#518 tests (#531)',
+            );
         // Regression for a crash seen live (crash.log 2026-10-23T01:58Z): during
         // SIGTERM shutdown closeAllWs() called removeAllListeners() then close() on
         // sockets still CONNECTING (a reconnect was in flight while the server was
@@ -2558,6 +2609,10 @@ t(23, 'security: token never appears in shim logs', async () => {
 });
 
 t(24, 'shutdown: lock file cleaned, session stops', async () => {
+    if (process.platform === 'win32')
+        return skip(
+            'graceful signal shutdown is POSIX-only: on Windows the shim is stopped hard (no handlers run - probed) and the NEXT instance recovers the lock, which the #516/#518 recovery tests cover (#531)',
+        );
     const lockPath = path.join(
         ROOT,
         'data',
@@ -3053,12 +3108,14 @@ async function ensureTestUser() {
         }
         console.log(`Test user: ${redact(E2E_USERNAME)} (created)`);
     } else {
-        // POST /Users/Password takes userId as a QUERY parameter
-        const pw = await apost(
-            '/Users/Password',
-            { NewPw: password, ResetPassword: true },
-            { userId: user.Id },
-        );
+        // POST /Users/{userId}/Password - the userId goes in the PATH. Do NOT
+        // send ResetPassword: true: on Jellyfin 12 that flag's semantics
+        // changed and the call returns 204 while leaving the account unable to
+        // log in with ANY password (probed on 12.4.0: query-form + flag = 204
+        // then 401; path form + {NewPw} = 204 then 200).
+        const pw = await apost(`/Users/${user.Id}/Password`, {
+            NewPw: password,
+        });
         if (pw.status >= 400)
             throw new Error(
                 `test user password reset rejected (${pw.status} ${JSON.stringify(pw.data).slice(0, 150)})`,
