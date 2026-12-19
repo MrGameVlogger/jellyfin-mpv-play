@@ -60,19 +60,32 @@ function decryptConfigValue(value) {
     const fernet = createRequire(import.meta.url)('fernet');
     const os = createRequire(import.meta.url)('os');
     const crypto = createRequire(import.meta.url)('crypto');
-    const material = `${os.hostname()}:${os.userInfo().username}:jf-mpv-play`;
-    const rawKey = crypto.pbkdf2Sync(
-        material,
-        'jf-mpv-play-config-key-v1',
-        390000,
-        32,
-        'sha256',
-    );
-    const b64 = rawKey.toString('base64url');
-    const fernetKey = b64 + '='.repeat((4 - (b64.length % 4)) % 4);
-    const secret = new fernet.Secret(fernetKey);
-    const token = new fernet.Token({ secret, token: body, ttl: 0 });
-    return token.decode();
+    // macOS flaps between the short hostname and its .local mDNS form; try
+    // every form so secrets written under either one open (same rule as
+    // shim.js decryptConfigValue - the derivation pin keeps them equal).
+    const host = os.hostname();
+    const short = host.replace(/\.local$/, '');
+    const hosts = [...new Set([host, short, `${short}.local`])];
+    for (const candidate of hosts) {
+        const material = `${candidate}:${os.userInfo().username}:jf-mpv-play`;
+        const rawKey = crypto.pbkdf2Sync(
+            material,
+            'jf-mpv-play-config-key-v1',
+            390000,
+            32,
+            'sha256',
+        );
+        const b64 = rawKey.toString('base64url');
+        const fernetKey = b64 + '='.repeat((4 - (b64.length % 4)) % 4);
+        const secret = new fernet.Secret(fernetKey);
+        try {
+            const token = new fernet.Token({ secret, token: body, ttl: 0 });
+            return token.decode();
+        } catch {
+            // wrong hostname form - try the next candidate
+        }
+    }
+    throw new Error('no hostname form decrypted the token');
 }
 cfg.password = decryptConfigValue(cfg.password);
 if (cfg.apiKey) cfg.apiKey = decryptConfigValue(cfg.apiKey);

@@ -26,13 +26,39 @@ public static class Fernet
     /// systems (e.g. macOS drops the .local suffix). tests/fernet-interop.test.mjs
     /// pins this.
     /// </summary>
-    public static string KeyMaterial =>
-        $"{System.Net.Dns.GetHostName()}:{Environment.UserName}:jf-mpv-play";
+    public static string KeyMaterial => KeyMaterialFor(CanonicalHost());
+
+    private static string KeyMaterialFor(string host) =>
+        $"{host}:{Environment.UserName}:jf-mpv-play";
+
+    /// <summary>The short hostname: macOS flaps between it and its .local mDNS
+    /// form, and new secrets must not depend on which one is current.</summary>
+    private static string CanonicalHost()
+    {
+        string host = System.Net.Dns.GetHostName();
+        return host.EndsWith(".local", StringComparison.OrdinalIgnoreCase)
+            ? host[..^".local".Length]
+            : host;
+    }
+
+    /// <summary>Every hostname form a token may have been written under.</summary>
+    private static IEnumerable<string> HostForms()
+    {
+        string host = System.Net.Dns.GetHostName();
+        string shortHost = host.EndsWith(".local", StringComparison.OrdinalIgnoreCase)
+            ? host[..^".local".Length]
+            : host;
+        var seen = new HashSet<string>();
+        foreach (string f in new[] { host, shortHost, shortHost + ".local" })
+        {
+            if (seen.Add(f)) yield return f;
+        }
+    }
 
     /// <summary>Encrypts a plaintext into an enc: token.</summary>
     public static string Encrypt(string plaintext)
     {
-        byte[] key = DeriveKey();
+        byte[] key = DeriveKey(KeyMaterial);
         byte[] signingKey = key[..16];
         byte[] encryptionKey = key[16..32];
 
@@ -80,28 +106,35 @@ public static class Fernet
                 return null;
             }
 
-            byte[] key = DeriveKey();
-            byte[] signingKey = key[..16];
-            byte[] encryptionKey = key[16..32];
-
             byte[] payload = token[..^32];
             byte[] mac = token[^32..];
-            byte[] expectedMac = HMACSHA256.HashData(signingKey, payload);
-            if (!CryptographicOperations.FixedTimeEquals(mac, expectedMac))
-            {
-                return null;
-            }
 
-            byte[] iv = payload[9..25];
-            byte[] ciphertext = payload[25..];
-            using var aes = Aes.Create();
-            aes.Key = encryptionKey;
-            aes.IV = iv;
-            aes.Mode = CipherMode.CBC;
-            aes.Padding = PaddingMode.PKCS7;
-            using ICryptoTransform decryptor = aes.CreateDecryptor();
-            byte[] plaintext = decryptor.TransformFinalBlock(ciphertext, 0, ciphertext.Length);
-            return Encoding.UTF8.GetString(plaintext);
+            // The HMAC under each hostname form selects the right key: a token
+            // written before a macOS .local flap verifies under only one of
+            // them (same rule as shim.js / Swift / Python).
+            foreach (string host in HostForms())
+            {
+                byte[] key = DeriveKey(KeyMaterialFor(host));
+                byte[] signingKey = key[..16];
+                byte[] expectedMac = HMACSHA256.HashData(signingKey, payload);
+                if (!CryptographicOperations.FixedTimeEquals(mac, expectedMac))
+                {
+                    continue;
+                }
+
+                byte[] encryptionKey = key[16..32];
+                byte[] iv = payload[9..25];
+                byte[] ciphertext = payload[25..];
+                using var aes = Aes.Create();
+                aes.Key = encryptionKey;
+                aes.IV = iv;
+                aes.Mode = CipherMode.CBC;
+                aes.Padding = PaddingMode.PKCS7;
+                using ICryptoTransform decryptor = aes.CreateDecryptor();
+                byte[] plaintext = decryptor.TransformFinalBlock(ciphertext, 0, ciphertext.Length);
+                return Encoding.UTF8.GetString(plaintext);
+            }
+            return null;
         }
         catch (Exception ex) when (ex is CryptographicException or FormatException)
         {
@@ -134,9 +167,9 @@ public static class Fernet
         return EncPrefix + body;
     }
 
-    private static byte[] DeriveKey() =>
+    private static byte[] DeriveKey(string material) =>
         Rfc2898DeriveBytes.Pbkdf2(
-            Encoding.UTF8.GetBytes(KeyMaterial),
+            Encoding.UTF8.GetBytes(material),
             Salt,
             Iterations,
             HashAlgorithmName.SHA256,

@@ -5,16 +5,31 @@ enum ConfigParser {
 
     // MARK: - Sensitive value encryption (Fernet)
 
-    /// Derive a 32-byte Fernet key from machine identity using PBKDF2.
-    /// Matches linuxapp/src/config_parser.py and shim.js.
-    private static func deriveFernetKey() -> Data {
-        // Use gethostname() to match Python's socket.gethostname() and
-        // Node's os.hostname() exactly (ProcessInfo.hostName lowercases).
+    // macOS flaps between the short hostname and its .local mDNS form across
+    // boots/network states, silently changing the key (found by the v1.19.2
+    // release smoke). Every form is tried on decrypt and the short form is
+    // canonical for new secrets - same rule as shim.js, pinned for parity.
+    private static func hostnameForms() -> [String] {
         var hostnameBuf = [CChar](repeating: 0, count: 256)
         gethostname(&hostnameBuf, hostnameBuf.count)
-        let hostname = String(cString: hostnameBuf)
+        let host = String(cString: hostnameBuf)
+        let short = host.hasSuffix(".local") ? String(host.dropLast(6)) : host
+        let forms = [host, short, short + ".local"]
+        var seen = Set<String>()
+        return forms.filter { seen.insert($0).inserted }
+    }
+
+    /// The short hostname - canonical for new secrets.
+    private static func canonicalHost() -> String {
+        let forms = hostnameForms()
+        return forms.first { !$0.hasSuffix(".local") } ?? forms[0]
+    }
+
+    /// Derive a 32-byte Fernet key from machine identity using PBKDF2.
+    /// Matches linuxapp/src/config_parser.py and shim.js.
+    private static func deriveFernetKey(_ host: String) -> Data {
         let username = NSUserName()
-        let material = "\(hostname):\(username):jf-mpv-play"
+        let material = "\(host):\(username):jf-mpv-play"
         let salt = "jf-mpv-play-config-key-v1"
         var derived = Data(count: 32)
         let materialData = material.data(using: .utf8)!
@@ -40,7 +55,9 @@ enum ConfigParser {
     /// the encryption fails so callers never write an empty or garbage secret.
     static func encryptValue(_ plaintext: String) -> String? {
         if plaintext.isEmpty { return plaintext }
-        let key = deriveFernetKey()
+        // Canonical form: the short hostname, so tokens do not depend on the
+        // mDNS flap (not forms[1] - dedup shifts positions when host == short).
+        let key = deriveFernetKey(canonicalHost())
         let signingKey = key.prefix(16)
         let encryptionKey = key.suffix(16)
 
@@ -84,20 +101,23 @@ enum ConfigParser {
             .padding(toLength: (body.count + 3) / 4 * 4, withPad: "=", startingAt: 0)),
               token.count >= 57, token.first == 0x80 else { return nil }
 
-        let key = deriveFernetKey()
-        let signingKey = key.prefix(16)
-        let encryptionKey = key.suffix(16)
-
         let payload = token.prefix(token.count - 32)
         let tag = token.suffix(32)
-        let expected = hmacSha256(payload, key: Data(signingKey))
-        guard constantTimeEqual(tag, expected) else { return nil }
-
-        let iv = payload.subdata(in: 9..<25)
-        let ciphertext = payload.subdata(in: 25..<payload.count)
-        guard let plaintext = aesCbcDecrypt(ciphertext, key: Data(encryptionKey), iv: iv)
-        else { return nil }
-        return String(data: plaintext, encoding: .utf8)
+        // The HMAC selects the right hostname form: a token written before a
+        // flap verifies under only one of them.
+        for host in hostnameForms() {
+            let key = deriveFernetKey(host)
+            let signingKey = key.prefix(16)
+            let encryptionKey = key.suffix(16)
+            let expected = hmacSha256(payload, key: Data(signingKey))
+            guard constantTimeEqual(tag, expected) else { continue }
+            let iv = payload.subdata(in: 9..<25)
+            let ciphertext = payload.subdata(in: 25..<payload.count)
+            guard let plaintext = aesCbcDecrypt(ciphertext, key: Data(encryptionKey), iv: iv)
+            else { return nil }
+            return String(data: plaintext, encoding: .utf8)
+        }
+        return nil
     }
 
     // MARK: - Crypto helpers
