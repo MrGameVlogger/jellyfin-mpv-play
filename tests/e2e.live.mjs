@@ -505,7 +505,10 @@ async function stopShim() {
     const sendQuit = (target, payload) =>
         new Promise((resolve) => {
             try {
-                const net = require('net');
+                // The module-level `net` import: this file is ESM, where a
+                // bare require() throws and the catch below silently swallowed
+                // it - every quit send failed and fell through to the kill
+                // (#535 follow-up, found by instrumenting the real run).
                 const sock = net.connect(target);
                 sock.on('error', () => resolve(false));
                 sock.once('connect', () => {
