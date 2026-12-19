@@ -26,7 +26,7 @@ All notable changes to Jellyfin MPV Play are documented here.
 - **Settings could corrupt MPV flags containing commas or apostrophes** — an open-and-save shredded or silently merged flags such as filter graphs or titles with apostrophes; flags with spaces in a value were split in two. The field now round-trips values containing separators, quotes, and spaces. (macOS, Linux, Windows)
 - **The MPV flags field displayed corrupted in Settings** — multi-item values showed literal quote-comma-quote junk instead of a plain comma list. (Windows)
 - **Config values were truncated or corrupted in the settings editors** — values containing comment-like text (` //`), escaped quotes, or literal backslashes lost data (one form even turned a backslash into a newline); a key mentioned inside a later string value shadowed the real key; unquoted URLs could extract as bare numbers. Comment stripping, quoting, and value parsing are now correct and identical across the three parsers. (macOS, Linux, Windows)
-- **Config-secret decryption now fails closed** — a damaged encrypted value could become a bogus or empty password (or, on macOS, an uninitialized-memory-corruption result) instead of being left alone. (macOS, Linux, Windows)
+- **Config secrets fail closed in both directions** — a damaged encrypted value could become a bogus or empty password (or, on macOS, an uninitialized-memory-corruption result) instead of being left alone, and encryption could silently produce a bad initialization vector. (macOS, Linux, Windows)
 - **Linux Settings window crashed on every open** — a regression in the settings loader threw the moment the window appeared.
 - **Logging out or Ctrl-C left the shim and MPV running (Linux)** — SIGINT/SIGTERM now stop the child first with a force-quit net, matching the Quit menu.
 - **Fernet config-secret key mismatch when environment variables differ (Linux)** — key material used the `LOGNAME`/`USER` environment where the shim resolves the passwd database; a modified environment silently produced a different key. Now exact parity with the shim.
@@ -49,6 +49,9 @@ All notable changes to Jellyfin MPV Play are documented here.
 - **The instance lock survived sleep/wake incorrectly** — a slept machine's lock could be stolen by a fresh start, a dead heartbeat silently blocked startup until the lock file was deleted, and a duplicate instance could overwrite the running one's lock.
 - **Restart could overlap two shims or kill the new one** — restarting briefly ran two shims on the same player socket (Linux, macOS), and on Linux the forced-kill fallback could terminate the replacement shim two seconds later.
 - **App startup could freeze while probing for Node.js** — several broken Node.js installations stalled startup for seconds. Candidate probing is now parallel and time-bounded (macOS, Windows).
+- **Stop stayed disabled after the player exited (macOS)** — pressing Stop with MPV already gone left the menu item disabled for up to 15 seconds during the next cast.
+- **Quitting could lose the stop report and position save (macOS)** — the forced-kill fallback fired 2 seconds after the graceful request, cutting off the stop report and resume save on slow streams. The grace period is now 5 seconds.
+- **Restart could silently do nothing (macOS)** — a restart requested while a previous shutdown completed was dropped instead of running.
 - **The setup wizard lost typed values when going Back (macOS)** — the server and credentials steps discarded edits on navigation.
 - **Help advertised the S skip key when intro skipping is disabled** — the key is unbound in that configuration, and the Help row now says so. (macOS, Linux, Windows)
 - **The duplicate-instance dialog now says what its buttons do** — it asked an open question over bare Yes/No buttons; the question is now the real one ("Run this instance alongside it anyway?") and the Windows message spells out the button meanings.
@@ -56,11 +59,13 @@ All notable changes to Jellyfin MPV Play are documented here.
 
 ### Security
 
+- **MPV arguments are redacted in logs** — the spawn command line embeds the stream URL with its API key, and was written to the log un-redacted.
 - **Linux Fernet key derivation ignored the passwd database** — config-secret encryption keys could differ between the app and the shim depending on environment variables, leaving secrets undecryptable (or re-encrypted under a mismatched key). Derivation now matches the shim exactly.
 
 ### Internal
 
 - Behavioral test coverage for the config parsers across all three implementations (executed live wherever the toolchain exists), the config-secret decryption path, Node-probe selection policy, the Linux restart mechanics, and two playback race paths against a live server; every fix above carries a mutation-proven pin where a pin makes sense.
+- Release builds pin the bundled Linux runtime dependency by permanent URL: the Ubuntu package pool rotates superseded versions out, which broke the v1.19.1 build mid-release.
 - A hardware verification round protocol for the Windows app (machine and UI-automation reports against real hardware), plus formatting and line-ending stability for the check tooling.
 - The Windows command-line bundle is now named `JellyfinMPVPlay-Windows-Headless` (was `JellyfinMPVPlay-Windows`).
 
@@ -83,6 +88,7 @@ All notable changes to Jellyfin MPV Play are documented here.
 
 ### Internal
 
+- Bundled Node.js bumped to 26.15.0 (LTS); dependency updates (ws 8.23.2, axios 1.22.0).
 - Fernet secret round-trip tests between the apps and the shim; log-line contract tests cover all three platform parsers; pull requests run the test suite plus a Windows compile check.
 
 ---
