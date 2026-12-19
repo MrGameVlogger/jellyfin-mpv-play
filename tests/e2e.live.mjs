@@ -491,25 +491,38 @@ async function waitFor(pattern, timeoutMs = 20000, label) {
 }
 async function stopShim() {
     if (!shimProc) return;
-    // Graceful first, everywhere: the quit channel travels over the mpv IPC
-    // and reaches shutdown() regardless of platform signal semantics (#532) -
-    // on Windows SIGTERM/SIGINT are hard kills, which is why this used to be
-    // a tree-kill with the graceful assertions skipped.
+    // Graceful first, everywhere: the shim-owned control channel reaches
+    // shutdown() with or without mpv (#532/#534 follow-up - idle quit is the
+    // common quit and the mpv IPC route only exists while playing). The mpv
+    // script-message stays as the second attempt for channel-less builds.
+    // The path names in the shim's closing line tell which one worked.
     const proc = shimProc;
-    try {
-        await new Promise((resolve) => {
-            const net = require('net');
-            const sock = net.connect(IPC_SOCK);
-            sock.on('error', () => resolve());
-            sock.once('connect', () => {
-                sock.write('{"command":["script-message","jellyfin-quit"]}\n');
-                sock.end();
-                resolve();
-            });
+    const configBase = path.basename(TMP_CONFIG, '.js');
+    const ctlPath =
+        process.platform === 'win32'
+            ? `\\\\.\\pipe\\mpv-quit-${configBase}`
+            : path.join(ROOT, 'data', `${configBase}.ctl`);
+    const sendQuit = (target, payload) =>
+        new Promise((resolve) => {
+            try {
+                const net = require('net');
+                const sock = net.connect(target);
+                sock.on('error', () => resolve(false));
+                sock.once('connect', () => {
+                    sock.write(payload);
+                    sock.end();
+                    resolve(true);
+                });
+            } catch {
+                resolve(false);
+            }
         });
-    } catch {
-        // No live IPC to talk through; the fallbacks below cover it.
-    }
+    const sent =
+        (await sendQuit(ctlPath, 'quit\n')) ||
+        (await sendQuit(
+            IPC_SOCK,
+            '{"command":["script-message","jellyfin-quit"]}\n',
+        ));
     const exited = await Promise.race([
         new Promise((res) => proc.once('exit', () => res(true))),
         sleep(5000).then(() => false),

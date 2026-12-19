@@ -164,12 +164,14 @@ public sealed class NodeProcessManager : IDisposable
         _restartTimer?.Dispose();
         _restartTimer = null;
 
-        // The graceful stop goes through the mpv control pipe FIRST: the quit
-        // channel travels over it (#532) and the shim's shutdown then reports
-        // the stop, saves positions and closes mpv itself. Sending mpv quit
-        // before the channel would tear down the pipe the channel needs.
-        var quitChannel = SendMpvCommand(
-            "{\"command\": [\"script-message\", \"jellyfin-quit\"]}");
+        // The graceful stop goes through the shim-owned channel FIRST (#532):
+        // it exists even when nothing is playing. The mpv script-message is the
+        // second graceful attempt (channel-less builds / playing case), and the
+        // mpv quit safety-net must come after both - sending it first tears
+        // down the pipe the messages travel on.
+        var quitChannel = Task.WhenAll(
+            SendQuitChannel(),
+            SendMpvCommand("{\"command\": [\"script-message\", \"jellyfin-quit\"]}"));
 
         Process? process = _process;
         if (process == null)
@@ -410,6 +412,31 @@ public sealed class NodeProcessManager : IDisposable
         _ = SendMpvCommand("{\"command\": [\"quit\"]}");
         _stopGateTimer?.Dispose();
         _stopGateTimer = new Timer(_ => Post(() => IsStoppingPlayback = false), null, 15_000, Timeout.Infinite);
+    }
+
+    /// <summary>The shim-owned quit channel (#532): reaches shutdown() with or
+    /// without mpv running - idle quit is the common quit and the mpv IPC route
+    /// only exists while playing. Named pipe mirrors the per-config mpv pipe:
+    /// mpv-quit-<config>. Fire-and-forget like SendMpvCommand.</summary>
+    public Task SendQuitChannel()
+    {
+        string ctlName = "mpv-quit-"
+            + Path.GetFileNameWithoutExtension(ConfigParser.SelectedConfigFileName);
+        return Task.Run(() =>
+        {
+            try
+            {
+                using var client = new System.IO.Pipes.NamedPipeClientStream(
+                    ".", ctlName, System.IO.Pipes.PipeDirection.Out);
+                client.Connect(2000);
+                byte[] bytes = Encoding.UTF8.GetBytes("quit\n");
+                client.Write(bytes, 0, bytes.Length);
+            }
+            catch
+            {
+                // No channel (older shim); the chain's later steps cover it.
+            }
+        });
     }
 
     /// <summary>Fire-and-forget mpv command; the returned task lets callers
