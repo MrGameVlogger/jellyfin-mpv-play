@@ -491,26 +491,54 @@ async function waitFor(pattern, timeoutMs = 20000, label) {
 }
 async function stopShim() {
     if (!shimProc) return;
-    if (process.platform === 'win32') {
-        // SIGTERM and SIGINT are both TerminateProcess on Windows (probed:
-        // neither runs a handler), so there is no graceful stop to ask for.
-        // Kill the TREE so the mpv child cannot leak; tests 24/37 skip their
-        // POSIX-signal assertions and point at the recovery path instead.
-        try {
-            execSync(`taskkill /PID ${shimProc.pid} /T /F 2>nul`);
-        } catch {}
+    // Graceful first, everywhere: the quit channel travels over the mpv IPC
+    // and reaches shutdown() regardless of platform signal semantics (#532) -
+    // on Windows SIGTERM/SIGINT are hard kills, which is why this used to be
+    // a tree-kill with the graceful assertions skipped.
+    const proc = shimProc;
+    try {
+        await new Promise((resolve) => {
+            const net = require('net');
+            const sock = net.connect(IPC_SOCK);
+            sock.on('error', () => resolve());
+            sock.once('connect', () => {
+                sock.write('{"command":["script-message","jellyfin-quit"]}\n');
+                sock.end();
+                resolve();
+            });
+        });
+    } catch {
+        // No live IPC to talk through; the fallbacks below cover it.
+    }
+    const exited = await Promise.race([
+        new Promise((res) => proc.once('exit', () => res(true))),
+        sleep(5000).then(() => false),
+    ]);
+    if (exited) {
         shimProc = null;
+        try {
+            execSync(`pkill -f "mpv-e2e-live-${process.pid}" 2>/dev/null`);
+        } catch {}
         return;
     }
-    shimProc.kill('SIGTERM');
-    await sleep(1500);
-    try {
-        shimProc.kill('SIGKILL');
-    } catch {}
+    // Fallback (kill-fallback in the stop-path log): never leak a shim.
+    if (process.platform === 'win32') {
+        try {
+            execSync(`taskkill /PID ${proc.pid} /T /F 2>nul`);
+        } catch {}
+    } else {
+        try {
+            proc.kill('SIGTERM');
+        } catch {}
+        await sleep(1500);
+        try {
+            proc.kill('SIGKILL');
+        } catch {}
+        try {
+            execSync(`pkill -f "mpv-e2e-live-${process.pid}" 2>/dev/null`);
+        } catch {}
+    }
     shimProc = null;
-    try {
-        execSync(`pkill -f "mpv-e2e-live-${process.pid}" 2>/dev/null`);
-    } catch {}
 }
 
 function markLog() {
@@ -2432,12 +2460,10 @@ t(
     37,
     'shutdown while sockets are mid-handshake: no crash (closeAllWs regression)',
     async () => {
-        if (process.platform === 'win32')
-            return skip(
-                'closeAllWs runs during SIGTERM shutdown, which Windows cannot deliver (no handlers run - probed); the recovery path is covered by the #516/#518 tests (#531)',
-            );
+        // The quit channel (#532) reaches the same shutdown() on every
+        // platform, so this regression runs everywhere now.
         // Regression for a crash seen live (crash.log 2026-10-23T01:58Z): during
-        // SIGTERM shutdown closeAllWs() called removeAllListeners() then close() on
+        // shutdown closeAllWs() called removeAllListeners() then close() on
         // sockets still CONNECTING (a reconnect was in flight while the server was
         // restarting). ws aborts a pending handshake and emits 'error'
         // asynchronously (process.nextTick) — past the try/catch, with no listener
@@ -2609,10 +2635,9 @@ t(23, 'security: token never appears in shim logs', async () => {
 });
 
 t(24, 'shutdown: lock file cleaned, session stops', async () => {
-    if (process.platform === 'win32')
-        return skip(
-            'graceful signal shutdown is POSIX-only: on Windows the shim is stopped hard (no handlers run - probed) and the NEXT instance recovers the lock, which the #516/#518 recovery tests cover (#531)',
-        );
+    // The quit channel (#532) makes graceful shutdown reachable on every
+    // platform: stopShim delivers jellyfin-quit over the mpv IPC, so this
+    // asserts the same Closing-application + lock-cleanup pair everywhere.
     const lockPath = path.join(
         ROOT,
         'data',

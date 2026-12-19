@@ -272,9 +272,17 @@ test('winapp FindNodePath keeps the shared selection shape the mirror verifies',
             `winapp/Core/NodeProcessManager.cs must contain "${needle}" - ${why}`,
         );
     }
+    // Scoped to the selection path: the invariant is "no per-probe budget in
+    // FindNodePath", not "never WaitForExit in this file" - the stop chain
+    // legitimately waits on the shim process, and the file-wide negative
+    // blocked exactly that (#532 work).
+    const selection = src
+        .slice(src.indexOf('FindNodePath'), src.indexOf('PipeNameFromConfig'))
+        .replace(/\s+/g, '');
     assert.ok(
-        !src.replace(/\s+/g, '').includes('WaitForExit(3000)'),
-        'the per-probe 3s WaitForExit is gone: the shared deadline is the only probe budget (and it must kill, not leak)',
+        selection.includes('FindNodePath') &&
+            !selection.includes('WaitForExit(3000)'),
+        'the per-probe 3s WaitForExit is gone from FindNodePath: the shared deadline is the only probe budget (and it must kill, not leak)',
     );
 });
 

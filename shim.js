@@ -4044,6 +4044,12 @@ function handleMpvEvent(event) {
             skipIntro();
         } else if (event.args[0] === 'shim-jf-osc-action') {
             handleOscAction(event.args[1], event.args[2]);
+        } else if (event.args[0] === 'jellyfin-quit') {
+            // Graceful stop channel (#532): on Windows SIGTERM/SIGINT are hard
+            // kills, so nothing could reach shutdown(). Any holder of the mpv
+            // IPC (tray app, harness, orphan takeover) delivers this instead.
+            // The signal name is the stop-path marker in the closing line.
+            shutdown('quit-channel');
         } else if (event.args[0] === 'shim-close') {
             log('info', 'osc', '🎮 OSC close requested — closing MPV');
             // Quit is initiated: mpv emits a phantom pause=false while exiting —
@@ -5688,20 +5694,59 @@ async function main() {
                             'main',
                             `ℹ️ Stopping orphaned instance ${lockData.pid} and taking over its lock`,
                         );
-                        try {
-                            process.kill(lockData.pid, 'SIGTERM');
-                        } catch {
-                            // already gone
-                        }
+                        // Graceful first: the quit channel reaches the orphan's
+                        // shutdown() through ITS mpv on the shared IPC socket
+                        // (#532). SIGTERM is a hard kill on Windows, so the
+                        // signal path cannot be the primary - the log names
+                        // whichever path actually stopped it.
                         const giveUp = Date.now() + 5000;
+                        let stoppedVia = 'quit-channel';
+                        try {
+                            const net = require('net');
+                            const sock = net.connect(CONFIG.ipcSocketPath);
+                            sock.on('error', () => {});
+                            await new Promise((res) => {
+                                sock.once('connect', () => {
+                                    sock.write(
+                                        '{"command":["script-message","jellyfin-quit"]}\n',
+                                    );
+                                    sock.end();
+                                    res();
+                                });
+                                sock.once('error', res);
+                            });
+                        } catch {
+                            // no live mpv to talk through
+                        }
                         while (Date.now() < giveUp) {
                             try {
                                 process.kill(lockData.pid, 0);
                             } catch {
                                 break;
                             }
+                            if (
+                                Date.now() > giveUp - 2000 &&
+                                stoppedVia === 'quit-channel'
+                            ) {
+                                stoppedVia = 'kill-fallback';
+                                log(
+                                    'warn',
+                                    'main',
+                                    `⚠️ Orphan ${lockData.pid} did not honor the quit channel - killing (kill-fallback)`,
+                                );
+                                try {
+                                    process.kill(lockData.pid, 'SIGTERM');
+                                } catch {
+                                    // already gone
+                                }
+                            }
                             await new Promise((r) => setTimeout(r, 100));
                         }
+                        log(
+                            'info',
+                            'main',
+                            `ℹ️ Orphan stopped via ${stoppedVia}`,
+                        );
                         try {
                             fs.unlinkSync(lockFile);
                         } catch {
