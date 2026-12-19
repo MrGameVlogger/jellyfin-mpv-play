@@ -138,8 +138,10 @@ public sealed class NodeProcessManager : IDisposable
 
     /// <summary>
     /// Stops the shim gracefully. Tries Ctrl+C on the child's hidden console
-    /// first (node turns it into SIGINT and the shim reports stop + saves
-    /// positions), then hard-kills after 5 seconds.
+    /// first (the quit channel over the mpv pipe: the shim reports stop + saves
+    /// positions + closes mpv itself), then Ctrl+C, then hard-kills. Windows
+    /// signals are TerminateProcess (#532 - probed), so the quit channel is the
+    /// primary; the log names whichever path actually stopped the shim.
     /// </summary>
     public void Stop(Action? completion = null)
     {
@@ -162,14 +164,12 @@ public sealed class NodeProcessManager : IDisposable
         _restartTimer?.Dispose();
         _restartTimer = null;
 
-        // End playback over the mpv control pipe before stopping the shim. The
-        // shim's own cleanup can be cut short when the app force-kills it (the
-        // quit safety net) or when its process tree does not cover the spawned
-        // player, which left orphaned mpv processes on Windows (T19). Sending
-        // quit is harmless when nothing is playing.
-        // Bounded wait later: the mpv quit must land before the Ctrl+C that
-        // stops the shim (the T19 defense depends on mpv hearing quit first).
-        var mpvQuit = SendMpvCommand("{\"command\": [\"quit\"]}");
+        // The graceful stop goes through the mpv control pipe FIRST: the quit
+        // channel travels over it (#532) and the shim's shutdown then reports
+        // the stop, saves positions and closes mpv itself. Sending mpv quit
+        // before the channel would tear down the pipe the channel needs.
+        var quitChannel = SendMpvCommand(
+            "{\"command\": [\"script-message\", \"jellyfin-quit\"]}");
 
         Process? process = _process;
         if (process == null)
@@ -194,25 +194,76 @@ public sealed class NodeProcessManager : IDisposable
 
         try
         {
-            mpvQuit.Wait(1000);
+            quitChannel.Wait(1000);
         }
         catch
         {
-            // The quit is best-effort; the tree-kill sweep is the backstop.
+            // Best-effort; the steps below are the backstop.
         }
-        TrySendCtrlC(process);
-        Task.Run(() =>
+
+        // Three named stop paths (#532): the log line tells which one worked,
+        // so a dead primary can never re-darken behind a working fallback.
+        bool exited = false;
+        try
         {
-            bool exited;
+            exited = process.WaitForExit(3000);
+        }
+        catch
+        {
+            exited = true;
+        }
+        string stopPath = exited ? "quit-channel" : "";
+        if (!exited)
+        {
+            TrySendCtrlC(process);
             try
             {
-                exited = process.WaitForExit(5000);
+                exited = process.WaitForExit(2000);
             }
             catch
             {
                 exited = true;
             }
+            if (exited) stopPath = "ctrl-c";
+        }
+
+        // End playback over the mpv control pipe as a safety net: the shim's
+        // cleanup can be cut short on a hard kill and its process tree may not
+        // cover the spawned player (the T19 orphaned-mpv defense).
+        var mpvQuit = SendMpvCommand("{\"command\": [\"quit\"]}");
+        Task.Run(() =>
+        {
             if (!exited)
+            {
+                stopPath = "kill-fallback";
+            }
+            Log($"shim stopped via {stopPath}");
+            try
+            {
+                mpvQuit.Wait(1000);
+            }
+            catch
+            {
+                // The quit is best-effort; the tree-kill sweep is the backstop.
+            }
+            try
+            {
+                if (!process.HasExited) process.WaitForExit(1000);
+            }
+            catch
+            {
+                // Already gone.
+            }
+            bool exitedNow;
+            try
+            {
+                exitedNow = process.HasExited;
+            }
+            catch
+            {
+                exitedNow = true;
+            }
+            if (!exitedNow)
             {
                 try
                 {

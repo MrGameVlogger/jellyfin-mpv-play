@@ -844,6 +844,43 @@ test('Help claims are backed by real keybinds', () => {
     );
 });
 
+test('every stop path is named and the quit channel is the primary', () => {
+    // #532: on Windows signals are TerminateProcess - nothing reached
+    // shutdown(), so exits lost the stop report and left the lock stale.
+    // The quit channel (a client-message over the mpv IPC) is now the primary
+    // stop path for every caller, with the log naming which path worked so a
+    // dead primary can never re-darken behind a working fallback.
+    const t = (x) => x.replace(/\s+/g, '');
+    const shim = t(
+        fs
+            .readFileSync('shim.js', 'utf8')
+            .replace(/\/\*[\s\S]*?\*\//g, ' ')
+            .replace(/\/\/[^\n]*/g, ' '),
+    );
+    assert(
+        shim.includes(t("event.args[0] === 'jellyfin-quit'")) &&
+            shim.includes(t("shutdown('quit-channel')")),
+        'the shim must stop gracefully when any IPC holder sends jellyfin-quit (#532)',
+    );
+    const win = t(
+        fs
+            .readFileSync('winapp/Core/NodeProcessManager.cs', 'utf8')
+            .replace(/\/\/[^\n]*/g, ' '),
+    );
+    assert(
+        win.includes('jellyfin-quit') &&
+            win.includes(t('shim stopped via {stopPath}')) &&
+            win.includes('kill-fallback'),
+        'the winapp stop chain must lead with the quit channel and name the path that worked (#532)',
+    );
+    const e2e = t(fs.readFileSync('tests/e2e.live.mjs', 'utf8'));
+    assert(
+        e2e.includes(t('{"command":["script-message","jellyfin-quit"]}')) &&
+            e2e.includes(t('check(/Closing application/.test(shimOut)')),
+        'the harness must stop via the quit channel and assert the shutdown contract (#532)',
+    );
+});
+
 test('the e2e harness decrypts secrets with the shim derivation', () => {
     // The harness carries its own copy of decryptConfigValue (it cannot
     // require shim.js). A copy without a drift pin is exactly the
