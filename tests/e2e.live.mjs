@@ -694,6 +694,18 @@ function writeConfig({
 // get() never rejects (its contract): a failed fixture query must not
 // surface as "fixture missing" - the same misreport class #500/#506 fixed for
 // the discovery loop (#523).
+// The loop variant: server errors must fail loudly while a 4xx keeps meaning
+// "absent" where absence is real (MediaSegments 404 for an item with none) -
+// a 5xx must never masquerade as "no fixture found" (#526).
+function requireNotServerError(res, what) {
+    if (res.status >= 500) {
+        throw new Error(
+            `${what} failed (HTTP ${res.status}) - refusing to treat it as a missing fixture`,
+        );
+    }
+    return res.data || {};
+}
+
 function requireOk(res, what) {
     if (res.status !== 200 || !res.data) {
         throw new Error(
@@ -805,19 +817,27 @@ async function discoverItems() {
     const considerEpisodes = async (cands) => {
         let fallback = null;
         for (const ep of cands) {
-            const full = await get(
-                `/Users/${authHeaders.userId}/Items/${ep.Id}`,
-                { fields: 'MediaStreams,RunTimeTicks,UserData' },
+            const full = requireNotServerError(
+                await get(`/Users/${authHeaders.userId}/Items/${ep.Id}`, {
+                    fields: 'MediaStreams,RunTimeTicks,UserData',
+                }),
+                'the episode fixture query',
             );
-            const segs = await get(`/MediaSegments/${ep.Id}`, {
-                includeSegmentTypes: ['Intro', 'Outro'],
-            });
-            const season = await get(`/Shows/${full.data.SeriesId}/Episodes`, {
-                seasonId: full.data.SeasonId,
-                userId: authHeaders.userId,
-                fields: 'IndexNumber,RunTimeTicks',
-            });
-            const list = (season.data.Items || []).sort(
+            const segs = requireNotServerError(
+                await get(`/MediaSegments/${ep.Id}`, {
+                    includeSegmentTypes: ['Intro', 'Outro'],
+                }),
+                'the segments fixture query',
+            );
+            const season = requireNotServerError(
+                await get(`/Shows/${full.SeriesId}/Episodes`, {
+                    seasonId: full.SeasonId,
+                    userId: authHeaders.userId,
+                    fields: 'IndexNumber,RunTimeTicks',
+                }),
+                'the season fixture query',
+            );
+            const list = (season.Items || []).sort(
                 (a, b) => a.IndexNumber - b.IndexNumber,
             );
             const idx = list.findIndex((e) => e.Id === ep.Id);
@@ -827,14 +847,14 @@ async function discoverItems() {
                 list.every((e) => e.ParentIndexNumber > 0)
             ) {
                 const cand = {
-                    full: full.data,
-                    segs: segs.data.Items || [],
+                    full: full,
+                    segs: segs.Items || [],
                     list,
                     idx,
                 };
                 if (idx < list.length - 1) {
                     items.episode = {
-                        ...full.data,
+                        ...full,
                         seasonList: list,
                         seasonIndex: idx,
                         segments: cand.segs,
@@ -854,16 +874,21 @@ async function discoverItems() {
         let f = fallback;
         if (f.idx > 0) {
             const prev = f.list[f.idx - 1];
-            const full = await get(
-                `/Users/${authHeaders.userId}/Items/${prev.Id}`,
-                { fields: 'MediaStreams,RunTimeTicks,UserData' },
+            const full = requireNotServerError(
+                await get(`/Users/${authHeaders.userId}/Items/${prev.Id}`, {
+                    fields: 'MediaStreams,RunTimeTicks,UserData',
+                }),
+                'the episode fixture query',
             );
-            const segs = await get(`/MediaSegments/${prev.Id}`, {
-                includeSegmentTypes: ['Intro', 'Outro'],
-            });
+            const segs = requireNotServerError(
+                await get(`/MediaSegments/${prev.Id}`, {
+                    includeSegmentTypes: ['Intro', 'Outro'],
+                }),
+                'the segments fixture query',
+            );
             f = {
-                full: full.data,
-                segs: segs.data.Items || [],
+                full: full,
+                segs: segs.Items || [],
                 list: f.list,
                 idx: f.idx - 1,
             };
@@ -898,12 +923,15 @@ async function discoverItems() {
             'the series fixture query',
         );
         for (const s of allSeries.Items || []) {
-            const eps = await get(`/Shows/${s.Id}/Episodes`, {
-                userId: authHeaders.userId,
-                fields: 'IndexNumber,ParentIndexNumber,SeasonId',
-            });
+            const eps = requireNotServerError(
+                await get(`/Shows/${s.Id}/Episodes`, {
+                    userId: authHeaders.userId,
+                    fields: 'IndexNumber,ParentIndexNumber,SeasonId',
+                }),
+                'the series episode query',
+            );
             const bySeason = new Map();
-            for (const e of eps.data.Items || []) {
+            for (const e of eps.Items || []) {
                 if (!(e.ParentIndexNumber > 0)) continue;
                 if (!bySeason.has(e.SeasonId)) bySeason.set(e.SeasonId, []);
                 bySeason.get(e.SeasonId).push(e);
@@ -940,11 +968,14 @@ async function discoverItems() {
         'the series fixture query',
     );
     for (const s of allSeries.Items || []) {
-        const eps = await get(`/Shows/${s.Id}/Episodes`, {
-            userId: authHeaders.userId,
-            fields: 'ParentIndexNumber,UserData',
-        });
-        const list = eps.data.Items || [];
+        const eps = requireNotServerError(
+            await get(`/Shows/${s.Id}/Episodes`, {
+                userId: authHeaders.userId,
+                fields: 'ParentIndexNumber,UserData',
+            }),
+            'the series episode query',
+        );
+        const list = eps.Items || [];
         const specials = list.filter((e) => e.ParentIndexNumber === 0);
         const regulars = list.filter((e) => e.ParentIndexNumber > 0);
         if (specials.length > 0 && regulars.length > 0) {

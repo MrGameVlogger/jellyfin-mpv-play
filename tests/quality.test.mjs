@@ -822,6 +822,17 @@ test('Help claims are backed by real keybinds', () => {
             bound('XF86_PREV', 'jellyfin-prev'),
         'the media keys Help advertises must be bound under every name mpv delivers them as (#523/#526)',
     );
+    // The skip binds must sit behind the disableSkipIntro gate - an
+    // unconditional bind passes everything above (the #526 review's mutation
+    // M4 was green on exactly this gap).
+    assert(
+        shim.includes(
+            t(
+                "if (!CONFIG.disableSkipIntro) { sendMpvCommand('keybind', ['s', 'script-message jellyfin-skip-intro'",
+            ),
+        ),
+        'the skip keys must be bound only when intro skipping is enabled (disableSkipIntro gate)',
+    );
     // The names must be mpv's own (mpv --input-keylist). XF86AudioNext and
     // XF86AudioPrev are not mpv key names at all: the bind is rejected and the
     // rejection is silent, so the Help claim was false while the pin stayed
@@ -829,6 +840,44 @@ test('Help claims are backed by real keybinds', () => {
     assert(
         !shim.includes("['XF86Audio"),
         'the XF86Audio* names must not be bound: mpv rejects them silently (#526)',
+    );
+});
+
+test('the duplicate-instance path is safe unattended and name-tolerant', () => {
+    // #526 hardware findings: launch.bat hard-erroring on the endorsed bare
+    // `mpvPath: 'mpv'` form (headless was broken for installed setups), the
+    // orphan dialog rendering both legends concatenated, and headless mode
+    // blocking on a modal dialog. Wrap-proof built fragments again.
+    const t = (x) => x.replace(/\s+/g, '');
+    const shim = t(
+        fs
+            .readFileSync('shim.js', 'utf8')
+            .replace(/\/\*[\s\S]*?\*\//g, ' ')
+            .replace(/\/\/[^\n]*/g, ' '),
+    );
+    assert(
+        shim.includes(t('if (CONFIG.headless) {')) &&
+            shim.includes(t('Headless mode: exiting rather than prompting')),
+        'headless must never block on the duplicate dialog (log-and-exit, #526)',
+    );
+    assert(
+        shim.includes(
+            t('function showDuplicateInstanceDialog(message, legend)'),
+        ) &&
+            shim.includes(t('const legend = orphaned')) &&
+            shim.includes(t("message + '\\n\\n' + legend")),
+        'the dialog legend must be per-mode (one legend per dialog, #526)',
+    );
+    const bat = t(
+        fs
+            .readFileSync('windows/launch.bat', 'utf8')
+            .replace(/^\s*::[^\n]*/gm, ' '),
+    );
+    assert(
+        bat.includes(
+            t('for /f "delims=" %%P in (\'where "%MPV_CONFIG%" 2^>nul\')'),
+        ),
+        'launch.bat must resolve a bare mpvPath name through PATH (the endorsed form, #526)',
     );
 });
 

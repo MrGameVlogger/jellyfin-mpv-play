@@ -60,18 +60,28 @@ set "MPV_PATH="
 set "MPV_CONFIG="
 for /f "usebackq delims=" %%P in (`^""%NODE_BIN%" -e "try { const c=require(process.argv[1]); process.stdout.write(c.mpvPath||''); } catch(e) { process.exit(2) }" "%CONFIG_FILE%" 2^>nul^"`) do set "MPV_CONFIG=%%P"
 
-if defined MPV_CONFIG (
-    if exist "%MPV_CONFIG%" (
-        set "MPV_PATH=%MPV_CONFIG%"
-    ) else if exist "%SCRIPT_DIR%\%MPV_CONFIG%" (
-        set "MPV_PATH=%SCRIPT_DIR%\%MPV_CONFIG%"
-    ) else (
-        echo ERROR: Configured mpvPath not found: "%MPV_CONFIG%" >&2
-        echo Fix mpvPath in config.js, or clear it to use PATH. >&2
-        pause
-        exit /b 1
-    )
+if not defined MPV_CONFIG goto mpv_path_done
+if exist "%MPV_CONFIG%" (
+    set "MPV_PATH=%MPV_CONFIG%"
+    goto mpv_path_done
 )
+if exist "%SCRIPT_DIR%\%MPV_CONFIG%" (
+    set "MPV_PATH=%SCRIPT_DIR%\%MPV_CONFIG%"
+    goto mpv_path_done
+)
+:: A bare name (no path separator) is a PATH lookup request - the example
+:: config endorses "or just 'mpv' if in PATH" and launch.sh resolves names
+:: the same way. Only real paths that do not exist are a hard error (#526).
+echo "%MPV_CONFIG%" | findstr /C:"\" /C:"/" >nul
+if not errorlevel 1 goto mpv_config_missing
+for /f "delims=" %%P in ('where "%MPV_CONFIG%" 2^>nul') do if not defined MPV_PATH set "MPV_PATH=%%P"
+if defined MPV_PATH goto mpv_path_done
+:mpv_config_missing
+echo ERROR: Configured mpvPath not found: "%MPV_CONFIG%" >&2
+echo Fix mpvPath in config.js, or clear it to use PATH. >&2
+pause
+exit /b 1
+:mpv_path_done
 
 if not defined MPV_PATH (
     for /f "delims=" %%P in ('where mpv 2^>nul') do if not defined MPV_PATH set "MPV_PATH=%%P"

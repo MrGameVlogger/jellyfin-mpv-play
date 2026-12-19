@@ -5355,7 +5355,7 @@ function writeCrashLog(type, error) {
     }
 }
 
-function showDuplicateInstanceDialog(message) {
+function showDuplicateInstanceDialog(message, legend) {
     return new Promise((resolve) => {
         const { execFile } = require('child_process');
 
@@ -5417,10 +5417,11 @@ function showDuplicateInstanceDialog(message) {
             );
         } else if (process.platform === 'win32') {
             // Windows: Use PowerShell message box. The buttons are the generic
-            // Yes/No pair, so the message spells out what each one does - the
-            // macOS and Linux dialogs name their buttons (Stop / Continue).
-            const winMsg =
-                message + '\n\nYes = run both instances\nNo = exit this one';
+            // Yes/No pair, so the CALLER's legend spells out what each one does
+            // (the modes differ: duplicate = run both, orphan = stop the old
+            // one first). The macOS and Linux dialogs name their buttons
+            // (Stop / Continue), so the legend is Windows-only (#526).
+            const winMsg = message + '\n\n' + legend;
             const psScript = `
                 Add-Type -AssemblyName System.Windows.Forms
                 $result = [System.Windows.Forms.MessageBox]::Show('${winMsg.replace(/'/g, "''")}', 'Jellyfin MPV Play', 'YesNo', 'Warning')
@@ -5626,6 +5627,16 @@ async function main() {
                         'main',
                         `⚠️ Another instance is running (PID: ${lockData.pid}, started: ${lockData.started}, config: ${lockData.config || configFile})`,
                     );
+                    if (CONFIG.headless) {
+                        // Unattended mode must never block on a modal dialog: a
+                        // startup script would hang silently for minutes (#526).
+                        log(
+                            'info',
+                            'main',
+                            'ℹ️ Headless mode: exiting rather than prompting about the duplicate instance',
+                        );
+                        process.exit(0);
+                    }
                     // Orphan detection: an app-spawned shim whose parent app is
                     // provably gone is a leftover from a force-quit, not a
                     // healthy owner. Headless shims are user-managed (nohup /
@@ -5651,10 +5662,15 @@ async function main() {
                         }
                     }
                     const message = orphaned
-                        ? `An instance from a previous session is still running.\n\nConfig: ${configFile}\nPID: ${lockData.pid}\nStarted: ${lockData.started}\n\nIts parent process is gone (the app that started it was force-quit or crashed).\n\nStop the old instance and run this one?\n\nYes = stop the old instance and run this one\nNo = exit this one`
+                        ? `An instance from a previous session is still running.\n\nConfig: ${configFile}\nPID: ${lockData.pid}\nStarted: ${lockData.started}\n\nIts parent process is gone (the app that started it was force-quit or crashed).\n\nStop the old instance and run this one?`
                         : `Another instance is already running.\n\nConfig: ${configFile}\nPID: ${lockData.pid}\nStarted: ${lockData.started}\n\nRun this instance alongside it anyway?`;
-                    const shouldContinue =
-                        await showDuplicateInstanceDialog(message);
+                    const legend = orphaned
+                        ? 'Yes = stop the old instance and run this one\nNo = exit this one'
+                        : 'Yes = run both instances\nNo = exit this one';
+                    const shouldContinue = await showDuplicateInstanceDialog(
+                        message,
+                        legend,
+                    );
                     if (!shouldContinue) {
                         log(
                             'info',
