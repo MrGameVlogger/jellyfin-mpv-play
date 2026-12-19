@@ -2504,7 +2504,7 @@ t(
         await stopShim(); // SIGTERM → shutdown → closeAllWs on CONNECTING sockets
         await sleep(1000);
         check(
-            /Closing application/.test(shimOut),
+            /Closing application \(quit-channel\)/.test(shimOut),
             'clean shutdown message missing',
         );
         check(
@@ -2663,7 +2663,7 @@ t(24, 'shutdown: lock file cleaned, session stops', async () => {
     await stopShim();
     await sleep(800);
     check(!fs.existsSync(lockPath), 'lock file not cleaned up on shutdown');
-    check(/Closing application/.test(shimOut), 'shutdown contract missing');
+    check(/Closing application \(quit-channel\)/.test(shimOut), 'shutdown contract missing');
 });
 
 // Minimal HTTP+WebSocket TCP proxy — lets a test sever ONE shim connection at
