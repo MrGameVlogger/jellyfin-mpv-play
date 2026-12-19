@@ -824,14 +824,15 @@ test('Help claims are backed by real keybinds', () => {
     );
     // The skip binds must sit behind the disableSkipIntro gate - an
     // unconditional bind passes everything above (the #526 review's mutation
-    // M4 was green on exactly this gap).
+    // M4 was green on exactly this gap). The pin is CONTIGUOUS through both
+    // binds: pinning the gate plus the s bind alone left the S bind free to be
+    // hoisted out of the block with every pin still green (found by the
+    // post-merge mutation battery on #529).
     assert(
-        shim.includes(
-            t(
-                "if (!CONFIG.disableSkipIntro) { sendMpvCommand('keybind', ['s', 'script-message jellyfin-skip-intro'",
-            ),
+        /if\(!CONFIG\.disableSkipIntro\)\{sendMpvCommand\('keybind',\['s','script-messagejellyfin-skip-intro',?\]\);sendMpvCommand\('keybind',\['S','script-messagejellyfin-skip-intro',?\]\);/.test(
+            shim,
         ),
-        'the skip keys must be bound only when intro skipping is enabled (disableSkipIntro gate)',
+        'both skip keys must sit inside one !CONFIG.disableSkipIntro gate (#489/#493 semantics, #526)',
     );
     // The names must be mpv's own (mpv --input-keylist). XF86AudioNext and
     // XF86AudioPrev are not mpv key names at all: the bind is rejected and the
@@ -871,13 +872,34 @@ test('the duplicate-instance path is safe unattended and name-tolerant', () => {
     const bat = t(
         fs
             .readFileSync('windows/launch.bat', 'utf8')
-            .replace(/^\s*::[^\n]*/gm, ' '),
+            .replace(/^\s*(::|rem(\s|$))[^\n]*/gim, ' '),
     );
     assert(
         bat.includes(
             t('for /f "delims=" %%P in (\'where "%MPV_CONFIG%" 2^>nul\')'),
         ),
         'launch.bat must resolve a bare mpvPath name through PATH (the endorsed form, #526)',
+    );
+    // The name-vs-path discriminator must be present AND actually fire: the
+    // first fix's /C:"\"" form never matched anything (findstr parses the
+    // lone backslash as a regex escape), and deleting the whole check left
+    // the pins green. Pin the working shape - a literal class that also
+    // catches drive-relative values - and its gate.
+    assert(
+        bat.includes(t('echo "%MPV_CONFIG%" | findstr /R "[\\\\/:]" >nul')) &&
+            bat.includes(t('if not errorlevel 1 goto mpv_config_missing')),
+        'launch.bat must discriminate bare names from path-shaped values before hard-erroring (#526)',
+    );
+    // The unattended guard must stay POSITIVE: `if (false && CONFIG.headless)`
+    // keeps the text while silencing the protection, which a presence pin
+    // cannot tell apart (found by the post-merge mutation battery on #529).
+    // Pinned contiguously and uniquely: shim.js has another CONFIG.headless
+    // site (the log-dir setup), so the shape carries the dialog's own message.
+    assert(
+        /if\(CONFIG\.headless\)\{log\('info','main','[^']{0,80}duplicate\s*instance'/.test(
+            shim,
+        ),
+        'the headless duplicate path must keep its positive no-dialog guard (#526)',
     );
 });
 

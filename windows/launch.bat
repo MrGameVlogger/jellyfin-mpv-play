@@ -72,7 +72,7 @@ if exist "%SCRIPT_DIR%\%MPV_CONFIG%" (
 :: A bare name (no path separator) is a PATH lookup request - the example
 :: config endorses "or just 'mpv' if in PATH" and launch.sh resolves names
 :: the same way. Only real paths that do not exist are a hard error (#526).
-echo "%MPV_CONFIG%" | findstr /C:"\" /C:"/" >nul
+echo "%MPV_CONFIG%" | findstr /R "[\\/:]" >nul
 if not errorlevel 1 goto mpv_config_missing
 for /f "delims=" %%P in ('where "%MPV_CONFIG%" 2^>nul') do if not defined MPV_PATH set "MPV_PATH=%%P"
 if defined MPV_PATH goto mpv_path_done
