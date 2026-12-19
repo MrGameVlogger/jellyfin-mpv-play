@@ -18,6 +18,37 @@ All notable changes to Jellyfin MPV Play are documented here.
 
 -->
 
+## v1.19.2
+
+### New Features
+
+- **Graceful shutdown now works in every state and on every platform** — a stop channel (`jellyfin-quit`) on a control socket the shim owns, with the MPV IPC route as a second path, reaches the full shutdown (stop report, position save, lock cleanup) even when nothing is playing. The log names which path stopped the shim (`quit-channel` / `ctrl-c` / `kill-fallback`), and every caller — the tray apps, the test harness, and the orphan takeover — leads with the channel. Before this, Windows exits ran a hard-kill fallback and lost the stop report at every exit.
+
+### Bug Fixes
+
+- **Quitting with nothing playing lost the stop report and left a stale lock** — idle quit is the common quit, and the previous graceful routes needed a running MPV (or a working signal handler, which Windows does not have). (Windows primarily; the kill path affected all)
+- **Upgrades cleared the Start with Windows setting** — the uninstall-time registry cleanup ran on Inno's upgrade path too; the preference now survives upgrades. (Windows)
+- **An upgrade could re-enable Start with Windows after you turned it off** — a remembered installer task selection resurrected the setting (the flag relied on previously is a documented no-op); the captured preference is authoritative on upgrades. (Windows)
+- **Media Next / Media Previous did nothing** — the app bound key names MPV does not accept, rejected silently every session; the real names are bound now, so Help's claim is true. (all platforms)
+- **Shift+S did not skip intros** — only plain s was bound; both cases work now. (all platforms)
+- **Headless launch rejected the endorsed `mpvPath: 'mpv'`** — the launcher treated any configured value as a filesystem path; bare names resolve through `PATH` again, matching Linux. (Windows)
+- **A drive-relative `mpvPath` (like `C:mpv`) was mis-detected** — the launcher's name-vs-path discriminator matched nothing; path shapes are detected correctly now. (Windows)
+- **The duplicate-instance dialog showed two contradictory button legends** — each mode now shows only its own. (Windows)
+- **A duplicate conflict in headless mode blocked on a modal dialog for minutes** — unattended launches log the owner and exit instead of hanging. (Windows)
+- **A duplicate conflict logged nothing about the running owner** — the log names the instance (PID, start time, config) before any dialog. (all platforms)
+- **An orphaned instance from a crashed session blocked new starts indefinitely** — a leftover shim whose parent is gone gets a distinct dialog whose Yes stops it first (a user-authorized takeover); headless shims are never called orphans. (all platforms)
+- **The orphan takeover could not stop an idle orphan, and its forced-kill fallback could hit the replacement** — it stops the orphan through the quit channel (with or without MPV) and the fallback targets the process it was created for. (all platforms)
+- **Orphan detection could misfire after a heartbeat rewrite or with restricted permissions** — every lock write carries the parent identity, and "exists but unsignalable" counts as alive. (all platforms)
+
+### Internal
+
+- The live end-to-end suite now loads and runs on Windows (it never could before): portable paths, named-pipe control, machine-bound secret decryption, Jellyfin 12 user provisioning, and cross-platform cleanup of leaked test players (eight leaked `mpv` processes were found and swept).
+- Per-machine test users are enforced by the harness: the shared name raced across machines and password resets invalidated live runs mid-test.
+- The shutdown tests assert the graceful path specifically (the stop-path marker), not just that a shutdown happened — a fallback can no longer make them green; the verification pins are comment-proof and mutation-proven.
+- The changelog for v1.19.0 and v1.19.1 was audited against their commit ranges and completed.
+
+---
+
 ## v1.19.1
 
 ### Bug Fixes
