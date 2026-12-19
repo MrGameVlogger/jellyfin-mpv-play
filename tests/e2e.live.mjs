@@ -38,17 +38,22 @@ import path from 'path';
 import os from 'os';
 import axios from 'axios';
 import { WebSocket } from 'ws';
+import { fileURLToPath } from 'url';
 
-const ROOT = path.resolve(
-    path.dirname(new URL(import.meta.url).pathname),
-    '..',
-);
+// fileURLToPath, not URL.pathname: on Windows pathname keeps the leading
+// slash ("/C:/...") and the root resolves to "C:\C:\..." - the suite could
+// not even load here (#531).
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const { createRequire } = await import('module');
 const cfg = createRequire(import.meta.url)(path.join(ROOT, 'config.js'));
 
 const TEST_ID = `e2e-live-suite-${process.pid}`; // unique per run: concurrent runs must not collide
 const TEST_NAME = 'E2E Live Suite';
-const IPC_SOCK = `/tmp/mpv-e2e-live-${process.pid}.sock`;
+// mpv's IPC server on Windows is a named pipe, not a unix socket (#531).
+const IPC_SOCK =
+    process.platform === 'win32'
+        ? `\\\\.\\pipe\\mpv-e2e-live-${process.pid}`
+        : `/tmp/mpv-e2e-live-${process.pid}.sock`;
 const TMP_CONFIG = path.join(os.tmpdir(), `e2e-live-${Date.now()}.js`);
 const ONLY = process.argv.find((a) => a.startsWith('--only'))
     ? (process.argv[process.argv.indexOf('--only') + 1] || '')
@@ -370,9 +375,10 @@ async function teardown() {
                 fs.unlinkSync(f);
             } catch {}
         }
-        // stale artifacts of older runs (>24h) — never a live concurrent run's
+        // stale artifacts of older runs (>24h) - never a live concurrent run's
         const dayAgo = Date.now() - 24 * 3600 * 1000;
-        for (const f of fs.readdirSync(path.join(ROOT, 'data'))) {
+        const dataDir = path.join(ROOT, 'data');
+        for (const f of fs.existsSync(dataDir) ? fs.readdirSync(dataDir) : []) {
             if (!/e2e/i.test(f)) continue;
             if (f === path.basename(E2E_USER_FILE)) continue; // persistent test-user creds, not a run artifact
             const fp = path.join(ROOT, 'data', f);
