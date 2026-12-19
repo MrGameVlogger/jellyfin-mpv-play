@@ -835,32 +835,54 @@ test('Help claims are backed by real keybinds', () => {
 test('an upgrade preserves the Start with Windows setting', () => {
     // #517: the uninsdeletevalue registry entries fire on Inno's upgrade path
     // too (the old version's uninstaller runs) and cleared the user's live
-    // preference. The installer captures the value before install and restores
-    // it after, re-pointed at this install's exe. Layout-proof views again.
+    // preference. On an upgrade the captured value is authoritative: restored
+    // (re-pointed at this install's exe) when it existed, enforced absent when
+    // it did not (#525). A remembered installer task check must never
+    // resurrect a setting the user turned off in Settings - the hardware
+    // round proved that a task flag cannot express this (dontinheritcheck is
+    // documented as a no-op on top-level tasks), so the rule lives in [Code].
     const t = (x) => x.replace(/\s+/g, '');
-    // Comments stripped too - but only Inno comment LINES (`;`-prefixed):
-    // a semicolon also terminates every Pascal statement, so stripping from
-    // any `;` would destroy the shapes themselves. A comment must never
-    // satisfy a pin.
-    const iss = t(
-        fs
-            .readFileSync('winapp/installer.iss', 'utf8')
-            .replace(/^[ \t]*;[^\n]*/gm, ' '),
-    );
+    // A comment must never satisfy a pin. Inno comments are `;`-prefixed
+    // lines (a `;` also terminates Pascal statements, so only whole `;`-lines
+    // are stripped); Pascal comments inside [Code] are `//`, `{ }` and
+    // `( * * )`. Pascal strings win over comments in the scan, so `{app}` and
+    // the GUID constant survive the strip.
+    const raw = fs.readFileSync('winapp/installer.iss', 'utf8');
+    const codeStart = raw.indexOf('[Code]');
+    const stripPascal = (s) =>
+        s.replace(
+            /'(?:[^']|'')*'|\/\/[^\n]*|\{[^}]*\}|\(\*[\s\S]*?\*\)/g,
+            (m) => (m.startsWith("'") ? m : ' '),
+        );
+    const stripped =
+        raw.slice(0, codeStart).replace(/^[ \t]*;[^\n]*/gm, ' ') +
+        stripPascal(raw.slice(codeStart));
+    const iss = t(stripped);
     assert(
         iss.includes('InitializeSetup():Boolean;') &&
             iss.includes(
                 t(
                     "HadRunValue := RegValueExists(HKCU, 'Software\\Microsoft\\Windows\\CurrentVersion\\Run', 'JellyfinMpvPlay');",
                 ),
+            ) &&
+            iss.includes(
+                t(
+                    "HadPreviousVersion := RegKeyExists(HKCU, 'Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\{82EFFE5E-8F29-4F7C-94A5-58B951187EF0}_is1');",
+                ),
             ),
-        'the installer must capture the Run value before install (#517)',
+        'the installer must capture the Run value and the previous-install marker before install (#517/#525)',
     );
     assert(
-        iss.includes('if(CurStep=ssPostInstall)andHadRunValue') &&
+        iss.includes('ifCurStep=ssPostInstallthenifHadRunValuethen') &&
             iss.includes('RegWriteStringValue(') &&
             iss.includes('JellyfinMpvPlay.exe'),
         'the installer must restore the captured value after install (#517)',
+    );
+    assert(
+        /elseifHadPreviousVersionthenRegDeleteValue\(HKCU,'Software\\Microsoft\\Windows\\CurrentVersion\\Run','JellyfinMpvPlay'\)/.test(
+            iss,
+        ),
+        'an upgrade must enforce the captured state: a Run value that was absent must stay absent (#525)',
     );
     // The uninstall cleanup must survive the restore logic: a tray-created
     // value must not outlive the app (the restore is install-step-gated and
@@ -871,12 +893,9 @@ test('an upgrade preserves the Start with Windows setting', () => {
         ),
         'the delete-only registry entry must keep the uninstall cleanup (#473)',
     );
-    // Inno remembers task check states between runs; without dontinheritcheck
-    // a remembered check could re-enable the setting for a user who turned it
-    // off (#520 review).
     assert(
-        iss.includes('Flags:uncheckeddontinheritcheck'),
-        'the startupicon task must not inherit its check state (a remembered task must not resurrect a setting the user turned off)',
+        /Name: "startupicon";[^\n]*Flags: unchecked/.test(stripped),
+        'the startupicon task must default to unchecked (a fresh install must not force autostart)',
     );
 });
 
