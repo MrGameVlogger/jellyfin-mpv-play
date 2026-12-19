@@ -816,9 +816,19 @@ test('Help claims are backed by real keybinds', () => {
         'the skip key must be bound for both cases (Help says S, plain s must work too)',
     );
     assert(
-        bound('XF86AudioNext', 'jellyfin-next') &&
-            bound('XF86AudioPrev', 'jellyfin-prev'),
-        'the media keys Help advertises must be bound explicitly (#523)',
+        bound('NEXT', 'jellyfin-next') &&
+            bound('PREV', 'jellyfin-prev') &&
+            bound('XF86_NEXT', 'jellyfin-next') &&
+            bound('XF86_PREV', 'jellyfin-prev'),
+        'the media keys Help advertises must be bound under every name mpv delivers them as (#523/#526)',
+    );
+    // The names must be mpv's own (mpv --input-keylist). XF86AudioNext and
+    // XF86AudioPrev are not mpv key names at all: the bind is rejected and the
+    // rejection is silent, so the Help claim was false while the pin stayed
+    // green (#526). Ban the dead names so they cannot return.
+    assert(
+        !shim.includes("['XF86Audio"),
+        'the XF86Audio* names must not be bound: mpv rejects them silently (#526)',
     );
 });
 
