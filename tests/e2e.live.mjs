@@ -491,6 +491,17 @@ async function waitFor(pattern, timeoutMs = 20000, label) {
 }
 async function stopShim() {
     if (!shimProc) return;
+    if (process.platform === 'win32') {
+        // SIGTERM and SIGINT are both TerminateProcess on Windows (probed:
+        // neither runs a handler), so there is no graceful stop to ask for.
+        // Kill the TREE so the mpv child cannot leak; tests 24/37 skip their
+        // POSIX-signal assertions and point at the recovery path instead.
+        try {
+            execSync(`taskkill /PID ${shimProc.pid} /T /F 2>nul`);
+        } catch {}
+        shimProc = null;
+        return;
+    }
     shimProc.kill('SIGTERM');
     await sleep(1500);
     try {
@@ -2421,6 +2432,10 @@ t(
     37,
     'shutdown while sockets are mid-handshake: no crash (closeAllWs regression)',
     async () => {
+        if (process.platform === 'win32')
+            return skip(
+                'closeAllWs runs during SIGTERM shutdown, which Windows cannot deliver (no handlers run - probed); the recovery path is covered by the #516/#518 tests (#531)',
+            );
         // Regression for a crash seen live (crash.log 2026-10-23T01:58Z): during
         // SIGTERM shutdown closeAllWs() called removeAllListeners() then close() on
         // sockets still CONNECTING (a reconnect was in flight while the server was
@@ -2594,6 +2609,10 @@ t(23, 'security: token never appears in shim logs', async () => {
 });
 
 t(24, 'shutdown: lock file cleaned, session stops', async () => {
+    if (process.platform === 'win32')
+        return skip(
+            'graceful signal shutdown is POSIX-only: on Windows the shim is stopped hard (no handlers run - probed) and the NEXT instance recovers the lock, which the #516/#518 recovery tests cover (#531)',
+        );
     const lockPath = path.join(
         ROOT,
         'data',
