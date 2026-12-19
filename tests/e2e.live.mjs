@@ -716,7 +716,7 @@ function writeConfig({
     mpvPath: '${jsStr(cfg.mpvPath)}',
     deviceName: '${TEST_NAME}',
     deviceId: '${TEST_ID}',
-    ipcSocketPath: '${IPC_SOCK}',
+    ipcSocketPath: '${jsStr(IPC_SOCK)}',
     mpvFlags: [${flags}],
     headless: ${headless},
     verbose: true,
