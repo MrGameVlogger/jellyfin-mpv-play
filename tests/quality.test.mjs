@@ -927,6 +927,11 @@ test('the e2e harness decrypts secrets with the shim derivation', () => {
             // its .local mDNS form, and every form must be a valid key (the
             // v1.19.2 release-smoke finding).
             flap: src.includes('.local') && src.includes('Set([host'),
+            // The CANONICAL-FORM rule is pinned separately from the forms
+            // list: presence of a list says nothing about which form new
+            // secrets use. Mutation-proven: a drifted short-rule walked
+            // through the presence pin (#541 review).
+            shortRule: /host\.replace\(\/\\\.local\$\/, ''\)/.test(src),
             salt: src.includes("'jf-mpv-play-config-key-v1'"),
             rounds: src.includes('390000'),
             digest: src.includes("'sha256'"),
@@ -941,6 +946,34 @@ test('the e2e harness decrypts secrets with the shim derivation', () => {
     assert(
         JSON.stringify(e2e) === JSON.stringify(shim),
         'the e2e harness copy of decryptConfigValue must use the shim derivation (constants may never drift apart)',
+    );
+    // The other four writers must keep the same canonical-form rule: each
+    // computes the short hostname by stripping a trailing ".local", and the
+    // Node CLI must not pick a form by INDEX (dedup shifts positions when
+    // host == short - the trap the #541 fix itself warns about).
+    const encCfg = fs.readFileSync('windows/encrypt-config.js', 'utf8');
+    assert(
+        /host\.replace\(\/\\\.local\$\/, ''\)/.test(encCfg) &&
+            !/hostForms\(\)\[/.test(encCfg),
+        'the Node CLI must compute the canonical short form and never index the deduped forms (#541 review)',
+    );
+    const py = fs.readFileSync('linuxapp/src/config_parser.py', 'utf8');
+    assert(
+        (py.match(/if host\.endswith\("\.local"\) else host/g) || []).length >=
+            2,
+        'the Python writer must keep the canonical short-form rule at both derivation sites (#541 review)',
+    );
+    const swift = fs.readFileSync('macapp/Sources/ConfigParser.swift', 'utf8');
+    assert(
+        (swift.match(/hasSuffix\("\.local"\)/g) || []).length >= 1 &&
+            swift.includes('dropLast(6)'),
+        'the Swift writer must keep the canonical short-form rule (#541 review)',
+    );
+    const cs = fs.readFileSync('winapp/Core/Fernet.cs', 'utf8');
+    assert(
+        cs.includes('EndsWith(".local"') &&
+            (cs.match(/\^"\.local"\.Length/g) || []).length >= 2,
+        'the C# writer must keep the canonical short-form rule at both derivation sites (#541 review)',
     );
 });
 
