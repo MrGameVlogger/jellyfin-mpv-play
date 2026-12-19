@@ -66,19 +66,34 @@ function decryptConfigValue(value) {
     try {
         const fernet = require('fernet');
         const os = require('os');
-        const material = `${os.hostname()}:${os.userInfo().username}:jf-mpv-play`;
-        const rawKey = crypto.pbkdf2Sync(
-            material,
-            'jf-mpv-play-config-key-v1',
-            390000,
-            32,
-            'sha256',
-        );
-        const b64 = rawKey.toString('base64url');
-        const fernetKey = b64 + '='.repeat((4 - (b64.length % 4)) % 4);
-        const secret = new fernet.Secret(fernetKey);
-        const token = new fernet.Token({ secret, token: body, ttl: 0 });
-        return token.decode();
+        // macOS flaps between the short hostname and its .local mDNS form
+        // across boots/network states, which silently changes this key and
+        // makes every enc: secret undecryptable (found by the v1.19.2 release
+        // smoke). Normalize on both sides and try both forms on decrypt, so
+        // secrets written under either hostname still open.
+        const host = os.hostname();
+        const short = host.replace(/\.local$/, '');
+        const hosts = [...new Set([host, short, `${short}.local`])];
+        for (const candidate of hosts) {
+            const material = `${candidate}:${os.userInfo().username}:jf-mpv-play`;
+            const rawKey = crypto.pbkdf2Sync(
+                material,
+                'jf-mpv-play-config-key-v1',
+                390000,
+                32,
+                'sha256',
+            );
+            const b64 = rawKey.toString('base64url');
+            const fernetKey = b64 + '='.repeat((4 - (b64.length % 4)) % 4);
+            const secret = new fernet.Secret(fernetKey);
+            try {
+                const token = new fernet.Token({ secret, token: body, ttl: 0 });
+                return token.decode();
+            } catch {
+                // wrong hostname form - try the next candidate
+            }
+        }
+        throw new Error('no hostname form decrypted the token');
     } catch {
         // Never log the value. Wrong machine identity or a corrupted token
         // silently became a literal 'enc:…' password and a baffling 401 loop.

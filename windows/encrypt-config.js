@@ -18,10 +18,21 @@ if (!fs.existsSync(CONFIG_FILE)) {
     process.exit(1);
 }
 
-// Derive the Fernet key from machine identity (matches shim.js and config_parser.py)
-function deriveFernetKey() {
+// Derive the Fernet key from machine identity (matches shim.js and config_parser.py).
+// The hostname is canonicalized to the short form: macOS flaps between it and
+// its .local mDNS form, which silently changes the key (found by the v1.19.2
+// release smoke). Every form is a valid decrypt key; the short form is what new
+// secrets use.
+function hostForms() {
     const os = require('os');
-    const material = `${os.hostname()}:${os.userInfo().username}:jf-mpv-play`;
+    const host = os.hostname();
+    const short = host.replace(/\.local$/, '');
+    return [...new Set([host, short, `${short}.local`])];
+}
+
+function deriveFernetKey(host) {
+    const os = require('os');
+    const material = `${host}:${os.userInfo().username}:jf-mpv-play`;
     const salt = 'jf-mpv-play-config-key-v1';
     const rawKey = crypto.pbkdf2Sync(material, salt, 390000, 32, 'sha256');
     const b64 = rawKey.toString('base64url');
@@ -32,7 +43,9 @@ function deriveFernetKey() {
 function encryptValue(plaintext) {
     if (!plaintext || plaintext.startsWith('enc:')) return plaintext;
     const fernet = require('fernet');
-    const secret = new fernet.Secret(deriveFernetKey());
+    const secret = new fernet.Secret(
+        deriveFernetKey(hostForms().find((h) => !h.endsWith('.local'))),
+    );
     const token = new fernet.Token({
         secret,
         message: plaintext,

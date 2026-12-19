@@ -25,8 +25,12 @@ APP_NAME = "JellyfinMpvPlay"
 # real protection against an attacker with physical access.
 
 
-def _derive_fernet_key() -> bytes:
-    """Derive a 32-byte Fernet key from machine identity using PBKDF2."""
+def _derive_fernet_key(host=None) -> bytes:
+    """Derive a 32-byte Fernet key from machine identity using PBKDF2.
+
+    `host` selects a hostname form for the multi-form decrypt fallback; the
+    canonical (short) form is used for new secrets.
+    """
     # Node's os.userInfo().username resolves via the passwd database, not the
     # environment. getpass.getuser() checks LOGNAME/USER first, so a modified
     # env (su, service managers) silently produced a different Fernet key.
@@ -35,10 +39,28 @@ def _derive_fernet_key() -> bytes:
         username = pwd.getpwuid(os.getuid()).pw_name
     except Exception:
         username = getpass.getuser()
-    material = f"{socket.gethostname()}:{username}:jf-mpv-play".encode("utf-8")
+    material = f"{host or _canonical_host()}:{username}:jf-mpv-play".encode("utf-8")
     salt = b"jf-mpv-play-config-key-v1"
     raw = hashlib.pbkdf2_hmac("sha256", material, salt, 390000, dklen=32)
     return base64.urlsafe_b64encode(raw)  # Fernet expects urlsafe-b64 32-byte key
+
+
+def _host_forms():
+    """macOS flaps between the short hostname and its .local mDNS form; every
+    form is a valid decryption key and the short form is canonical (same rule
+    as shim.js)."""
+    host = socket.gethostname()
+    short = host[:-6] if host.endswith(".local") else host
+    forms = [host, short, short + ".local"]
+    seen = set()
+    return [x for x in forms if not (x in seen or seen.add(x))]
+
+
+def _canonical_host():
+    """The short hostname - the canonical form for new secrets (index into
+    _host_forms() is wrong: dedup shifts positions when host == short)."""
+    host = socket.gethostname()
+    return host[:-6] if host.endswith(".local") else host
 
 
 def encrypt_value(plaintext: str) -> str:
@@ -86,9 +108,16 @@ def decrypt_value(value: str) -> str:
     try:
         from cryptography.fernet import Fernet
 
-        f = Fernet(_derive_fernet_key())
-        decrypted = f.decrypt(normalize_secret(value)[4:].encode("ascii"))
-        return decrypted.decode("utf-8")
+        token_bytes = normalize_secret(value)[4:].encode("ascii")
+        # The HMAC under each hostname form selects the right key: a token
+        # written before a macOS .local flap verifies under only one of them.
+        for host in _host_forms():
+            try:
+                f = Fernet(_derive_fernet_key(host))
+                return f.decrypt(token_bytes).decode("utf-8")
+            except Exception:
+                continue
+        return value
     except Exception:
         return value
 

@@ -920,10 +920,13 @@ test('the e2e harness decrypts secrets with the shim derivation', () => {
     const derivation = (file) => {
         const src = fs.readFileSync(file, 'utf8');
         return {
-            material:
-                /\$\{os\.hostname\(\)\}:\$\{os\.userInfo\(\)\.username\}:jf-mpv-play\b/.test(
-                    src,
-                ),
+            material: /:\$\{os\.userInfo\(\)\.username\}:jf-mpv-play\b/.test(
+                src,
+            ),
+            // The hostname-forms rule: macOS flaps between the short name and
+            // its .local mDNS form, and every form must be a valid key (the
+            // v1.19.2 release-smoke finding).
+            flap: src.includes('.local') && src.includes('Set([host'),
             salt: src.includes("'jf-mpv-play-config-key-v1'"),
             rounds: src.includes('390000'),
             digest: src.includes("'sha256'"),

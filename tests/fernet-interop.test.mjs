@@ -2,6 +2,7 @@ import { test, before } from 'node:test';
 import assert from 'node:assert';
 import { execFileSync, execSync } from 'node:child_process';
 import crypto from 'node:crypto';
+import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'module';
 
@@ -49,6 +50,19 @@ function csharp(mode, value) {
 }
 
 // Same key derivation as windows/encrypt-config.js and shim.js.
+function deriveKeyFor(host) {
+    const material = `${host}:${os.userInfo().username}:jf-mpv-play`;
+    const raw = crypto.pbkdf2Sync(
+        material,
+        'jf-mpv-play-config-key-v1',
+        390000,
+        32,
+        'sha256',
+    );
+    const b64 = raw.toString('base64url');
+    return b64 + '='.repeat((4 - (b64.length % 4)) % 4);
+}
+
 function deriveKey() {
     const os = require('os');
     const material = `${os.hostname()}:${os.userInfo().username}:jf-mpv-play`;
@@ -123,5 +137,56 @@ test(
             failed = true;
         }
         assert.ok(failed, 'tampered token must not decrypt');
+    },
+);
+
+test(
+    'a token written under the other hostname form decrypts everywhere (macOS .local flap)',
+    { skip: !hasDotnet },
+    () => {
+        // macOS flaps between the short hostname and its .local mDNS form; a
+        // token written under one form must open under the other on BOTH
+        // implementations (found by the v1.19.2 release smoke).
+        const fs = require('fs');
+        const fernet = require('fernet');
+        const host = os.hostname();
+        const short = host.replace(/\.local$/, '');
+        const other = host === short ? `${short}.local` : short;
+        const secret = new fernet.Secret(deriveKeyFor(other));
+        const token =
+            'enc:' +
+            new fernet.Token({
+                secret,
+                message: 'flap-proof',
+                time: new Date(),
+                ttl: 0,
+            }).encode();
+        assert.strictEqual(
+            csharp('decrypt', token),
+            'flap-proof',
+            'C# must accept a token written under the other hostname form',
+        );
+        const shimSrc = fs.readFileSync('shim.js', 'utf8');
+        const start = shimSrc.indexOf('function decryptConfigValue(value)');
+        let depth = 0;
+        let i = shimSrc.indexOf('{', start);
+        for (; i < shimSrc.length; i++) {
+            if (shimSrc[i] === '{') depth++;
+            if (shimSrc[i] === '}') {
+                depth--;
+                if (depth === 0) break;
+            }
+        }
+        const dec = new Function(
+            'require',
+            'crypto',
+            'log',
+            shimSrc.slice(start, i + 1) + '\nreturn decryptConfigValue;',
+        )(require, crypto, () => {});
+        assert.strictEqual(
+            dec(token),
+            'flap-proof',
+            'the shim must accept a token written under the other hostname form',
+        );
     },
 );
