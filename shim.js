@@ -1,6 +1,6 @@
 const { WebSocket } = require('ws');
 const axios = require('axios');
-const { spawn } = require('child_process');
+const { spawn, execFile } = require('child_process');
 const crypto = require('crypto');
 const net = require('net');
 const fs = require('fs');
@@ -2886,6 +2886,35 @@ async function playMedia(itemId, startTicks) {
         });
 
         log('info', 'mpv', `✅ MPV started with PID: ${mpvProcess.pid}`);
+
+        if (process.platform === 'win32') {
+            // Windows will not let a window spawned by a background service
+            // take the foreground (the OS foreground rule), so mpv opened
+            // behind whatever the user was working in (#547). Raise it once it
+            // appears: an ALT keydown lets SetForegroundWindow through the
+            // restriction. Matched by parent PID so only OUR mpv is raised.
+            const raise = `
+                Add-Type -AssemblyName System.Windows.Forms
+                $sig = '[DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);[DllImport("user32.dll")] public static extern void keybd_event(byte b, byte s, uint f, int e);'
+                $w = Add-Type -MemberDefinition $sig -Name 'JfRaise' -Namespace Jf -PassThru
+                for ($i = 0; $i -lt 30; $i++) {
+                    Start-Sleep -Milliseconds 500
+                    $m = Get-CimInstance Win32_Process -Filter "Name='mpv.exe'" |
+                        Where-Object { $_.ParentProcessId -eq ${mpvProcess.pid} } |
+                        Select-Object -First 1
+                    if ($m) {
+                        $proc = Get-Process -Id $m.ProcessId -ErrorAction SilentlyContinue
+                        if ($proc -and $proc.MainWindowHandle -ne 0) {
+                            [Jf.JfRaise]::keybd_event(0x12, 0, 0, 0)
+                            [Jf.JfRaise]::SetForegroundWindow($proc.MainWindowHandle) | Out-Null
+                            [Jf.JfRaise]::keybd_event(0x12, 0, 2, 0)
+                            exit 0
+                        }
+                    }
+                }
+            `;
+            execFile('powershell', ['-NoProfile', '-Command', raise], () => {});
+        }
 
         reportPlaybackStart(itemId, startTicks);
         startProgressReporting(itemId);

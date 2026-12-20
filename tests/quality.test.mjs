@@ -1220,3 +1220,38 @@ test('release assets are write-once unless explicitly replaced', () => {
         'no unconditional --clobber may reach the release upload (assets are write-once)',
     );
 });
+test('the #547 user-report fixes keep their shape', () => {
+    // Four user-visible findings (2026-12-20): mpv opening behind other
+    // windows on Windows, clipped macOS Help text, dead space in the tray
+    // menu, and log noise. The fixes are small; the pins stop the smallness
+    // from regressing silently.
+    const shim = fs.readFileSync('shim.js', 'utf8');
+    // The raise helper calls execFile: the module import must carry it. The
+    // first version of this fix did not - a ReferenceError swallowed by the
+    // spawn try-block - and the raise silently never ran (caught live).
+    assert(
+        /const \{ spawn, execFile \} = require\('child_process'\)/.test(shim) &&
+            shim.includes('SetForegroundWindow'),
+        'shim.js must import execFile at module level and keep the win32 foreground raise (#547)',
+    );
+    const tray = fs.readFileSync('winapp/Tray/TrayController.cs', 'utf8');
+    assert(
+        tray.includes('ShowCheckMargin = false') &&
+            !tray.includes('ShowCheckMargin = true'),
+        'the tray menu must reserve only the image column - the check margin is a permanently empty band (#547)',
+    );
+    const help = fs.readFileSync(
+        'macapp/Sources/HelpWindowController.swift',
+        'utf8',
+    );
+    assert(
+        (help.match(/wrappingLabelWithString/g) || []).length >= 4 &&
+            !/width: 400, height: 22/.test(help),
+        'the macOS Help rows must wrap and size to content - fixed 400pt labels clipped the text (#547)',
+    );
+    const npm = fs.readFileSync('winapp/Core/NodeProcessManager.cs', 'utf8');
+    assert(
+        npm.includes('no mpv running - idle'),
+        'the idle quit must not warn about the absent mpv pipe - it is the expected case (#547)',
+    );
+});
