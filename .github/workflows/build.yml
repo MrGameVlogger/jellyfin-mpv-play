@@ -4,6 +4,12 @@ on:
   push:
     tags:
       - 'v*'
+  workflow_dispatch:
+    inputs:
+      replace_assets:
+        description: 'WRITE-ONCE override: replace same-named assets on an existing release (corrupted-upload case only - ship a new version, or add an "assets re-uploaded" note to the release body)'
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -390,10 +396,15 @@ jobs:
             gh release edit "v${VERSION}" \
               -R MrGameVlogger/jellyfin-mpv-play \
               --notes-file notes.md
-            # Upload any new assets
+            # Upload any new assets. WRITE-ONCE (enforced): without an
+            # explicit replace_assets dispatch, gh release upload refuses
+            # same-named assets and fails loudly instead of silently
+            # overwriting the published bytes. See the policy comment above.
+            CLOBBER=""
+            if [ "${{ inputs.replace_assets }}" = "true" ]; then CLOBBER="--clobber"; fi
             gh release upload "v${VERSION}" \
               -R MrGameVlogger/jellyfin-mpv-play \
-              --clobber \
+              $CLOBBER \
               release-files/*
           else
             gh release create "v${VERSION}" \
