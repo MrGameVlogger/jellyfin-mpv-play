@@ -27,6 +27,7 @@ All notable changes to Jellyfin MPV Play are documented here.
 ### Internal
 
 - The machine-identity rule is pinned in every writer (the shim, the test harness, and the macOS/Linux/Windows encryptors): the canonical short hostname on write, every form on read, and the index-versus-compute trap that slipped into a first draft is banned by pin.
+- Release builds vendor the bundled Linux runtime dependency (about 10KB per architecture): the Ubuntu package pool rotates superseded versions out and launchpad.net went unreachable mid-release - the build now depends on neither, and still verifies the SHA256 of the vendored file.
 
 ---
 
