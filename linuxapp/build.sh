@@ -102,25 +102,26 @@ if [ ! -d "$BUILD_DIR/node" ]; then
 
     # Bundle libatomic.so.1 (Node 25+ Linux binaries link against it; minimal
     # distros may lack it). Pinned Ubuntu 24.04 package, SHA256-verified.
-    # Launchpad +files links are permanent per package file; Ubuntu pool URLs
-    # rotate as security updates replace the version (the ~24.04.1 pool URLs
-    # 404ed once 24.04.2 superseded them).
+    # VENDORED (linuxapp/deps/): the build must not depend on a download -
+    # the Ubuntu pool rotates superseded versions (404) and launchpad.net went
+    # unreachable mid-release. SHA256 still verified: a tampered repo copy
+    # fails the build. Refresh instructions in linuxapp/deps/README.
     case "$NODE_ARCH" in
         x64)
-            LIBATOMIC_URL="https://launchpad.net/ubuntu/+archive/primary/+files/libatomic1_14.2.0-4ubuntu2~24.04.1_amd64.deb"
+            LIBATOMIC_DEB="$SCRIPT_DIR/deps/libatomic1_14.2.0-4ubuntu2~24.04.1_amd64.deb"
             LIBATOMIC_SHA256="fe49cbbc7be753528380c724a8eef5f1e31dffa9221f692c5069048d81c7449d"
             LIBATOMIC_LIBDIR="usr/lib/x86_64-linux-gnu"
             ;;
         arm64)
-            LIBATOMIC_URL="https://launchpad.net/ubuntu/+archive/primary/+files/libatomic1_14.2.0-4ubuntu2~24.04.1_arm64.deb"
+            LIBATOMIC_DEB="$SCRIPT_DIR/deps/libatomic1_14.2.0-4ubuntu2~24.04.1_arm64.deb"
             LIBATOMIC_SHA256="fdeab74e7ad8572cf69c7024e8040c7ac851f6e667d35f0d429e7a0352840f73"
             LIBATOMIC_LIBDIR="usr/lib/aarch64-linux-gnu"
             ;;
-        *) echo "WARNING: No libatomic bundle for $NODE_ARCH" >&2; LIBATOMIC_URL="" ;;
+        *) echo "WARNING: No libatomic bundle for $NODE_ARCH" >&2; LIBATOMIC_DEB="" ;;
     esac
-    if [ -n "$LIBATOMIC_URL" ]; then
-        echo "Bundling libatomic..."
-        curl -fsSL --retry 3 --retry-delay 2 "$LIBATOMIC_URL" -o "$TMPDIR_NODE/libatomic1.deb"
+    if [ -n "$LIBATOMIC_DEB" ]; then
+        echo "Bundling libatomic (vendored)..."
+        cp "$LIBATOMIC_DEB" "$TMPDIR_NODE/libatomic1.deb"
         echo "$LIBATOMIC_SHA256  $TMPDIR_NODE/libatomic1.deb" | sha256sum -c -
         mkdir -p "$TMPDIR_NODE/libatomic-extract" "$BUILD_DIR/lib"
         cd "$TMPDIR_NODE/libatomic-extract" && ar x "$TMPDIR_NODE/libatomic1.deb" && tar --zstd -xf data.tar.zst
