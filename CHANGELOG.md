@@ -18,6 +18,18 @@ All notable changes to Jellyfin MPV Play are documented here.
 
 -->
 
+## v1.19.3
+
+### Bug Fixes
+
+- **Config secrets survive the macOS hostname change (fixes the v1.19.2 Known issue)** — macOS can report the computer name with or without its `.local` suffix across restarts and network changes, and the secret key derives from it: a saved password or API key could stop decrypting, and the apps fell into a baffling 401 login loop with the secret still intact on disk. New secrets use the stable short form and decryption accepts either, so tokens written before or after a change all open. (macOS)
+
+### Internal
+
+- The machine-identity rule is pinned in every writer (the shim, the test harness, and the macOS/Linux/Windows encryptors): the canonical short hostname on write, every form on read, and the index-versus-compute trap that slipped into a first draft is banned by pin.
+
+---
+
 ## v1.19.2
 
 ### New Features

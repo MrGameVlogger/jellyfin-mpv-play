@@ -458,16 +458,18 @@ See [CHANGELOG.md](CHANGELOG.md) for full release history.
 
 ### Recent Releases
 
+**v1.19.3** — Fixes the v1.19.2 macOS secrets trap: config passwords and API keys now survive hostname changes ([details](CHANGELOG.md#v1193))
+
 **v1.19.2** — Graceful shutdown everywhere (the quit channel: stop reports, position saves and lock cleanup even with nothing playing), upgrade and autostart fixes, media-key and skip-key truth, Windows launcher fixes ([details](CHANGELOG.md#v1192))
 
 **v1.19.1** — Passwordless accounts, config-value round-trip fixes in all three settings editors, Windows launcher path fixes, restart and startup robustness, and 25+ further fixes across all three apps ([details](CHANGELOG.md#v1191))
 
 **v1.19.0** — Native Windows tray app (wizard, settings, log viewer, installer); cross-platform settings secret fixes, instance-lock heartbeat, Windows MPV lifecycle fixes ([details](CHANGELOG.md#v1190))
 
-**v1.18.3** — Fixed reconnect storm (duplicate sessions + Fernet TTL) ([details](CHANGELOG.md#v1183))
-
 <details>
 <summary><b>Older releases</b></summary>
+
+**v1.18.3** — Fixed reconnect storm (duplicate sessions + Fernet TTL) ([details](CHANGELOG.md#v1183))
 
 **v1.18.2** — Encrypted config.js passwords (Fernet/AES), auth timeout fix, Windows encrypt script ([details](CHANGELOG.md#v1182))
 
