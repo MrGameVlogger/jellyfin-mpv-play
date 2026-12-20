@@ -99,13 +99,15 @@ public sealed class TrayController : IDisposable
         Bitmap checkOff = new Bitmap(16, 16, PixelFormat.Format32bppArgb);
 
         _menu = new System.Windows.Forms.ContextMenuStrip();
-        // A checked item (Start with Windows) draws its checkmark in the image
-        // margin, where it overlapped the label with the default layout. Both
-        // margins are reserved now: the check column holds the glyph and the
-        // image column (empty here) gives the text its offset; collapsing the
-        // image column left the glyph clipped and behind the label.
+        // The startup item draws its checkmark as a themed IMAGE (checkOn /
+        // checkOff), so only the image margin is reserved. With ShowCheckMargin
+        // on as well, the renderer painted a second, always-empty glyph column
+        // at the far left - the dead space users saw (#547) - and it was the
+        // native check the item's own comment below says must not draw (it
+        // clips at display scaling and paints over the image). .Checked stays
+        // set for UIA/screen readers; the image carries the visual state.
         _menu.ShowImageMargin = true;
-        _menu.ShowCheckMargin = true;
+        _menu.ShowCheckMargin = false;
         _stateItem = new System.Windows.Forms.ToolStripMenuItem("Not playing") { Enabled = false };
         _pauseItem = new System.Windows.Forms.ToolStripMenuItem("Pause");
         _stopItem = new System.Windows.Forms.ToolStripMenuItem("Stop");

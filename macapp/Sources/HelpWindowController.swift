@@ -49,26 +49,30 @@ class HelpWindowController: NSWindowController {
                 imgView.contentTintColor = .systemOrange
                 containerView.addSubview(imgView)
 
-                let label = NSTextField(labelWithString: title)
-                label.frame = NSRect(x: 50, y: y, width: 400, height: 22)
+                let label = NSTextField(wrappingLabelWithString: title)
+                label.frame = NSRect(x: 50, y: y, width: containerWidth - 74, height: 22)
                 label.font = NSFont.boldSystemFont(ofSize: 15)
+                label.sizeToFit()
                 containerView.addSubview(label)
+                y -= label.frame.height + 6
             } else {
-                let label = NSTextField(labelWithString: title)
-                label.frame = NSRect(x: 24, y: y, width: 400, height: 22)
+                let label = NSTextField(wrappingLabelWithString: title)
+                label.frame = NSRect(x: 24, y: y, width: containerWidth - 48, height: 22)
                 label.font = NSFont.boldSystemFont(ofSize: 15)
+                label.sizeToFit()
                 containerView.addSubview(label)
+                y -= label.frame.height + 6
             }
-            y -= 28
         }
 
         func addText(_ text: String, bold: Bool = false, color: NSColor = .labelColor, indent: CGFloat = 0) {
-            let label = NSTextField(labelWithString: text)
+            let label = NSTextField(wrappingLabelWithString: text)
             label.frame = NSRect(x: 24 + indent, y: y, width: containerWidth - 48 - indent, height: 18)
             label.font = bold ? NSFont.boldSystemFont(ofSize: 13) : NSFont.systemFont(ofSize: 13)
             label.textColor = color
+            label.sizeToFit()
             containerView.addSubview(label)
-            y -= 20
+            y -= label.frame.height + 2
         }
 
         func addKeybind(_ key: String, _ description: String) {
@@ -78,11 +82,12 @@ class HelpWindowController: NSWindowController {
             keyLabel.textColor = .secondaryLabelColor
             containerView.addSubview(keyLabel)
 
-            let descLabel = NSTextField(labelWithString: description)
+            let descLabel = NSTextField(wrappingLabelWithString: description)
             descLabel.frame = NSRect(x: 190, y: y, width: containerWidth - 240, height: 18)
             descLabel.font = NSFont.systemFont(ofSize: 13)
+            descLabel.sizeToFit()
             containerView.addSubview(descLabel)
-            y -= 22
+            y -= max(22, descLabel.frame.height + 4)
         }
 
         func addLink(_ text: String, url: String) {

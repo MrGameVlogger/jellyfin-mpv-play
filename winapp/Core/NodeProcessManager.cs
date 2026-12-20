@@ -450,7 +450,10 @@ public sealed class NodeProcessManager : IDisposable
             {
                 if (!PipeExists(pipeName))
                 {
-                    Post(() => Log($@"WARN: MPV IPC socket not found at \\.\pipe\{pipeName}"));
+                    // The quit channel's mpv-quit safety net probes the pipe; when nothing is
+    // playing there is no mpv and no pipe, which is the expected idle case
+    // (#547 log audit) - report it as info, not as a warning.
+    Post(() => Log($@"info: MPV IPC socket not found at \\.\pipe\{pipeName} (no mpv running - idle)"));
                     return;
                 }
                 using var client = new System.IO.Pipes.NamedPipeClientStream(".", pipeName, System.IO.Pipes.PipeDirection.Out);
