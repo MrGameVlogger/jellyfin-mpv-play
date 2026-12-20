@@ -63,18 +63,19 @@ function deriveKeyFor(host) {
     return b64 + '='.repeat((4 - (b64.length % 4)) % 4);
 }
 
+// The hostname forms a token may carry (macOS flaps between the short name
+// and its .local mDNS form - the #541 rule, which this file must follow too:
+// its helpers are the contract's Node side).
+function hostForms() {
+    const host = require('os').hostname();
+    const short = host.replace(/\.local$/, '');
+    return [...new Set([host, short, `${short}.local`])];
+}
+
 function deriveKey() {
-    const os = require('os');
-    const material = `${os.hostname()}:${os.userInfo().username}:jf-mpv-play`;
-    const raw = crypto.pbkdf2Sync(
-        material,
-        'jf-mpv-play-config-key-v1',
-        390000,
-        32,
-        'sha256',
-    );
-    const b64 = raw.toString('base64url');
-    return b64 + '='.repeat((4 - (b64.length % 4)) % 4);
+    // The writer rule: the canonical SHORT hostname, so tokens written here
+    // match what the app writers produce under either flap state.
+    return deriveKeyFor(hostForms().find((h) => !h.endsWith('.local')));
 }
 
 function nodeEncrypt(message) {
@@ -91,12 +92,21 @@ function nodeEncrypt(message) {
 
 function nodeDecrypt(token) {
     const fernet = require('fernet');
-    const secret = new fernet.Secret(deriveKey());
-    return new fernet.Token({
-        secret,
-        token: token.replace(/^enc:/, ''),
-        ttl: 0,
-    }).decode();
+    const body = token.replace(/^enc:/, '');
+    // The shim rule: every hostname form is a valid key and the token's HMAC
+    // selects the right one.
+    for (const host of hostForms()) {
+        try {
+            return new fernet.Token({
+                secret: new fernet.Secret(deriveKeyFor(host)),
+                token: body,
+                ttl: 0,
+            }).decode();
+        } catch {
+            // wrong form - try the next
+        }
+    }
+    throw new Error('no hostname form decrypted the token');
 }
 
 test(
