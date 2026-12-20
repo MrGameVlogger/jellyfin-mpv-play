@@ -1220,7 +1220,6 @@ test('release assets are write-once unless explicitly replaced', () => {
         'no unconditional --clobber may reach the release upload (assets are write-once)',
     );
 });
-
 test('the #547 user-report fixes keep their shape', () => {
     // Four user-visible findings (2026-12-20): mpv opening behind other
     // windows on Windows, clipped macOS Help text, dead space in the tray
