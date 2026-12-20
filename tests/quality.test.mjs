@@ -1198,3 +1198,25 @@ test('.gitattributes pins LF for every extension the formatter checks', () => {
         );
     }
 });
+
+test('release assets are write-once unless explicitly replaced', () => {
+    // v1.19.3 taught this: a post-publish rebuild silently swapped the assets
+    // of a published release (same source; 755/758 files byte-identical) and
+    // every digest attestation in circulation went stale with nothing on the
+    // release page to say so. The release upload must refuse same-named assets
+    // by default - gh release upload fails loudly on a collision - and only
+    // clobber on the explicit workflow_dispatch override.
+    const yml = fs.readFileSync('.github/workflows/build.yml', 'utf8');
+    assert(
+        yml.includes('replace_assets:') &&
+            /inputs\.replace_assets/.test(yml) &&
+            /if \[ "\$\{\{ \s*inputs\.replace_assets\s*\}\}" = "true" \]; then CLOBBER="--clobber"/.test(
+                yml,
+            ),
+        'the release upload must gate --clobber on the explicit replace_assets dispatch input (#545 follow-up)',
+    );
+    assert(
+        !/gh release upload[^|]*\\[^\r\n]*--clobber/.test(yml),
+        'no unconditional --clobber may reach the release upload (assets are write-once)',
+    );
+});
