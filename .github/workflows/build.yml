@@ -374,7 +374,18 @@ jobs:
             echo "For full documentation, see the [README](https://github.com/MrGameVlogger/jellyfin-mpv-play#readme)."
           } >> notes.md
 
-          # Create or update release (never delete — assets are permanently lost)
+          # RELEASE ASSETS ARE WRITE-ONCE. Never silently replace the bytes of
+          # an asset on a published release: every digest attestation in
+          # circulation (round reports, user records) goes stale the moment it
+          # happens, and nothing on the release page says so. The --clobber
+          # below exists for the corrupted-upload case only - not for "the
+          # build changed". If a rebuild is truly required (security fix, bad
+          # upload), ship a new version, or add an explicit "assets re-uploaded
+          # <date>: <reason>" note to the release body in the same change.
+          # (v1.19.3 had its assets swapped by a post-publish rebuild: same
+          # source, identical content, different digests - found only by
+          # diffing 758 files against a saved copy.)
+          # Create or update release (never delete - assets are permanently lost)
           if gh release view "v${VERSION}" -R MrGameVlogger/jellyfin-mpv-play &>/dev/null; then
             gh release edit "v${VERSION}" \
               -R MrGameVlogger/jellyfin-mpv-play \
