@@ -78,6 +78,10 @@ jobs:
           permission-contents: write
           permission-pull-requests: write
 
+      - name: Install dependencies
+        if: steps.check.outputs.bump == 'true'
+        run: npm ci
+
       - name: Open bump PR
         if: steps.check.outputs.bump == 'true'
         env:
