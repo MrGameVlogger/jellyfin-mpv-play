@@ -1255,3 +1255,22 @@ test('the #547 user-report fixes keep their shape', () => {
         'the idle quit must not warn about the absent mpv pipe - it is the expected case (#547)',
     );
 });
+
+test('every workflow that runs npm test installs dependencies first', () => {
+    // The Node LTS Bump run of 2026-12-21 failed inside "Open bump PR" with
+    // "Cannot find module 'fernet'": the step ran npm test on a bare checkout.
+    // Most tests are dependency-free, so the gap hid until a real bump made
+    // the step run - three test files silently failed rather than the suite
+    // being obviously incomplete. Any workflow invoking npm test must install.
+    const workflows = fs
+        .readdirSync('.github/workflows')
+        .filter((f) => /\.ya?ml$/.test(f));
+    for (const file of workflows) {
+        const yml = fs.readFileSync(`.github/workflows/${file}`, 'utf8');
+        if (!/npm (run test|test)/.test(yml)) continue;
+        assert(
+            /npm (ci|install)/.test(yml),
+            `${file} runs npm test but never installs dependencies - the suite fails on 'Cannot find module' for every dependency-using test (node-lts-bump 2026-12-21)`,
+        );
+    }
+});
