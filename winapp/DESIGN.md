@@ -267,10 +267,10 @@ The app talks to mpv over the named pipe itself (bypassing the shim), like the o
 
 `Core/Fernet.cs` implements the token format all three platforms share. Interoperability is a hard requirement, verified by test.
 
-- Key material: `"<Dns.GetHostName()>:<Environment.UserName>:jf-mpv-play"` (UTF-8). Node reads this as `os.hostname():os.userInfo().username`, Python as `socket.gethostname():getpass.getuser()`. `Dns.GetHostName()` and `os.hostname()` both call the OS `gethostname()`. Do not use `Environment.MachineName`: it returns a different string on some systems (macOS drops the `.local` suffix), which would silently change the key.
+- Key material: `"<hostname>:<Environment.UserName>:jf-mpv-play"` (UTF-8), where `<hostname>` is the **canonical short form** (`Dns.GetHostName()` with any `.local` suffix stripped). Node writes `os.hostname()`/`os.userInfo().username`, Python `socket.gethostname()`/`getpass.getuser()`, each canonicalized the same way. Do not use `Environment.MachineName`: it returns a different string on some systems. Reads are forgiving: decryption tries every hostname form (short, `.local`, raw) because macOS flaps between them (`HostForms`/`CanonicalHost`).
 - PBKDF2-HMAC-SHA256, salt `jf-mpv-play-config-key-v1`, 390000 iterations, 32 bytes. Bytes 0 to 15 are the HMAC signing key, bytes 16 to 31 the AES key.
 - Token: `0x80`, then 8-byte big-endian unix timestamp, then 16-byte random IV, then AES-128-CBC (PKCS7) ciphertext, then HMAC-SHA256 of everything before it. Base64url with padding, prefixed `enc:`.
-- Decrypt accepts any timestamp (ttl 0, like the shim) and returns the plaintext or falls back to the input unchanged.
+- `TryDecrypt` accepts any timestamp (ttl 0, like the shim) and is **fail-closed**: it returns the plaintext or `null`. (The shim's `decryptConfigValue` is the one that falls back to the input unchanged — bare values pass through by design.)
 
 ### Interop test
 
@@ -361,7 +361,7 @@ evidence collection for the AUTO steps.
 ## Known gotchas
 
 - **Machine-bound secrets.** The Fernet key derives from `hostname:username`. Config files copied to another machine keep their `enc:` values, which will not decrypt there. The Settings window shows empty fields for those and keeps the tokens untouched. This matches macOS and Linux.
-- **Hostname source.** The key material must use `Dns.GetHostName()`, never `Environment.MachineName`. The interop test proved they differ on macOS (`.local` suffix) and would have silently broken secret decryption. On Windows both equal `os.hostname()`, but only because they share the same OS call.
+- **Hostname source.** The key material must use `Dns.GetHostName()`, never `Environment.MachineName` (they can differ), and the hostname is canonicalized to its short form on write. The interop test proved the macOS `.local` flap changes the raw string; since v1.19.3 that flap is harmless on read because decryption tries every hostname form, but the writer rule stays strict so tokens match across implementations.
 - **`Process terminated` collision.** The state contract matches the literal `Process terminated`, which the app itself also logs on a clean stop. The macOS app has the same overlap and resets state twice, harmlessly. The Windows app keeps the string in its own logs for parity in the log file and accepts the double reset.
 - **Named pipe naming.** `ipcSocketPath` in config.js holds the full `\\.\pipe\mpv-ipc` form because the shim needs it. The .NET pipe client takes the bare name, so the app strips the prefix.
 - **Self-contained publish size.** The zip is around 70 MB because it carries both the .NET and Node runtimes. That is the price of zero-install operation, consistent with the macOS and Linux bundles carrying Node.

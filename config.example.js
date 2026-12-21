@@ -44,8 +44,9 @@ module.exports = {
     // To run multiple instances of the same config:
     //   node shim.js config.js --allow-duplicates
     //   ./launch.sh config.js --allow-duplicates
-    // Without --allow-duplicates, a dialog warns about duplicates (headless mode).
-    // With --allow-duplicates, the dialog is skipped.
+    // Without --allow-duplicates, headless mode exits silently on a duplicate;
+    // interactive runs get a dialog offering to run both or exit.
+    // With --allow-duplicates, the duplicate check is skipped.
     // Log files: shim-config.log (single instance), shim-config-<PID>.log (with --allow-duplicates)
 
     // Start MPV in fullscreen (optional — default: false)

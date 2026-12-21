@@ -8,7 +8,7 @@ This is a Jellyfin MPV Play project — a Node.js shim that connects to Jellyfin
 
 1. **Log messages are contracts** — stdout is parsed by the macOS, Linux, and Windows apps. Changing log message patterns will silently break all three. See AGENTS.md for the full list.
 
-2. **Tests exist but are limited** — `npm test` runs log-contract, config, quality, and Fernet interop tests. Changes still need extra scrutiny since coverage is minimal.
+2. **Tests exist but are limited** — `npm test` runs log-contract, config, quality, Fernet interop, enc-prefix, shim-runtime, config-parsers, linux-integrity, linux-restart, probe-policy, and launch-bat-probe tests (some skip on machines without a toolchain). Changes still need extra scrutiny since runtime behavior coverage is minimal.
 
 3. **Thread safety matters** — All three native apps dispatch log parsing to the main thread from background threads. UI updates must happen on the main thread (GTK: via `GLib.idle_add`; Swift: via `DispatchQueue.main.async`).
 
