@@ -458,16 +458,18 @@ See [CHANGELOG.md](CHANGELOG.md) for full release history.
 
 ### Recent Releases
 
+**v1.19.4** — MPV opens in front on Windows, Help text no longer clipped (macOS), tray menu polish, quieter idle-stop logging ([details](CHANGELOG.md#v1194))
+
 **v1.19.3** — Fixes the v1.19.2 macOS secrets trap: config passwords and API keys now survive hostname changes ([details](CHANGELOG.md#v1193))
 
 **v1.19.2** — Graceful shutdown everywhere (the quit channel: stop reports, position saves and lock cleanup even with nothing playing), upgrade and autostart fixes, media-key and skip-key truth, Windows launcher fixes ([details](CHANGELOG.md#v1192))
 
 **v1.19.1** — Passwordless accounts, config-value round-trip fixes in all three settings editors, Windows launcher path fixes, restart and startup robustness, and 25+ further fixes across all three apps ([details](CHANGELOG.md#v1191))
 
-**v1.19.0** — Native Windows tray app (wizard, settings, log viewer, installer); cross-platform settings secret fixes, instance-lock heartbeat, Windows MPV lifecycle fixes ([details](CHANGELOG.md#v1190))
-
 <details>
 <summary><b>Older releases</b></summary>
+
+**v1.19.0** — Native Windows tray app (wizard, settings, log viewer, installer); cross-platform settings secret fixes, instance-lock heartbeat, Windows MPV lifecycle fixes ([details](CHANGELOG.md#v1190))
 
 **v1.18.3** — Fixed reconnect storm (duplicate sessions + Fernet TTL) ([details](CHANGELOG.md#v1183))
 
@@ -677,7 +679,7 @@ A: Yes, if your Jellyfin server is accessible, but LAN is recommended.
 A: Yes, use multi-config support: `node shim.js config.work.js` or `./launch.sh config.work.js`. Each config gets its own deviceId, token, positions, and IPC socket. On macOS and the Linux tray app, use the config file selector in Settings.
 
 **Q: Can I run multiple instances of the same config?**
-A: Yes, use the `--allow-duplicates` flag: `node shim.js config.js --allow-duplicates` or `./launch.sh --allow-duplicates`. Without this flag, a dialog will warn you about the duplicate instance (headless mode only). With the flag, the dialog is skipped and each instance gets its own log file (e.g., `shim-config-12345.log` in headless mode).
+A: Yes, use the `--allow-duplicates` flag: `node shim.js config.js --allow-duplicates` or `./launch.sh --allow-duplicates`. Without this flag, headless runs exit silently at the duplicate check (an unattended service must never block on a dialog), while interactive runs get a dialog offering to run both or exit. With the flag, the check is skipped and each instance gets its own log file (e.g., `shim-config-12345.log` in headless mode).
 
 **Q: Does SyncPlay work?**
 A: Yes, full SyncPlay support is included. Join a SyncPlay group from the Jellyfin web UI and the MPV client will follow along — pause, unpause, seek, and playlist changes are all synchronized.

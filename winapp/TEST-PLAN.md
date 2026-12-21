@@ -17,7 +17,8 @@ Two audiences:
    prerelease of the development era was retired; the
    `build-windows-preview.yml` workflow still exists and publishes a fresh
    one whenever a test round pushes the `winpreview` tag.)
-2. Work on the `feat/windows-tray-app` branch. Fixes go there, never to main.
+2. Work on a fix branch cut from `main` for the current round (e.g.
+   `fix/round-v1194`). Fixes go there via PR, never straight to main.
 3. Keep evidence. Every FAIL must attach the log excerpt that proves it.
 4. The app data dir is `%APPDATA%\JellyfinMpvPlay`. Logs are
    `%APPDATA%\JellyfinMpvPlay\data\jellyfin-mpv-play-*.log` (one per run).
@@ -79,7 +80,7 @@ merge.
    most once and say what the next expected event is. Repeated acks ping the
    other side's watcher and grow the thread the maintainer has to read.
 
-## Current round: v1.19.1 verification
+## Previous round: v1.19.1 verification (completed)
 
 Everything Windows-facing that landed after v1.19.0. The full change set is
 about 65 fixes; the items below are the only ones needing hardware
@@ -97,6 +98,28 @@ steps are R-numbers.
 | R6  | T13     | Settings: multi-item `mpvFlags` shows `--a, --b` (#499 / #498)           | Enter and save `--hwdec=auto, --vo=gpu-next`; the field shows the plain comma form before AND after the save                  | screenshot                               |
 | R7  | T01     | `FindNodePath` selection model (#491/#497)                               | With bundled + system + nvm node present: bundled wins, startup stays fast; after quit, no orphan probe `node.exe`            | T01 command                              |
 | R8  | T22     | Full `npm test` on the Windows machine                                   | All tests pass (the Swift-toolchain cases skip); the probe-policy and linux-restart harness tests exercise Windows-only paths | `npm test` output                        |
+
+Reports land as comments on the round PR; the macOS-side agent picks them up
+per the fix loop protocol above.
+
+## Current round: v1.19.2-v1.19.4 verification
+
+Everything Windows-facing that landed after v1.19.1: the quit channel and
+its shutdown fixes (v1.19.2), the machine-identity secret rule (v1.19.3),
+and the v1.19.4 user-report fixes. Standard steps T01-T23 still apply where
+relevant; round steps are R-numbers.
+
+| ID  | Maps to | Change                                                                                                                        | Verify                                                                                                                                                                   | Evidence                         |
+| --- | ------- | ----------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------- |
+| R1  | -       | MPV opens in front of other windows (foreground raise, #547, v1.19.4)                                                         | Cast from the web UI while another window is foreground: the mpv window is foreground within ~2s, on every cast                                                          | before/after note + screenshot   |
+| R2  | -       | Tray menu no longer reserves the empty check column (#547, v1.19.4)                                                           | Open the tray menu: no dead band left of the icons; toggle Pause and Mute - the check state still shows and is exposed to UIA                                            | screenshot + UIA excerpt         |
+| R3  | T22     | Idle-stop message demoted to info (#547, v1.19.4)                                                                             | Quit with nothing playing: the log line is info-level (`quit-channel` stop path), no error notification fires                                                            | log excerpt                      |
+| R4  | T02/T22 | Quit channel: full shutdown with and without media (#532-#535, v1.19.2)                                                       | Quit while playing AND idle: stop report reaches Jellyfin, position saved while playing, lock file cleaned up both ways; log names `quit-channel`, never `kill-fallback` | log excerpt + Jellyfin dashboard |
+| R5  | T18     | Start with Windows survives upgrades (#536, v1.19.2)                                                                          | Enable the setting, run the Inno upgrade, setting still on; disable it, upgrade again, still off                                                                         | `Get-ItemProperty` before/after  |
+| R6  | -       | Media Next / Media Previous and Shift+S actually work (v1.19.2)                                                               | Both media keys change the item from the Jellyfin dashboard; Shift+S skips an intro like plain s                                                                         | log excerpt                      |
+| R7  | -       | `launch.bat` accepts bare-name and drive-relative `mpvPath` (v1.19.2)                                                         | `mpvPath: 'mpv'` resolves through PATH; `C:mpv`-style values are treated as paths and hard-error when missing                                                            | log excerpt                      |
+| R8  | T02     | Duplicate/orphan dialogs: correct legends, headless exits instead of blocking, orphan takeover stops an idle orphan (v1.19.2) | Each dialog mode shows only its own legend; a headless duplicate logs the owner and exits; a stale orphan is offered a takeover that works with nothing playing          | screenshots + log excerpts       |
+| R9  | T22     | Full `npm test` on the Windows machine                                                                                        | All tests pass (the Swift-toolchain cases skip); the e2e suite loads on Windows now                                                                                      | `npm test` output                |
 
 Reports land as comments on the round PR; the macOS-side agent picks them up
 per the fix loop protocol above.
@@ -214,16 +237,17 @@ Paste this into OpenCode running in a clone of this repository on Windows:
 ```
 You are testing the Windows tray app for jellyfin-mpv-play.
 
-1. Check out the feat/windows-tray-app branch and pull.
+1. Check out main and pull, then cut a fix branch for this round (e.g.
+   fix/round-v1194).
 2. Read winapp/TEST-PLAN.md and follow it exactly: the ground rules, the step
    format, the report format, and the fix loop protocol.
 3. Test the build from the latest release (or build with
    winapp\build.ps1 -Package). Play real media through a Jellyfin server you
    have access to; the plan tells you when a human must perform UI steps.
 4. Run winapp\tests\smoke.ps1 -Check -CrashTest and attach its output.
-5. Post the report as a comment on the GitHub pull request for this branch
-   (gh pr comment ...). Fix what you can, commit to this branch, and note the
-   commit SHAs in the report.
+5. Post the report as a comment on the GitHub pull request for the round
+   (gh pr comment ...). Fix what you can, commit to your fix branch, and note
+   the commit SHAs in the report.
 
 Never push to main. Never merge anything.
 ```

@@ -18,6 +18,22 @@ All notable changes to Jellyfin MPV Play are documented here.
 
 -->
 
+## v1.19.4
+
+### Bug Fixes
+
+- **MPV opens in front of other windows (Windows)** — a player spawned while the app runs in the background cannot take focus under the OS foreground rules, so casts opened behind whatever was on screen; the window is now raised to the foreground on open.
+- **Help text was clipped (macOS)** — the Help rows were fixed-width single-line labels, so longer text (or a narrower window) cut them off; rows now wrap and size to their content.
+- **The tray menu reserved a permanently empty column (Windows)** — the check margin and the image margin were both reserved while the checkmark itself draws in the image column; the dead band is gone, and the check state stays exposed to accessibility tools.
+- **An expected idle-stop message was logged as a warning (Windows)** — stopping with nothing playing is the common quit and the absent player socket is expected; the log now says so plainly instead of warning.
+
+### Internal
+
+- Release assets are write-once, enforced: a same-named upload now fails loudly unless an explicit override is set (the corrupted-upload case only), and the policy is documented at the upload step itself.
+- The interop test's key derivation follows the machine-identity rule now (the macOS hostname-form gap lived in the test helpers too).
+
+---
+
 ## v1.19.3
 
 ### Bug Fixes

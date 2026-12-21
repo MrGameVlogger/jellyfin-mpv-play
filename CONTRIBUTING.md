@@ -49,7 +49,7 @@ jellyfin-mpv-play/
 │   ├── headless/            #   Headless launcher + systemd service
 │   └── build.sh             #   Build script
 ├── winapp/                  # Native Windows tray app
-│   ├── Core/                #   Process manager, config parser, Fernet encryption
+│   ├── Core/                #   Process manager, config parser, Fernet, notifications, shell helpers, startup, theme
 │   ├── Tray/                #   Tray icon and menu
 │   ├── Windows/             #   WPF windows (wizard, settings, logs, about, help)
 │   ├── build.ps1            #   Build script

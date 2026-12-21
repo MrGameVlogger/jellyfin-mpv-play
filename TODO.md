@@ -13,7 +13,7 @@ Features, bugs, and improvements planned for Jellyfin MPV Play.
 | Auto-close                               | v1.8.0   | Config option: `autoClose: true`                                                                                |
 | Headless mode                            | v1.8.0   | Linux systemd service, Windows `--headless` flag                                                                |
 | Custom MPV flags                         | v1.8.0   | Config option: `mpvFlags: [...]`                                                                                |
-| DisplayMessage OSD                       | v1.8.0   | Center-screen overlay, 10s pause, concurrent message handling                                                   |
+| DisplayMessage OSD                       | v1.8.0   | Center-screen overlay (paused playback until v1.12.1), concurrent message handling                              |
 | Subtitle sync                            | v1.8.0   | Bidirectional sync between MPV and Jellyfin server                                                              |
 | Windows support                          | v1.8.3   | `launch.bat` with headless support                                                                              |
 | CI version sync                          | v1.8.3   | Info.plist auto-synced from package.json in CI                                                                  |
@@ -74,16 +74,21 @@ Features, bugs, and improvements planned for Jellyfin MPV Play.
 
 ---
 
-## Known issues
+## Coverage limits
+
+Known bugs live in the issue tracker; this section documents places where
+the test suite structurally cannot prove a fix, so a passing run means less
+than it appears to.
 
 - The two interleaving behaviors (non-playable abort re-anchor, two rapid
-  Plays / queueLoadGeneration supersession) are covered by tests 39-40 in
-  tests/e2e.live.mjs and were verified live on 2026-12-18 (`npm run
-test:e2e`): test 40 passes with the supersession marker observed, so the
-  interleaving is proven rather than assumed. Test 39 skips on libraries
-  with no non-playable leaf item (Photo/Book/Recording/LiveTvProgram) -
-  Jellyfin expands folders and by-name items into playable children
-  before the shim ever sees them.
+  Plays / queueLoadGeneration supersession) are fixed and pinned by tests
+  39-40 in tests/e2e.live.mjs. Test 40 is behavior-proven (verified live
+  2026-12-20 with the supersession marker observed, so the guard was
+  exercised rather than bypassed). Test 39 only runs on libraries that
+  contain a non-playable leaf item (Photo/Book/Recording/LiveTvProgram);
+  Jellyfin expands folders and by-name items into playable children before
+  the shim ever sees them, so on the e2e library it always skips and its
+  fix rests on review + pins alone.
 
 ## Not Our Bug
 
