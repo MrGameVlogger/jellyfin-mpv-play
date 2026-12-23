@@ -18,6 +18,27 @@ All notable changes to Jellyfin MPV Play are documented here.
 
 -->
 
+## v1.19.5
+
+### New Features
+
+- **A film survives a dying stream** — when the network drops mid-playback and the stream itself dies, the shim waits for the server to answer again (up to 2 minutes — an outage here outlasts a few seconds) and resumes the film at the exact position it stopped, up to 3 times per item. A recovered stream resumes playing rather than paused, a recovery reports no stop/start pair to the server (no scrobble churn per blip), and if recovery gives up the stop is reported at the true position so the film stays resumable.
+
+### Bug Fixes
+
+- **A stream dying mid-film no longer "ends" the film** — a dead stream was treated as a completed watch: the item was marked watched at the full runtime and the resume point erased. The position decides now — a film that ends early stays unwatched and keeps its resume point.
+- **A dead stream can no longer report the full runtime as watched** — when a stream errors out, MPV jumps the playback position to the file end, and within seconds the shim reported "playback stop (position: full runtime, completed)". The position now records only what actually played.
+- **Short network blips heal underneath playback** — the HTTP stream layer reconnects automatically (bounded retries, so a truly dead stream still ends cleanly), MPV's documented end-of-stream pause no longer freezes the film after a drop, and the cache carries playback through the gap unchanged.
+- **Wrong runtime metadata can no longer fake a watched mark** — the watched decision uses the longer of MPV's measured duration and the server's runtime, so an error page (or any wrong item) loaded in place of the stream cannot complete the item at seconds in.
+
+### Internal
+
+- The recovery and position-clamp fixes carry mutation-proven pins, and the cache-first end-of-file invariant is experiment-documented: a severed stream's buffer plays out fully before end-of-file fires, so the recovery can never stop a cached video.
+- The subtitle-sync test pins its plain-text track explicitly (the fixture item can be mostly-ASS and MPV then selects the ASS default).
+- Bundled Node.js 26.15.1 and the ws dependency patch (handshake hardening); the weekly Node-bump workflow installs dependencies before running its tests (a dormant gap failed the 2026-12-21 run).
+
+---
+
 ## v1.19.4
 
 ### Bug Fixes
