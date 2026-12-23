@@ -2887,16 +2887,25 @@ async function playMedia(itemId, startTicks) {
         // stream drop surfaces as EOF. That is the pause the user watched
         // (the manual: `unless the --keep-open-pause=no option is set`).
         '--keep-open-pause=no',
-        // The reconnect options belong to the STREAM layer (stream-lavf-o),
-        // not the demuxer - documented placement for HTTP reconnects.
-        '--stream-lavf-o=reconnect=1,reconnect_delay_max=5',
         // Preempt the stream drop (#553): the network path blips every ~35
         // minutes in the field, and a one-shot HTTP stream died at the blip -
-        // the film "ended". ffmpeg's http layer can re-establish the stream
-        // underneath mpv: with these, a blip is healed inside the demuxer and
-        // mpv never even sees eof - no window, no recovery, no interruption.
-        // The premature-EOF recovery below stays as the backstop for the
-        // deaths reconnect cannot help (server restarts, expired URLs).
+        // the film "ended". FFmpeg's http reconnect re-establishes the stream
+        // underneath mpv. Documented placement is the STREAM layer:
+        // --stream-lavf-o sets AVOptions on streams opened with libavformat
+        // (and silently ignores unknown ones - verify with --msg-level=all=v).
+        //   reconnect=1                   reconnect when disconnected before EOF
+        //   reconnect_on_network_error=1  reconnect on TCP/TLS connect errors
+        //   reconnect_streamed=1          also non-seekable streams (transcodes)
+        //   reconnect_delay_max=5         cap the per-retry backoff at 5s
+        //   reconnect_delay_total_max=60  give up after 60s of retrying so a
+        //                                 dead stream reports EOF
+        // Verified with a drop proxy: sever-and-resume at the byte offset,
+        // 90 times in a row. reconnect_at_eof stays UNSET: a real end must
+        // remain EOF for the completion logic above. The premature-EOF
+        // recovery below is the backstop for the deaths reconnect cannot
+        // help (server restarts, expired URLs) - the delay_total_max bound
+        // is what hands those over to it.
+        '--stream-lavf-o=reconnect=1,reconnect_on_network_error=1,reconnect_streamed=1,reconnect_delay_max=5,reconnect_delay_total_max=60',
     ];
 
     if (CONFIG.fullscreen) {

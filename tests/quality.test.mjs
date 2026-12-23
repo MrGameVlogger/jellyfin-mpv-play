@@ -1313,9 +1313,11 @@ test('EOF is not proof of completion, and premature EOF reconnects', () => {
     // so mpv never sees eof for the common case (#553). The recovery stays as
     // the backstop. keep-open-pause=no is documented to defeat the EOF pause.
     assert(
-        /--stream-lavf-o=reconnect=1,reconnect[a-z_=,0-9]*/.test(shim) &&
+        /--stream-lavf-o=reconnect=1,reconnect_on_network_error=1,reconnect_streamed=1,reconnect_delay_max=5,reconnect_delay_total_max=60/.test(
+            shim,
+        ) &&
             /--keep-open-pause=no/.test(shim),
-        'mpv must run with the stream-level reconnect and no EOF pause (#553)',
+        'mpv must run with the bounded stream-level reconnect and no EOF pause (#553)',
     );
     assert(
         /premature&&!isStoppingPlayback&&!isReportingStop&&attempts<STREAM_RECOVER_CAP/.test(
