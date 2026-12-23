@@ -2880,7 +2880,7 @@ async function playMedia(itemId, startTicks) {
         // mpv never even sees eof - no window, no recovery, no interruption.
         // The premature-EOF recovery below stays as the backstop for the
         // deaths reconnect cannot help (server restarts, expired URLs).
-        '--demuxer-lavf-o=reconnect=1,reconnect_on_network_error=1,reconnect_streamed=1,reconnect_delay_max=5',
+        '--demuxer-lavf-o=reconnect=1,reconnect_delay_max=5',
     ];
 
     if (CONFIG.fullscreen) {
