@@ -1297,7 +1297,6 @@ test('EOF is not proof of completion, and premature EOF reconnects', () => {
             ),
         'a recovery must auto-resume playback unless the user had paused (#553)',
     );
-    );
     // The preempt: ffmpeg's http reconnect heals a network blip inside the
     // demuxer so mpv never sees eof - the window never closes for the common
     // case (#553, the "preempt it" ask). The recovery stays as the backstop.
