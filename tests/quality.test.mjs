@@ -1220,6 +1220,54 @@ test('release assets are write-once unless explicitly replaced', () => {
         'no unconditional --clobber may reach the release upload (assets are write-once)',
     );
 });
+
+test('EOF is not proof of completion, and premature EOF reconnects', () => {
+    // #552: a 2h film's stream died at 25 minutes (the same code-1006 network
+    // blips the WebSocket layer reconnects through); mpv raised the same
+    // eof-reached event and the handler marked the item WATCHED at the FULL
+    // runtime ("completed"), zeroing the resume point - the shim logged the
+    // true position ("pos=1519.6s/6591.6s") one line before reporting
+    // 6591.58s. Now the position decides (the isItemCompleted rule) and a
+    // premature EOF reconnects the stream the way the control plane
+    // reconnects its sockets: playMedia re-issue at the tracked position,
+    // bounded by a per-item budget and refused for user stops.
+    const t = (x) => x.replace(/\s+/g, '');
+    const shim = t(
+        fs
+            .readFileSync('shim.js', 'utf8')
+            .replace(/\/\*[\s\S]*?\*\//g, ' ')
+            .replace(/\/\/[^\n]*/g, ' '),
+    );
+    // Both completion marks (the EOF path and the near-end path) must use the
+    // position rule - a count floor, since each site on its own satisfies an
+    // includes() (the Python two-site lesson).
+    assert(
+        (
+            shim.match(
+                /if\(isItemCompleted\(currentItemId,currentPositionSeconds\)\)\{markItemAsWatched\(currentItemId\);\}reportPlaybackStop\(currentItemId,Math\.round\(currentPositionSeconds\*TICKS_PER_SECOND\),?\);/g,
+            ) || []
+        ).length >= 2,
+        'both completion marks must run through the position rule before the stop report (#552)',
+    );
+    // Statement-anchored: a silenced call (`if (false) playMedia...`, `void 0;`
+    // prefixes) no longer starts at a statement boundary and fails this.
+    assert(
+        /;playMedia\(currentItemId,resumeTicks\)\.catch/.test(shim),
+        'a premature EOF must re-issue playback at the tracked position (#552)',
+    );
+    assert(
+        /resumeTicks=Math\.round\(currentPositionSeconds\*TICKS_PER_SECOND,?\)/.test(
+            shim,
+        ),
+        'the recovery must resume at the tracked position, not the start (#552)',
+    );
+    assert(
+        /premature&&!isStoppingPlayback&&!isReportingStop&&attempts<STREAM_RECOVER_CAP/.test(
+            shim,
+        ),
+        'the premature-EOF recovery must refuse user stops and stay inside its budget (#552)',
+    );
+});
 test('the #547 user-report fixes keep their shape', () => {
     // Four user-visible findings (2026-12-20): mpv opening behind other
     // windows on Windows, clipped macOS Help text, dead space in the tray

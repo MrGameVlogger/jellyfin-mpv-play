@@ -633,6 +633,11 @@ let isReportingStop = false;
 // connections) — Jellyfin then re-stamps the session as playing and the server
 // "disagrees" that playback stopped. Verified in a live session log.
 let isStoppingPlayback = false;
+// Per-item premature-EOF recovery budget (#552): a network blip cuts the
+// one-shot HTTP stream while the WebSocket layer reconnects around it; the
+// film should reconnect too, but never loop forever on a truly dead stream.
+const streamRecoveries = new Map();
+const STREAM_RECOVER_CAP = 3;
 // Serializes playback reports (progress/stop/start) so they reach the server in
 // CALL ORDER — they travel as fire-and-forget POSTs over separate connections,
 // which otherwise race: a progress report landing after the stop re-stamps the
@@ -1576,6 +1581,7 @@ async function handleMessage(sock, msg) {
     }
     if (msg.MessageType === 'Play') {
         const gen = ++playCommandGeneration;
+        streamRecoveries.clear(); // a fresh Play restarts the recovery budget
         log('info', 'handler', '▶️ PLAY command received from web!');
         const data = msg.Data || {};
         const itemIds = data.ItemIds || [];
@@ -4058,12 +4064,53 @@ function handleMpvEvent(event) {
             `End of file reached — itemId=${currentItemId || 'none'}, pos=${posStr}s/${durStr}s, queue=${queuePosition}/${playQueue.length - 1}, isLast=${isLastInPlaylist}`,
         );
         if (currentItemId && !isPlayingNext) {
-            // mpv played this file to its end: the episode COMPLETED, whatever
-            // Jellyfin's (possibly wrong) runtime metadata thinks. Mark watched
-            // and report the stop at/over runtime: reportPlaybackStop sends
-            // max(pos, runtime) for completed items so UpdatePlayState zeroes the
-            // position AND sets playedToCompletion (the scrobbler contract).
-            markItemAsWatched(currentItemId);
+            // eof-reached is NOT proof of a completed watch: a stream that
+            // ends early (network drop, a cut HTTP stream) reaches the same
+            // event at a fraction of the runtime - a 2h film dying at 25
+            // minutes logged "pos=1519.6s/6591.6s" and was reported completed
+            // at the full runtime anyway (#552). Let the position decide,
+            // the same 90% rule as isItemCompleted: a real end-of-file watch
+            // still completes and zeroes the resume point, while a premature
+            // EOF keeps the resume point and stays unwatched.
+            const premature =
+                currentDuration > 0 &&
+                currentPositionSeconds < currentDuration * 0.9 &&
+                currentPositionSeconds > 5;
+            const attempts = streamRecoveries.get(currentItemId) || 0;
+            if (
+                premature &&
+                !isStoppingPlayback &&
+                !isReportingStop &&
+                attempts < STREAM_RECOVER_CAP
+            ) {
+                // The control plane survives these blips - the WebSocket
+                // reconnects on its own (code 1006 drops every ~35min in the
+                // field log) and even shows "Reconnected" on the OSD. The
+                // stream is a one-shot HTTP GET inside mpv and had no such
+                // recovery: the film just "ended". Re-issue playback at the
+                // tracked position, exactly what a manual restart does, while
+                // the recovery budget bounds the retries.
+                streamRecoveries.set(currentItemId, attempts + 1);
+                const resumeTicks = Math.round(
+                    currentPositionSeconds * TICKS_PER_SECOND,
+                );
+                log(
+                    'warn',
+                    'mpv',
+                    `Stream ended early at ${posStr}s/${durStr}s (recovery ${attempts + 1}/${STREAM_RECOVER_CAP}) - reconnecting and resuming`,
+                );
+                playMedia(currentItemId, resumeTicks).catch((err) => {
+                    log(
+                        'error',
+                        'mpv',
+                        `Stream recovery failed: ${err.message}`,
+                    );
+                });
+                return;
+            }
+            if (isItemCompleted(currentItemId, currentPositionSeconds)) {
+                markItemAsWatched(currentItemId);
+            }
             reportPlaybackStop(
                 currentItemId,
                 Math.round(currentPositionSeconds * TICKS_PER_SECOND),
