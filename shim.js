@@ -3756,7 +3756,7 @@ function startProgressPoll() {
 
             const pos = await queryProperty('time-pos');
             const dur = await queryProperty('duration');
-            if (typeof pos === 'number') currentPositionSeconds = pos;
+            trackPlaybackPosition(pos);
             if (typeof dur === 'number') {
                 currentDuration = dur;
             } else if (pos === null) {
@@ -3920,7 +3920,7 @@ function handleMpvEvent(event) {
         event.name === 'time-pos' &&
         typeof event.data === 'number'
     ) {
-        currentPositionSeconds = event.data;
+        trackPlaybackPosition(event.data);
         return;
     }
 
@@ -4217,9 +4217,16 @@ function handleMpvEvent(event) {
             // the same 90% rule as isItemCompleted: a real end-of-file watch
             // still completes and zeroes the resume point, while a premature
             // EOF keeps the resume point and stays unwatched.
+            // The completion basis is the runtime ground truth from #553
+            // (max of mpv's measured duration and the item runtime) - it is
+            // also the ONLY basis available in the fast-death window where
+            // currentDuration is still 0 (the 404-EOF probe logged
+            // "pos=8679.1s/?s" - a real position decision cannot wait for the
+            // duration query to land).
+            const eofRuntime = effectiveRuntimeSeconds();
             const premature =
-                currentDuration > 0 &&
-                currentPositionSeconds < currentDuration * 0.9 &&
+                eofRuntime > 0 &&
+                currentPositionSeconds < eofRuntime * 0.9 &&
                 currentPositionSeconds > 5;
             const attempts = streamRecoveries.get(currentItemId) || 0;
             if (
@@ -4911,6 +4918,25 @@ function isItemCompleted(itemId, positionSeconds) {
 // item resumable; false-watched deletes the user's position.
 function effectiveRuntimeSeconds() {
     return Math.max(currentDuration || 0, currentEpisodeInfo?.itemRuntime || 0);
+}
+
+// The single writer for the playback position. mpv clamps time-pos to the file
+// end at EOF (keep-open seeks to the last frame): a value AT the end arriving
+// as a jump is the clamp, not playback. Accepting it made a dead stream look
+// COMPLETED - the 2026-12-23 incident reported 6591.58s (= duration) for a
+// film that died at 1519.6s, and a 404-EOF probe marked the item watched with
+// the resume point cleared three seconds in. Every writer routes through here
+// (the time-pos observer AND the progress tick's direct query - the tick
+// bypassing the observer is how the clamp got in after the first guard) so the
+// completion rule, the near-end checks and the reports all read what actually
+// played. A real watch reaches the end gradually; a user who drags the bar to
+// the exact end keeps their pre-seek position (they did not watch the gap).
+function trackPlaybackPosition(pos) {
+    if (typeof pos !== 'number') return;
+    const runtime = effectiveRuntimeSeconds();
+    const atEnd = runtime > 0 && pos >= runtime - 0.5;
+    const jumped = Math.abs(pos - currentPositionSeconds) > 3;
+    if (!(atEnd && jumped)) currentPositionSeconds = pos;
 }
 
 function reportPlaybackStop(itemId, positionTicks) {

@@ -1454,3 +1454,34 @@ test('the premature-EOF recovery waits behind a server gate (#554)', () => {
         'the recovery must engage only from eof-reached - the cache carries playback until it (proven cache-first, mpv 0.42.0)',
     );
 });
+
+test('the EOF end-clamp must never poison the position (#552 incident class)', () => {
+    const t = (x) => x.replace(/\s+/g, '');
+    const shim = t(
+        fs
+            .readFileSync('shim.js', 'utf8')
+            .replace(/\/\*[\s\S]*?\*\//g, ' ')
+            .replace(/\/\/[^\n]*/g, ' '),
+    );
+    // mpv clamps time-pos to the file end at EOF (keep-open seeks to the last
+    // frame). A value AT the end arriving as a jump is the clamp, not
+    // playback - accepting it made a dead stream report the FULL runtime as
+    // completed (2026-12-23 incident: died at 1519.6s, reported 6591.58s;
+    // 404-EOF probe: 8679.1s three seconds in, marked watched, resume
+    // cleared). The tracker must reject exactly that.
+    assert(
+        /functiontrackPlaybackPosition\(pos\)\{if\(typeofpos!=='number'\)return;construntime=effectiveRuntimeSeconds\(\);constatEnd=runtime>0&&pos>=runtime-0\.5;constjumped=Math\.abs\(pos-currentPositionSeconds\)>3;if\(!\(atEnd&&jumped\)\)currentPositionSeconds=pos;\}/.test(
+            shim,
+        ) && (shim.match(/trackPlaybackPosition\(/g) || []).length >= 3,
+        'the position tracker must reject the EOF end-clamp jump (#552 incident)',
+    );
+    // The premature-EOF decision must use the runtime ground truth (the max
+    // of measured and metadata, #553) - currentDuration is still 0 in the
+    // fast-death window and made the premature check inert ("pos=.../?s").
+    assert(
+        /consteofRuntime=effectiveRuntimeSeconds\(\);constpremature=eofRuntime>0[&][&]currentPositionSeconds<eofRuntime\*0\.9[&][&]currentPositionSeconds>5;/.test(
+            shim,
+        ),
+        'the premature-EOF decision must use the runtime ground truth (#555 follow-up)',
+    );
+});
