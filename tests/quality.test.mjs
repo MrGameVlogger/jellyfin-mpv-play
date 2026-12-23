@@ -1287,6 +1287,15 @@ test('EOF is not proof of completion, and premature EOF reconnects', () => {
         ),
         'a failed recovery must report the stop with the true position (#553)',
     );
+    // The preempt: ffmpeg's http reconnect heals a network blip inside the
+    // demuxer so mpv never sees eof - the window never closes for the common
+    // case (#553, the "preempt it" ask). The recovery stays as the backstop.
+    assert(
+        /--demuxer-lavf-o=reconnect=1,reconnect_on_network_error=1,reconnect_streamed=1,reconnect_delay_max=5/.test(
+            shim,
+        ),
+        'mpv must run with the demuxer-level stream reconnect (#553)',
+    );
     assert(
         /premature&&!isStoppingPlayback&&!isReportingStop&&attempts<STREAM_RECOVER_CAP/.test(
             shim,

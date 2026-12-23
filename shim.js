@@ -2873,6 +2873,14 @@ async function playMedia(itemId, startTicks) {
         `--input-ipc-server=${CONFIG.ipcSocketPath}`,
         '--save-position-on-quit=no',
         '--cache=yes',
+        // Preempt the stream drop (#553): the network path blips every ~35
+        // minutes in the field, and a one-shot HTTP stream died at the blip -
+        // the film "ended". ffmpeg's http layer can re-establish the stream
+        // underneath mpv: with these, a blip is healed inside the demuxer and
+        // mpv never even sees eof - no window, no recovery, no interruption.
+        // The premature-EOF recovery below stays as the backstop for the
+        // deaths reconnect cannot help (server restarts, expired URLs).
+        '--demuxer-lavf-o=reconnect=1,reconnect_on_network_error=1,reconnect_streamed=1,reconnect_delay_max=5',
     ];
 
     if (CONFIG.fullscreen) {
