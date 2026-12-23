@@ -2826,11 +2826,19 @@ async function loadNewQueue(itemId, startTicks) {
 // budget (STREAM_RECOVER_CAP) and this gate window.
 function beginStreamRecovery(itemId, resumeTicks, attempt, posLabel) {
     const gen = ++streamRecoveryGeneration;
-    log(
-        'warn',
-        'mpv',
-        `Stream ended early at ${posLabel} (recovery ${attempt}/${STREAM_RECOVER_CAP}) - waiting for the server before resuming`,
-    );
+    // Cache-first invariant (experiment-proven on mpv 0.42.0, 2026-12-23):
+    // eof-reached fires only when the demuxer cache is FULLY played out -
+    // a severed stream's buffer carried playback 29s past the drop before
+    // EOF landed at exactly cache=0.0s. The gate therefore never stops a
+    // video the cache could carry; it engages when the cache is dry. Logged
+    // so field logs prove it per incident.
+    queryProperty('demuxer-cache-duration', 1000).then((cacheSecs) => {
+        log(
+            'warn',
+            'mpv',
+            `Stream ended early at ${posLabel} (recovery ${attempt}/${STREAM_RECOVER_CAP}, cache=${cacheSecs != null ? Number(cacheSecs).toFixed(1) : '?'}s) - waiting for the server before resuming`,
+        );
+    });
     showErrorOsd('Stream interrupted — waiting for the server...');
     const deadline = Date.now() + STREAM_RECOVERY_GATE_MS;
     let probeBusy = false;
