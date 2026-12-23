@@ -1297,6 +1297,18 @@ test('EOF is not proof of completion, and premature EOF reconnects', () => {
             ),
         'a recovery must auto-resume playback unless the user had paused (#553)',
     );
+    // mpv lands PAUSED when the demuxer reconnect restarts the playback
+    // pipeline (its own log: "playback restart complete") and never resumes
+    // on its own - the user watched every test sit paused (#553). A pause
+    // nothing requested gets undone; the intent is recorded where the shim
+    // sends pause, so user/sync pauses survive.
+    assert(
+        /pauseRequested = !!args\[1\];/.test(shim) &&
+            /Auto-resumed after an unrequested pause/.test(shim) &&
+            /!pauseRequested&&currentItemId&&!isStoppingPlayback/.test(shim),
+        'an unrequested pause must be auto-resumed after a grace period (#553)',
+    );
+    );
     // The preempt: ffmpeg's http reconnect heals a network blip inside the
     // demuxer so mpv never sees eof - the window never closes for the common
     // case (#553, the "preempt it" ask). The recovery stays as the backstop.
