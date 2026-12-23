@@ -638,6 +638,9 @@ let isStoppingPlayback = false;
 // film should reconnect too, but never loop forever on a truly dead stream.
 const streamRecoveries = new Map();
 const STREAM_RECOVER_CAP = 3;
+// Set by the premature-EOF branch while it re-issues playback: playMedia must
+// not report a stop for a session that is only being continued (#553).
+let streamRecoveryInProgress = false;
 // Serializes playback reports (progress/stop/start) so they reach the server in
 // CALL ORDER — they travel as fire-and-forget POSTs over separate connections,
 // which otherwise race: a progress report landing after the stop re-stamps the
@@ -2792,7 +2795,12 @@ async function loadNewQueue(itemId, startTicks) {
 
 async function playMedia(itemId, startTicks) {
     invalidateFileGeneration(); // stale file continuations die with this navigation
-    if (currentItemId && !isReportingStop) {
+    // A stream recovery continues the SAME item: the interrupted session must
+    // not report a stop (the server would see the film stop and restart - a
+    // scrobble pair per blip, #553). The re-issue carries the position.
+    const continuing = streamRecoveryInProgress && currentItemId === itemId;
+    streamRecoveryInProgress = false;
+    if (currentItemId && !isReportingStop && !continuing) {
         reportPlaybackStop(
             currentItemId,
             Math.round(currentPositionSeconds * TICKS_PER_SECOND),
@@ -4099,12 +4107,17 @@ function handleMpvEvent(event) {
                     'mpv',
                     `Stream ended early at ${posStr}s/${durStr}s (recovery ${attempts + 1}/${STREAM_RECOVER_CAP}) - reconnecting and resuming`,
                 );
+                streamRecoveryInProgress = true;
                 playMedia(currentItemId, resumeTicks).catch((err) => {
+                    streamRecoveryInProgress = false;
                     log(
                         'error',
                         'mpv',
                         `Stream recovery failed: ${err.message}`,
                     );
+                    // The re-issue never happened: the interrupted session's
+                    // stop must still reach the server (with its true position).
+                    reportPlaybackStop(currentItemId, resumeTicks);
                 });
                 return;
             }
@@ -4759,11 +4772,18 @@ function reportPlaybackProgress(itemId, positionTicks) {
 function isItemCompleted(itemId, positionSeconds) {
     if (!itemId) return false;
     if (markedWatched.has(itemId)) return true;
-    const runtime =
-        currentDuration > 0
-            ? currentDuration
-            : currentEpisodeInfo?.itemRuntime || 0;
+    const runtime = effectiveRuntimeSeconds();
     return runtime > 0 && positionSeconds >= runtime * 0.9;
+}
+
+// The runtime ground truth is the LONGER of mpv's measured duration and
+// Jellyfin's item runtime (#553). The #552 incident class in miniature: a
+// loaded-not-the-item file (an error page served as a stream, a hijacked
+// player) has a tiny duration and would mark the item WATCHED at seconds in,
+// destroying the resume point. Bias is deliberate: false-unwatched leaves the
+// item resumable; false-watched deletes the user's position.
+function effectiveRuntimeSeconds() {
+    return Math.max(currentDuration || 0, currentEpisodeInfo?.itemRuntime || 0);
 }
 
 function reportPlaybackStop(itemId, positionTicks) {
