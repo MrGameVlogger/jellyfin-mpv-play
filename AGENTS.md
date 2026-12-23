@@ -143,7 +143,7 @@ No lint or typecheck steps exist. Tests run via `npm test`.
 - **Headless mode**: `headless: true` in config.js logs to `data/shim-<configname>.log` (writes to both log file and stdout/stderr). On Linux, `launch.sh` auto-detects headless config and runs in background via nohup.
 - **Playable types**: `Episode`, `Movie`, `Video`, `MusicVideo`, `Audio`, `AudioBook`, `Trailer` — anything else is skipped (containers like `Series`/`Season`/`BoxSet`, metadata like `Genre`/`Person`, and non-AV like `Photo`/`Book`).
 - **Watched threshold**: Item marked watched at 90% of runtime.
-- **EOF detection**: Observes `eof-reached` property (ID 8). Logs item ID, position, duration, queue index, and whether it's the last item. This is more reliable than the progress poll's position-based check for triggering auto-close.
+- **EOF detection**: Observes `eof-reached` property (ID 8). Logs item ID, position, duration, queue index, and whether it's the last item. This is more reliable than the progress poll's position-based check for triggering auto-close. EOF is **not** proof of a completed watch (#552): the position decides (the 90% rule), and a premature EOF (stream died early) enters a recovery gate (#554) — it waits for the server to answer again (`/System/Info` probe, up to `STREAM_RECOVERY_GATE_MS`), then re-issues playback at the tracked position, bounded by 3 attempts per item; giving up keeps the resume point.
 - **Reconnection**: hot-probe loop on disconnect — `GET /System/Info` every 1s and connect the moment it answers, so a 5-30s outage costs ~1s of extra gap instead of a backoff slot (up to 30s). WS connect attempts are paced exponentially (1s × 1.5, 30s cap — jellyfin-web SDK shape) so a broken WS endpoint isn't hammered. On reconnect the shim immediately re-reports playback progress so the session reappears with `NowPlayingItem` set.
 - **Redundant presence socket (the web-UI cast fix).** Jellyfin merges every WebSocket with the same token+deviceId into one session's socket list (`WebSocketController._sockets`) and closes the session only when NO socket is open (`SessionManager.CloseIfNeededAsync`). The shim therefore keeps a second ("presence") connection open: a single-socket drop never removes the session from `/Sessions`, which is the exact condition for jellyfin-web's `sessionPlayer` plugin (`processUpdatedSessions`) to drop the cast selection and playback controls — it flips to the local player the moment the session is missing from a `Sessions` broadcast and never re-attaches on its own. Commands are single-delivered to the most recently active socket (`MaxBy(LastActivityDate)`) so both sockets must process messages (MessageId LRU dedupe guards any fan-out). `SessionsStart` is per-connection — only the primary subscribes. Disable via `wsPresenceSocket: false`.
 - **Dead-connection watchdog (client-side)**: protocol-level `ws.ping()` every 15s; any inbound frame (pong, app KeepAlive echo, any message) counts as liveness proof. If nothing arrives for 35s the socket is `terminate()`d (NOT `close()`d — the ws docs' "How to detect and close broken connections" pattern) to force the reconnect path immediately. A half-open TCP connection otherwise accepts our sends silently and can take many minutes to surface an error. Verified live: Kestrel auto-pongs protocol pings. TCP keepalive (20s) is also enabled on the raw socket as NAT insurance.
@@ -298,17 +298,18 @@ All functions live in `shim.js`. There are no classes — the entire app is proc
 
 ### MPV control
 
-| Function                             | Line | Description                                                              |
-| ------------------------------------ | ---- | ------------------------------------------------------------------------ |
-| `playMedia(itemId, startTicks)`      | 2787 | Spawns fresh MPV process with IPC socket                                 |
-| `loadNewQueue(itemId, startTicks)`   | 2580 | Loads new queue into running MPV (clears playlist, reloads)              |
-| `connectToMpvIpc(gen, qgen)`         | 3094 | Connects to MPV Unix socket, observes properties, binds keys             |
-| `killMpv()`                          | 3471 | Kills MPV, cleans up IPC, resolves pending queries                       |
-| `sendMpvCommand(command, args)`      | 3546 | Sends JSON command to MPV via IPC                                        |
-| `queryProperty(property, timeoutMs)` | 3572 | Queries MPV property (returns Promise)                                   |
-| `startProgressPoll()`                | 3601 | 1s interval: polls `time-pos`/`duration`, triggers next episode near end |
-| `stopProgressPoll()`                 | 3672 | Clears progress poll timer                                               |
-| `handleMpvEvent(event)`              | 3679 | Processes MPV IPC events (file-loaded, property changes, keybinds)       |
+| Function                                                      | Line | Description                                                                                         |
+| ------------------------------------------------------------- | ---- | --------------------------------------------------------------------------------------------------- |
+| `playMedia(itemId, startTicks)`                               | 2787 | Spawns fresh MPV process with IPC socket                                                            |
+| `beginStreamRecovery(itemId, resumeTicks, attempt, posLabel)` | 2827 | Premature-EOF recovery gate: waits for the server to answer, then re-issues at the tracked position |
+| `loadNewQueue(itemId, startTicks)`                            | 2580 | Loads new queue into running MPV (clears playlist, reloads)                                         |
+| `connectToMpvIpc(gen, qgen)`                                  | 3094 | Connects to MPV Unix socket, observes properties, binds keys                                        |
+| `killMpv()`                                                   | 3471 | Kills MPV, cleans up IPC, resolves pending queries                                                  |
+| `sendMpvCommand(command, args)`                               | 3546 | Sends JSON command to MPV via IPC                                                                   |
+| `queryProperty(property, timeoutMs)`                          | 3572 | Queries MPV property (returns Promise)                                                              |
+| `startProgressPoll()`                                         | 3601 | 1s interval: polls `time-pos`/`duration`, triggers next episode near end                            |
+| `stopProgressPoll()`                                          | 3672 | Clears progress poll timer                                                                          |
+| `handleMpvEvent(event)`                                       | 3679 | Processes MPV IPC events (file-loaded, property changes, keybinds)                                  |
 
 ### Queue & episode transitions
 
@@ -444,6 +445,17 @@ All state is module-level variables. No state machine or stores — just mutable
 | `displayMessageOriginalFontSize` | number | Font size before message (restored after)   |
 | `displayMessageOriginalAlignX`   | string | Alignment X before message (restored after) |
 | `displayMessageOriginalAlignY`   | string | Alignment Y before message (restored after) |
+
+### Stream recovery state
+
+| Variable                   | Type    | Purpose                                                                                                                                  |
+| -------------------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `streamRecoveries`         | Map     | Per-item premature-EOF recovery attempts (cleared on a fresh Play)                                                                       |
+| `STREAM_RECOVER_CAP`       | number  | Max recovery attempts per item (3)                                                                                                       |
+| `STREAM_RECOVERY_GATE_MS`  | number  | How long the recovery gate waits for the server to answer before giving up (120s — large on purpose: the server needs time to come back) |
+| `streamRecoveryGeneration` | number  | Bumped when playback is taken over (fresh Play / killMpv / shutdown) — aborts a pending gate                                             |
+| `streamRecoveryInProgress` | boolean | Set while playMedia continues a recovered session (suppresses the stop report — no scrobble pair)                                        |
+| `streamRecoveryResumePlay` | boolean | The recovery must come back PLAYING (the user was playing at the drop)                                                                   |
 
 ### Auto-skip & next-up state
 

@@ -1251,8 +1251,9 @@ test('EOF is not proof of completion, and premature EOF reconnects', () => {
     );
     // Statement-anchored: a silenced call (`if (false) playMedia...`, `void 0;`
     // prefixes) no longer starts at a statement boundary and fails this.
+    // The call lives in beginStreamRecovery behind the server gate (#554).
     assert(
-        /;playMedia\(currentItemId,resumeTicks\)\.catch/.test(shim),
+        /;playMedia\(itemId,resumeTicks\)\.catch/.test(shim),
         'a premature EOF must re-issue playback at the tracked position (#552)',
     );
     assert(
@@ -1282,7 +1283,7 @@ test('EOF is not proof of completion, and premature EOF reconnects', () => {
         'playMedia must not report a stop when continuing a recovered session (#553)',
     );
     assert(
-        /streamRecoveryInProgress=true;playMedia\(currentItemId,resumeTicks\)\.catch\(\(err\)=>\{streamRecoveryInProgress=false;[\s\S]{0,160}?reportPlaybackStop\(currentItemId,resumeTicks\)/.test(
+        /streamRecoveryInProgress=true;playMedia\(itemId,resumeTicks\)\.catch\(\(err\)=>\{streamRecoveryInProgress=false;[\s\S]{0,160}?reportPlaybackStop\(itemId,resumeTicks\)/.test(
             shim,
         ),
         'a failed recovery must report the stop with the true position (#553)',
@@ -1379,4 +1380,64 @@ test('every workflow that runs npm test installs dependencies first', () => {
             `${file} runs npm test but never installs dependencies - the suite fails on 'Cannot find module' for every dependency-using test (node-lts-bump 2026-12-21)`,
         );
     }
+});
+
+test('the premature-EOF recovery waits behind a server gate (#554)', () => {
+    // The server needs time to start answering again after an outage (the
+    // 503-through-Apache blips): re-issuing playback instantly burned the
+    // whole 3-attempt budget in seconds and ended the film anyway. Recovery
+    // now waits behind a server-responding gate - probe /System/Info at the
+    // WS hot-probe cadence, re-issue the moment the server answers, and hold
+    // a LARGE window before giving up. Either way the item keeps its resume
+    // point.
+    const t = (x) => x.replace(/\s+/g, '');
+    const shim = t(
+        fs
+            .readFileSync('shim.js', 'utf8')
+            .replace(/\/\*[\s\S]*?\*\//g, ' ')
+            .replace(/\/\/[^\n]*/g, ' '),
+    );
+    // The window must stay LARGE - that is the entire point of #554. Parse
+    // the literal so shrinking it fails here, not in the field.
+    const gate = shim.match(/STREAM_RECOVERY_GATE_MS=(\d+)/);
+    assert(
+        gate && Number(gate[1]) >= 60000,
+        'the recovery gate must hold a large window - the server takes seconds to minutes to come back (#554)',
+    );
+    // The premature branch routes through the gate - never playMedia directly.
+    assert(
+        /beginStreamRecovery\(currentItemId,resumeTicks,attempts\+1,/.test(
+            shim,
+        ),
+        'a premature EOF must enter the recovery gate, not re-issue playback instantly (#554)',
+    );
+    // Probe BEFORE re-issue, inside the gate: the server must be answering
+    // again before the budget is spent. Order matters - anchored across the
+    // function body.
+    assert(
+        /functionbeginStreamRecovery[\s\S]{0,2000}?System\/Info[\s\S]{0,800}?;playMedia\(itemId,resumeTicks\)/.test(
+            shim,
+        ),
+        'the recovery gate must see the server answer before re-issuing playback (#554)',
+    );
+    // Cancelation: a pending gate must abort on a new Play or on killMpv
+    // (user stop, shutdown, navigation) instead of resurrecting a superseded
+    // session - generation guard at the wait loop and both takeover bumps.
+    assert(
+        (shim.match(/gen!==streamRecoveryGeneration/g) || []).length >= 2 &&
+            /streamRecoveries\.clear\(\);streamRecoveryGeneration\+\+;/.test(
+                shim,
+            ) &&
+            /functionkillMpv\(\)\{invalidateFileGeneration\(\);streamRecoveryGeneration\+\+;/.test(
+                shim,
+            ),
+        'a pending recovery gate must abort when playback is taken over (#554)',
+    );
+    // Both give-up paths (gate timeout, failed re-issue) report the stop at
+    // the tracked position - the resume point survives a dead server.
+    assert(
+        (shim.match(/reportPlaybackStop\(itemId,resumeTicks\)/g) || [])
+            .length >= 2,
+        'a recovery that gives up must report the stop with the true position (#554)',
+    );
 });
