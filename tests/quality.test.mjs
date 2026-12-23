@@ -1297,16 +1297,17 @@ test('EOF is not proof of completion, and premature EOF reconnects', () => {
             ),
         'a recovery must auto-resume playback unless the user had paused (#553)',
     );
-    // mpv lands PAUSED when the demuxer reconnect restarts the playback
-    // pipeline (its own log: "playback restart complete") and never resumes
-    // on its own - the user watched every test sit paused (#553). A pause
-    // nothing requested gets undone; the intent is recorded where the shim
-    // sends pause, so user/sync pauses survive.
+    // The unrequested-pause auto-resume was TRIED and deliberately removed in
+    // review: --keep-open-pause=no fixes the documented cause (keep-open acts
+    // like "set pause yes" on EOF), mpv auto-unpauses cache stalls by itself
+    // (cache-buffering-state: the level "until the player will unpause"), and
+    // space/OSC pauses toggle `pause` inside mpv without ever reaching
+    // sendMpvCommand - a grace-period undo un-pauses the USER 1.5s after they
+    // pause. The mechanism must not come back.
     assert(
-        /pauseRequested=!!args\[1\];/.test(shim) &&
-            /Auto-resumedafteranunrequestedpause/.test(shim) &&
-            /!pauseRequested&&currentItemId&&!isStoppingPlayback/.test(shim),
-        'an unrequested pause must be auto-resumed after a grace period (#553)',
+        !/Auto-resumedafteranunrequestedpause/.test(shim) &&
+            !/pauseRequested/.test(shim),
+        'the unrequested-pause auto-resume must stay out - it un-pauses user pauses and the flag fix covers the real cause (#553 review)',
     );
     // The preempt: ffmpeg's http reconnect heals a network blip at the
     // STREAM layer (stream-lavf-o - documented placement for HTTP reconnects)

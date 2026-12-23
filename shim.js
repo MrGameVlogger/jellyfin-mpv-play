@@ -645,12 +645,15 @@ let streamRecoveryInProgress = false;
 // come back playing (the resume seek otherwise leaves mpv paused and the
 // user has to press play - observed live). A user-paused state is respected.
 let streamRecoveryResumePlay = false;
-// Whether the last pause was REQUESTED (user/OSC/server/shim) vs spontaneous.
-// A stream drop makes mpv pause on its own and it never auto-resumed - the
-// user watched every test because of it (#553). sendMpvCommand records the
-// intent below; a pause that arrives without a request is a stall and gets
-// undone.
-let pauseRequested = false;
+// No "unrequested pause" auto-undo here (tried and deliberately removed in
+// #553 review): --keep-open-pause=no kills the documented cause at the source
+// (keep-open "will act like set pause yes on EOF"), mpv's own cache mechanism
+// auto-unpauses buffer stalls (cache-buffering-state is documented as the
+// level "until the player will unpause"), and the recovery path forces PLAYING
+// via streamRecoveryResumePlay. What remains are USER pauses - space/OSC toggle
+// `pause` directly inside mpv and never reach sendMpvCommand - so a grace-
+// period undo would un-pause the user 1.5s after they pause. See the pin
+// "the unrequested-pause auto-resume must stay out".
 // Serializes playback reports (progress/stop/start) so they reach the server in
 // CALL ORDER — they travel as fire-and-forget POSTs over separate connections,
 // which otherwise race: a progress report landing after the stop re-stamps the
@@ -3594,12 +3597,6 @@ function sendMpvCommand(command, args = []) {
     if (!ipcClient || ipcClient.destroyed) {
         return;
     }
-    // Record pause INTENT: a pause the shim sends is deliberate (user, OSC,
-    // server, sync); a pause mpv flips on its own is a stream stall (#553).
-    if (command === 'set_property' && args[0] === 'pause') {
-        pauseRequested = !!args[1];
-    }
-
     const cmd = {
         command: [command, ...args],
         request_id: ipcCommandId++,
@@ -3859,28 +3856,6 @@ function handleMpvEvent(event) {
                 currentItemId,
                 Math.round(currentPositionSeconds * TICKS_PER_SECOND),
             );
-        // A spontaneous pause during playback is the stream-drop signature:
-        // mpv restarts its playback pipeline on the demuxer reconnect
-        // ("playback restart complete") and lands PAUSED - nothing requested
-        // it and mpv never resumes on its own (#553). Undo it after a grace
-        // period, unless a pause was requested meanwhile.
-        if (
-            event.data &&
-            !pauseRequested &&
-            currentItemId &&
-            !isStoppingPlayback
-        ) {
-            setTimeout(() => {
-                if (pauseRequested || isStoppingPlayback || !currentItemId)
-                    return;
-                log(
-                    'info',
-                    'mpv',
-                    'Auto-resumed after an unrequested pause (stream stall)',
-                );
-                sendMpvCommand('set_property', ['pause', false]);
-            }, 1500);
-        }
         return;
     }
 
