@@ -638,6 +638,22 @@ let isStoppingPlayback = false;
 // film should reconnect too, but never loop forever on a truly dead stream.
 const streamRecoveries = new Map();
 const STREAM_RECOVER_CAP = 3;
+// Set by the premature-EOF branch while it re-issues playback: playMedia must
+// not report a stop for a session that is only being continued (#553).
+let streamRecoveryInProgress = false;
+// Set alongside it when the user was PLAYING at the drop: the reload must
+// come back playing (the resume seek otherwise leaves mpv paused and the
+// user has to press play - observed live). A user-paused state is respected.
+let streamRecoveryResumePlay = false;
+// No "unrequested pause" auto-undo here (tried and deliberately removed in
+// #553 review): --keep-open-pause=no kills the documented cause at the source
+// (keep-open "will act like set pause yes on EOF"), mpv's own cache mechanism
+// auto-unpauses buffer stalls (cache-buffering-state is documented as the
+// level "until the player will unpause"), and the recovery path forces PLAYING
+// via streamRecoveryResumePlay. What remains are USER pauses - space/OSC toggle
+// `pause` directly inside mpv and never reach sendMpvCommand - so a grace-
+// period undo would un-pause the user 1.5s after they pause. See the pin
+// "the unrequested-pause auto-resume must stay out".
 // Serializes playback reports (progress/stop/start) so they reach the server in
 // CALL ORDER — they travel as fire-and-forget POSTs over separate connections,
 // which otherwise race: a progress report landing after the stop re-stamps the
@@ -2792,7 +2808,12 @@ async function loadNewQueue(itemId, startTicks) {
 
 async function playMedia(itemId, startTicks) {
     invalidateFileGeneration(); // stale file continuations die with this navigation
-    if (currentItemId && !isReportingStop) {
+    // A stream recovery continues the SAME item: the interrupted session must
+    // not report a stop (the server would see the film stop and restart - a
+    // scrobble pair per blip, #553). The re-issue carries the position.
+    const continuing = streamRecoveryInProgress && currentItemId === itemId;
+    streamRecoveryInProgress = false;
+    if (currentItemId && !isReportingStop && !continuing) {
         reportPlaybackStop(
             currentItemId,
             Math.round(currentPositionSeconds * TICKS_PER_SECOND),
@@ -2865,6 +2886,29 @@ async function playMedia(itemId, startTicks) {
         `--input-ipc-server=${CONFIG.ipcSocketPath}`,
         '--save-position-on-quit=no',
         '--cache=yes',
+        // keep-open is documented to ACT LIKE set pause yes on EOF - and a
+        // stream drop surfaces as EOF. That is the pause the user watched
+        // (the manual: `unless the --keep-open-pause=no option is set`).
+        '--keep-open-pause=no',
+        // Preempt the stream drop (#553): the network path blips every ~35
+        // minutes in the field, and a one-shot HTTP stream died at the blip -
+        // the film "ended". FFmpeg's http reconnect re-establishes the stream
+        // underneath mpv. Documented placement is the STREAM layer:
+        // --stream-lavf-o sets AVOptions on streams opened with libavformat
+        // (and silently ignores unknown ones - verify with --msg-level=all=v).
+        //   reconnect=1                   reconnect when disconnected before EOF
+        //   reconnect_on_network_error=1  reconnect on TCP/TLS connect errors
+        //   reconnect_streamed=1          also non-seekable streams (transcodes)
+        //   reconnect_delay_max=5         cap the per-retry backoff at 5s
+        //   reconnect_delay_total_max=60  give up after 60s of retrying so a
+        //                                 dead stream reports EOF
+        // Verified with a drop proxy: sever-and-resume at the byte offset,
+        // 90 times in a row. reconnect_at_eof stays UNSET: a real end must
+        // remain EOF for the completion logic above. The premature-EOF
+        // recovery below is the backstop for the deaths reconnect cannot
+        // help (server restarts, expired URLs) - the delay_total_max bound
+        // is what hands those over to it.
+        '--stream-lavf-o=reconnect=1,reconnect_on_network_error=1,reconnect_streamed=1,reconnect_delay_max=5,reconnect_delay_total_max=60',
     ];
 
     if (CONFIG.fullscreen) {
@@ -3553,7 +3597,6 @@ function sendMpvCommand(command, args = []) {
     if (!ipcClient || ipcClient.destroyed) {
         return;
     }
-
     const cmd = {
         command: [command, ...args],
         request_id: ipcCommandId++,
@@ -3758,6 +3801,19 @@ function handleMpvEvent(event) {
                     `⏩ Automatic seek to saved position: ${seekTo.toFixed(2)}s`,
                 );
                 currentPositionSeconds = seekTo;
+                // A stream recovery must come back PLAYING (#553): the reload
+                // left mpv paused after the resume seek and the user had to
+                // press play. Only the recovery forces it - a genuine
+                // user-paused state before the drop is respected.
+                if (streamRecoveryResumePlay) {
+                    streamRecoveryResumePlay = false;
+                    sendMpvCommand('set_property', ['pause', false]);
+                    log(
+                        'info',
+                        'mpv',
+                        'Resuming playback after the stream recovery',
+                    );
+                }
             }, 500);
         } else {
             currentPositionSeconds = 0;
@@ -4099,12 +4155,18 @@ function handleMpvEvent(event) {
                     'mpv',
                     `Stream ended early at ${posStr}s/${durStr}s (recovery ${attempts + 1}/${STREAM_RECOVER_CAP}) - reconnecting and resuming`,
                 );
+                streamRecoveryResumePlay = !isMpvPaused;
+                streamRecoveryInProgress = true;
                 playMedia(currentItemId, resumeTicks).catch((err) => {
+                    streamRecoveryInProgress = false;
                     log(
                         'error',
                         'mpv',
                         `Stream recovery failed: ${err.message}`,
                     );
+                    // The re-issue never happened: the interrupted session's
+                    // stop must still reach the server (with its true position).
+                    reportPlaybackStop(currentItemId, resumeTicks);
                 });
                 return;
             }
@@ -4759,11 +4821,18 @@ function reportPlaybackProgress(itemId, positionTicks) {
 function isItemCompleted(itemId, positionSeconds) {
     if (!itemId) return false;
     if (markedWatched.has(itemId)) return true;
-    const runtime =
-        currentDuration > 0
-            ? currentDuration
-            : currentEpisodeInfo?.itemRuntime || 0;
+    const runtime = effectiveRuntimeSeconds();
     return runtime > 0 && positionSeconds >= runtime * 0.9;
+}
+
+// The runtime ground truth is the LONGER of mpv's measured duration and
+// Jellyfin's item runtime (#553). The #552 incident class in miniature: a
+// loaded-not-the-item file (an error page served as a stream, a hijacked
+// player) has a tiny duration and would mark the item WATCHED at seconds in,
+// destroying the resume point. Bias is deliberate: false-unwatched leaves the
+// item resumable; false-watched deletes the user's position.
+function effectiveRuntimeSeconds() {
+    return Math.max(currentDuration || 0, currentEpisodeInfo?.itemRuntime || 0);
 }
 
 function reportPlaybackStop(itemId, positionTicks) {

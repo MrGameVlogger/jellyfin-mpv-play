@@ -1261,6 +1261,64 @@ test('EOF is not proof of completion, and premature EOF reconnects', () => {
         ),
         'the recovery must resume at the tracked position, not the start (#552)',
     );
+    // #553: the runtime ground truth is the MAX of mpv's duration and the item
+    // runtime - a loaded-not-the-item file (an error page as a stream) has a
+    // tiny duration and would mark the item watched at seconds in. The bias is
+    // deliberate: false-unwatched stays resumable; false-watched deletes the
+    // user's position (the #552 incident class).
+    assert(
+        /returnMath\.max\(currentDuration\|\|0,currentEpisodeInfo\?\.itemRuntime\|\|0\)/.test(
+            shim,
+        ) && /construntime=effectiveRuntimeSeconds\(\);/.test(shim),
+        'the completion decision must use the longer of mpv duration and item runtime (#553)',
+    );
+    // A stream recovery continues the SAME item: no stop report for the
+    // interrupted session (a scrobble pair per blip otherwise), and a failed
+    // recovery MUST still report the stop with its true position.
+    assert(
+        /constcontinuing=streamRecoveryInProgress&&currentItemId===itemId;streamRecoveryInProgress=false;if\(currentItemId&&!isReportingStop&&!continuing\)/.test(
+            shim,
+        ),
+        'playMedia must not report a stop when continuing a recovered session (#553)',
+    );
+    assert(
+        /streamRecoveryInProgress=true;playMedia\(currentItemId,resumeTicks\)\.catch\(\(err\)=>\{streamRecoveryInProgress=false;[\s\S]{0,160}?reportPlaybackStop\(currentItemId,resumeTicks\)/.test(
+            shim,
+        ),
+        'a failed recovery must report the stop with the true position (#553)',
+    );
+    // The recovery must come back PLAYING: the reload's resume seek left mpv
+    // paused and the user had to press play (observed live, fullscreen).
+    // Forced only when the user was playing at the drop - a user pause stays.
+    assert(
+        /streamRecoveryResumePlay=!isMpvPaused;/.test(shim) &&
+            /if\(streamRecoveryResumePlay\)\{streamRecoveryResumePlay=false;sendMpvCommand\('set_property',\['pause',false\]\);/.test(
+                shim,
+            ),
+        'a recovery must auto-resume playback unless the user had paused (#553)',
+    );
+    // The unrequested-pause auto-resume was TRIED and deliberately removed in
+    // review: --keep-open-pause=no fixes the documented cause (keep-open acts
+    // like "set pause yes" on EOF), mpv auto-unpauses cache stalls by itself
+    // (cache-buffering-state: the level "until the player will unpause"), and
+    // space/OSC pauses toggle `pause` inside mpv without ever reaching
+    // sendMpvCommand - a grace-period undo un-pauses the USER 1.5s after they
+    // pause. The mechanism must not come back.
+    assert(
+        !/Auto-resumedafteranunrequestedpause/.test(shim) &&
+            !/pauseRequested/.test(shim),
+        'the unrequested-pause auto-resume must stay out - it un-pauses user pauses and the flag fix covers the real cause (#553 review)',
+    );
+    // The preempt: ffmpeg's http reconnect heals a network blip at the
+    // STREAM layer (stream-lavf-o - documented placement for HTTP reconnects)
+    // so mpv never sees eof for the common case (#553). The recovery stays as
+    // the backstop. keep-open-pause=no is documented to defeat the EOF pause.
+    assert(
+        /--stream-lavf-o=reconnect=1,reconnect_on_network_error=1,reconnect_streamed=1,reconnect_delay_max=5,reconnect_delay_total_max=60/.test(
+            shim,
+        ) && /--keep-open-pause=no/.test(shim),
+        'mpv must run with the bounded stream-level reconnect and no EOF pause (#553)',
+    );
     assert(
         /premature&&!isStoppingPlayback&&!isReportingStop&&attempts<STREAM_RECOVER_CAP/.test(
             shim,

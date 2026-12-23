@@ -38,6 +38,31 @@ For example, if the user asks you to fix a bug:
 
 **Do NOT** immediately commit, push, create PR, and merge in one shot. The user needs time to review your analysis and catch mistakes before they become permanent commits.
 
+## Documentation discipline
+
+Read the docs before you talk about behavior. For any claim about how a tool,
+library, protocol, or API behaves — mpv options, FFmpeg protocol options,
+Jellyfin API semantics, IPC commands — fetch the official documentation and
+cite it. Never answer a behavior question from memory, and never substitute
+log-line pattern matching for documentation.
+
+- Quote the exact doc entry (option name + its text) and name the source. The
+  mpv manual (https://mpv.io/manual/stable/) and the FFmpeg protocols doc
+  (https://ffmpeg.org/ffmpeg-protocols.html) cover almost every question this
+  repo runs into. This subsumes the "Check mpv docs" item in the verification
+  checklist below: command names, option semantics, and defaults all come from
+  there, not from memory.
+- Empirical tests prove what happened in that one run. The docs say what is
+  guaranteed. Behavior claims need the doc; ship decisions need both.
+- When an experiment contradicts your model, the docs arbitrate. Fix the
+  model, then re-run the experiment.
+- The worked example: on 2026-12-23 three wrong theories about "why mpv pauses
+  after a stream drop" (throttling, reconnect storms, a pause bug in our own
+  code) collapsed the moment the mpv manual was actually read — `--keep-open`
+  "will act like set pause yes on EOF, unless the --keep-open-pause=no option
+  is set". Hours of guessing versus one doc fetch. Don't make shit up. Read
+  the fucking docs.
+
 ## Skills to load proactively
 
 Load these skills when the task matches — don't wait to be asked:
@@ -628,7 +653,7 @@ mpv emits a phantom `pause=false` ("Playback resumed") **while exiting** — the
 A finished episode must end `Played=true` with zero `PlaybackPositionTicks`, locally and server-side. Jellyfin's stop handler runs `UpdatePlayState`, which writes `PlaybackPositionTicks` verbatim unless the reported position is past **its** `MaxResumePct` of **its** `RunTimeTicks` — with wrong runtime metadata a 99%-watched episode lands in the resume band, so the stop report re-writes a resume position _after_ `markItemAsWatched`'s `MarkPlayed(resetPosition:true)` cleared it: `Played=true + position>0`, which sticks in Continue Watching forever (jellyfin/jellyfin#17102). Defenses (all four needed):
 
 - `reportPlaybackStop` reports `max(positionTicks, itemRuntimeTicks)` for completed items — i.e. at/over the item's own `RunTimeTicks`. That satisfies `pctIn > MaxResumePct || positionTicks >= RunTimeTicks - 1s` **regardless of whether the metadata matches the file**, so `UpdatePlayState` zeroes the position AND sets `playedToCompletion=true` on the `PlaybackStopped` event. Do NOT report 0 for completed items: `UpdatePlayState` skips every branch at 0 ticks and `playedToCompletion` stays false — scrobblers (jellyfin-ani-sync and friends) gate their entire sync on that flag and would silently never sync
-- `isItemCompleted()` uses `markedWatched` OR 90% of mpv's **measured** `currentDuration` (fallback `itemRuntime`) — metadata is not the completion signal, the played file is
+- `isItemCompleted()` uses `markedWatched` OR 90% of the **effective runtime** (`effectiveRuntimeSeconds()`: the LONGER of mpv's measured `currentDuration` and the item's `itemRuntime`) — biased deliberately: false-unwatched leaves the item resumable, false-watched destroys the resume point. The played file decides completion against that ground truth; metadata can only make the bar higher, never lower
 - `eof-reached` marks watched + reports stop for **every** finished file, not just the last in the playlist (the `playlist-pos` transition thresholds now call `isItemCompleted` too)
 - no `savePlaybackPosition` for completed items — the mpv close handler used to re-save locally right after the watched-mark cleared the entry
 
@@ -647,6 +672,14 @@ Pattern: `const gen = ++XGeneration;` at entry, `if (gen !== XGeneration) return
 Both `uncaughtException` and `unhandledRejection` handlers call `shutdown()` to ensure clean exit.
 
 ## Testing approach
+
+**Run the suites as-is and read their own reporting.** `tests/e2e.live.mjs`
+prints `✅ PASS`/`❌ FAIL` per test, then `========== SUMMARY: X passed, Y
+skipped, Z failed ==========`, then `SKIPPED:`/`FAILED:` lists, and exits
+nonzero on any failure. That SUMMARY line and the exit code are the verdict —
+capture both. Never regex-filter or re-parse test output: a filter that
+cannot match the word "passed" hides the tally, and `Select-Object -Last N`
+hides middle failures. For long output, write it to a file and read the tail.
 
 **WS resilience tests**: test 33 proves the server mechanism with raw sockets (two sockets = one session; session survives one close, dies with the last); test 34 is the user-visible acceptance test — the shim runs behind a TCP proxy in the suite and one connection is killed mid-flight while `/Sessions` is polled continuously (it must never blip). The proxy (`startWsProxy`) is also the pattern to reuse for any future network-glitch simulation — its `{ stallUpgrades: true }` mode keeps client sockets CONNECTING forever (test 37's shutdown regression: closeAllWs must not crash on them). Test 35 covers the apiKey URL/redaction contract; test 36 revokes the shim's token via a same-device re-login and asserts reauth recovery.
 
