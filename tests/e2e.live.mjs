@@ -2220,6 +2220,19 @@ t(
             if (items.srtItem) {
                 await playAndWait(items.srtItem.Id);
                 await sleep(600);
+                // Pin the PLAIN-TEXT track (test 30's pattern): the fixture
+                // item can be mostly-ASS (an item qualifies by having one
+                // subrip stream) and mpv then selects the default ASS track,
+                // where the ASS style override - not sub-color - is the
+                // visible colour and this check would false-fail.
+                const tl = await mpvCmd('get_property', 'track-list');
+                const srtTrack = (Array.isArray(tl) ? tl : []).find(
+                    (t) => t && t.type === 'sub' && !/ass|ssa/i.test(t.codec || ''),
+                );
+                if (srtTrack) {
+                    await mpvSet('sid', srtTrack.id);
+                    await sleep(400);
+                }
                 ipcEvents.length = 0;
                 await mpvCmd(
                     'script-message',
