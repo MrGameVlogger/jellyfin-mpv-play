@@ -1440,4 +1440,17 @@ test('the premature-EOF recovery waits behind a server gate (#554)', () => {
             .length >= 2,
         'a recovery that gives up must report the stop with the true position (#554)',
     );
+    // Cache-first invariant (experiment-proven on mpv 0.42.0): eof-reached
+    // fires only when the demuxer cache is FULLY played out (a severed
+    // stream's buffer carried playback 29s past the drop, EOF at cache=0.0s),
+    // so recovery must engage ONLY from the eof-reached handler - never from
+    // pause/property changes, or it could stop a video the cache is carrying.
+    assert(
+        /event\.name==='eof-reached'&&event\.data===true[\s\S]{0,4000}?beginStreamRecovery\(currentItemId,resumeTicks,attempts\+1,/.test(
+            shim,
+        ) &&
+            (shim.match(/beginStreamRecovery\(currentItemId/g) || []).length ===
+                1,
+        'the recovery must engage only from eof-reached - the cache carries playback until it (proven cache-first, mpv 0.42.0)',
+    );
 });
