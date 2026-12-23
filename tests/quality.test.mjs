@@ -1304,7 +1304,7 @@ test('EOF is not proof of completion, and premature EOF reconnects', () => {
     // sends pause, so user/sync pauses survive.
     assert(
         /pauseRequested=!!args\[1\];/.test(shim) &&
-            /Auto-resumed after an unrequested pause/.test(shim) &&
+            /Auto-resumedafteranunrequestedpause/.test(shim) &&
             /!pauseRequested&&currentItemId&&!isStoppingPlayback/.test(shim),
         'an unrequested pause must be auto-resumed after a grace period (#553)',
     );
