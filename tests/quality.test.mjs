@@ -1303,18 +1303,19 @@ test('EOF is not proof of completion, and premature EOF reconnects', () => {
     // nothing requested gets undone; the intent is recorded where the shim
     // sends pause, so user/sync pauses survive.
     assert(
-        /pauseRequested = !!args\[1\];/.test(shim) &&
+        /pauseRequested=!!args\[1\];/.test(shim) &&
             /Auto-resumed after an unrequested pause/.test(shim) &&
             /!pauseRequested&&currentItemId&&!isStoppingPlayback/.test(shim),
         'an unrequested pause must be auto-resumed after a grace period (#553)',
     );
-    );
-    // The preempt: ffmpeg's http reconnect heals a network blip inside the
-    // demuxer so mpv never sees eof - the window never closes for the common
-    // case (#553, the "preempt it" ask). The recovery stays as the backstop.
+    // The preempt: ffmpeg's http reconnect heals a network blip at the
+    // STREAM layer (stream-lavf-o - documented placement for HTTP reconnects)
+    // so mpv never sees eof for the common case (#553). The recovery stays as
+    // the backstop. keep-open-pause=no is documented to defeat the EOF pause.
     assert(
-        /--demuxer-lavf-o=reconnect=1,reconnect[a-z_=,0-9]*/.test(shim),
-        'mpv must run with the demuxer-level stream reconnect (#553)',
+        /--stream-lavf-o=reconnect=1,reconnect[a-z_=,0-9]*/.test(shim) &&
+            /--keep-open-pause=no/.test(shim),
+        'mpv must run with the stream-level reconnect and no EOF pause (#553)',
     );
     assert(
         /premature&&!isStoppingPlayback&&!isReportingStop&&attempts<STREAM_RECOVER_CAP/.test(
