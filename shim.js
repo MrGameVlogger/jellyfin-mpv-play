@@ -4227,7 +4227,17 @@ function handleMpvEvent(event) {
             const premature =
                 eofRuntime > 0 &&
                 currentPositionSeconds < eofRuntime * 0.9 &&
-                currentPositionSeconds > 5;
+                currentPositionSeconds > 5 &&
+                // ...but never when the measured duration says the FILE's own
+                // end is here (>=90% of what mpv measured): with metadata that
+                // overshoots the real file, a true ending would otherwise look
+                // premature and churn three visible recovery cycles after the
+                // film ended. Fast-death (currentDuration still 0) falls
+                // through to the runtime ground truth above.
+                !(
+                    currentDuration > 0 &&
+                    currentPositionSeconds >= currentDuration * 0.9
+                );
             const attempts = streamRecoveries.get(currentItemId) || 0;
             if (
                 premature &&

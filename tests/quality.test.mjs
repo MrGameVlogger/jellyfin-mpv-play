@@ -1478,10 +1478,12 @@ test('the EOF end-clamp must never poison the position (#552 incident class)', (
     // The premature-EOF decision must use the runtime ground truth (the max
     // of measured and metadata, #553) - currentDuration is still 0 in the
     // fast-death window and made the premature check inert ("pos=.../?s").
+    // And the measured end must veto premature: with overshooting metadata a
+    // true ending would otherwise churn recovery cycles after the film ends.
     assert(
-        /consteofRuntime=effectiveRuntimeSeconds\(\);constpremature=eofRuntime>0[&][&]currentPositionSeconds<eofRuntime\*0\.9[&][&]currentPositionSeconds>5;/.test(
+        /consteofRuntime=effectiveRuntimeSeconds\(\);constpremature=eofRuntime>0[&][&]currentPositionSeconds<eofRuntime\*0\.9[&][&]currentPositionSeconds>5[&][&]!\(currentDuration>0[&][&]currentPositionSeconds>=currentDuration\*0\.9\);/.test(
             shim,
         ),
-        'the premature-EOF decision must use the runtime ground truth (#555 follow-up)',
+        'the premature-EOF decision must use the runtime ground truth and never fire at the measured end (#555 follow-up)',
     );
 });
