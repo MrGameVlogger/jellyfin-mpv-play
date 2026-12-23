@@ -638,6 +638,17 @@ let isStoppingPlayback = false;
 // film should reconnect too, but never loop forever on a truly dead stream.
 const streamRecoveries = new Map();
 const STREAM_RECOVER_CAP = 3;
+// The recovery GATE: the server needs time to start answering again after an
+// outage (the 503-through-Apache blips), so a premature EOF must not re-issue
+// playback instantly - a still-dead server would burn the whole 3-attempt
+// budget in seconds and end the film anyway. Recovery waits behind a
+// server-responding gate (the WS hot-probe cadence, /System/Info every 1s),
+// re-issues the moment the server answers, and holds a LARGE window before
+// giving up - either way the item keeps its resume point.
+const STREAM_RECOVERY_GATE_MS = 120000;
+// Bumped when playback is taken over (new Play, killMpv, shutdown) so a
+// pending recovery gate aborts instead of resurrecting a superseded session.
+let streamRecoveryGeneration = 0;
 // Set by the premature-EOF branch while it re-issues playback: playMedia must
 // not report a stop for a session that is only being continued (#553).
 let streamRecoveryInProgress = false;
@@ -1598,6 +1609,7 @@ async function handleMessage(sock, msg) {
     if (msg.MessageType === 'Play') {
         const gen = ++playCommandGeneration;
         streamRecoveries.clear(); // a fresh Play restarts the recovery budget
+        streamRecoveryGeneration++; // ...and cancels any pending recovery gate
         log('info', 'handler', '▶️ PLAY command received from web!');
         const data = msg.Data || {};
         const itemIds = data.ItemIds || [];
@@ -2806,6 +2818,74 @@ async function loadNewQueue(itemId, startTicks) {
     sendMpvCommand('set_property', ['title', `Jellyfin - ${titleText}`]);
 }
 
+// Premature-EOF recovery (#552/#554): re-issue playback at the tracked
+// position, but only once the server answers again - the gate probes
+// /System/Info at the WS hot-probe cadence and holds STREAM_RECOVERY_GATE_MS
+// before giving up. On give-up the stop is reported at the true position so
+// the item stays resumable. Bounded twice: the caller's per-item attempt
+// budget (STREAM_RECOVER_CAP) and this gate window.
+function beginStreamRecovery(itemId, resumeTicks, attempt, posLabel) {
+    const gen = ++streamRecoveryGeneration;
+    log(
+        'warn',
+        'mpv',
+        `Stream ended early at ${posLabel} (recovery ${attempt}/${STREAM_RECOVER_CAP}) - waiting for the server before resuming`,
+    );
+    showErrorOsd('Stream interrupted — waiting for the server...');
+    const deadline = Date.now() + STREAM_RECOVERY_GATE_MS;
+    let probeBusy = false;
+    const timer = setInterval(async () => {
+        if (gen !== streamRecoveryGeneration || isShuttingDown) {
+            clearInterval(timer);
+            return;
+        }
+        if (isStoppingPlayback) {
+            // A user stop during the gate: the session is ending - report the
+            // stop at the tracked position like any failed recovery.
+            clearInterval(timer);
+            reportPlaybackStop(itemId, resumeTicks);
+            return;
+        }
+        if (Date.now() >= deadline) {
+            clearInterval(timer);
+            log(
+                'warn',
+                'mpv',
+                `Stream recovery gate timed out after ${STREAM_RECOVERY_GATE_MS / 1000}s - server still unreachable; keeping the resume point`,
+            );
+            reportPlaybackStop(itemId, resumeTicks);
+            return;
+        }
+        if (probeBusy) return;
+        probeBusy = true;
+        try {
+            await axios.get(`${CONFIG.serverUrl}/System/Info`, {
+                headers: getAuthHeaders(),
+                timeout: 800,
+            });
+        } catch {
+            probeBusy = false;
+            return; // still down - keep waiting inside the gate
+        }
+        probeBusy = false;
+        clearInterval(timer);
+        if (gen !== streamRecoveryGeneration || isShuttingDown) return;
+        log(
+            'info',
+            'mpv',
+            `Server is reachable again - resuming at ${(resumeTicks / TICKS_PER_SECOND).toFixed(1)}s (recovery ${attempt}/${STREAM_RECOVER_CAP})`,
+        );
+        streamRecoveryInProgress = true;
+        playMedia(itemId, resumeTicks).catch((err) => {
+            streamRecoveryInProgress = false;
+            log('error', 'mpv', `Stream recovery failed: ${err.message}`);
+            // The re-issue never happened: the interrupted session's
+            // stop must still reach the server (with its true position).
+            reportPlaybackStop(itemId, resumeTicks);
+        });
+    }, 1000);
+}
+
 async function playMedia(itemId, startTicks) {
     invalidateFileGeneration(); // stale file continuations die with this navigation
     // A stream recovery continues the SAME item: the interrupted session must
@@ -3520,6 +3600,7 @@ async function markItemAsWatched(itemId) {
 
 function killMpv() {
     invalidateFileGeneration(); // the file this generation served is going away
+    streamRecoveryGeneration++; // a pending recovery gate must not resurrect this session
     stopProgressPoll();
     introSegments = [];
     skippedSegmentIds = new Set();
@@ -4150,24 +4231,13 @@ function handleMpvEvent(event) {
                 const resumeTicks = Math.round(
                     currentPositionSeconds * TICKS_PER_SECOND,
                 );
-                log(
-                    'warn',
-                    'mpv',
-                    `Stream ended early at ${posStr}s/${durStr}s (recovery ${attempts + 1}/${STREAM_RECOVER_CAP}) - reconnecting and resuming`,
-                );
                 streamRecoveryResumePlay = !isMpvPaused;
-                streamRecoveryInProgress = true;
-                playMedia(currentItemId, resumeTicks).catch((err) => {
-                    streamRecoveryInProgress = false;
-                    log(
-                        'error',
-                        'mpv',
-                        `Stream recovery failed: ${err.message}`,
-                    );
-                    // The re-issue never happened: the interrupted session's
-                    // stop must still reach the server (with its true position).
-                    reportPlaybackStop(currentItemId, resumeTicks);
-                });
+                beginStreamRecovery(
+                    currentItemId,
+                    resumeTicks,
+                    attempts + 1,
+                    `${posStr}s/${durStr}s`,
+                );
                 return;
             }
             if (isItemCompleted(currentItemId, currentPositionSeconds)) {
