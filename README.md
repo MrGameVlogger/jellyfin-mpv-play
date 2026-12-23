@@ -458,16 +458,18 @@ See [CHANGELOG.md](CHANGELOG.md) for full release history.
 
 ### Recent Releases
 
+**v1.19.5** — Films survive dying streams (auto-resume at the stopped position, patient for the server), dead streams can't fake watched marks or wipe resume points, short blips heal underneath playback ([details](CHANGELOG.md#v1195))
+
 **v1.19.4** — MPV opens in front on Windows, Help text no longer clipped (macOS), tray menu polish, quieter idle-stop logging ([details](CHANGELOG.md#v1194))
 
 **v1.19.3** — Fixes the v1.19.2 macOS secrets trap: config passwords and API keys now survive hostname changes ([details](CHANGELOG.md#v1193))
 
 **v1.19.2** — Graceful shutdown everywhere (the quit channel: stop reports, position saves and lock cleanup even with nothing playing), upgrade and autostart fixes, media-key and skip-key truth, Windows launcher fixes ([details](CHANGELOG.md#v1192))
 
-**v1.19.1** — Passwordless accounts, config-value round-trip fixes in all three settings editors, Windows launcher path fixes, restart and startup robustness, and 25+ further fixes across all three apps ([details](CHANGELOG.md#v1191))
-
 <details>
 <summary><b>Older releases</b></summary>
+
+**v1.19.1** — Passwordless accounts, config-value round-trip fixes in all three settings editors, Windows launcher path fixes, restart and startup robustness, and 25+ further fixes across all three apps ([details](CHANGELOG.md#v1191))
 
 **v1.19.0** — Native Windows tray app (wizard, settings, log viewer, installer); cross-platform settings secret fixes, instance-lock heartbeat, Windows MPV lifecycle fixes ([details](CHANGELOG.md#v1190))
 
