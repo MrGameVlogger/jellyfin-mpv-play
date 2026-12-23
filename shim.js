@@ -4934,7 +4934,11 @@ function effectiveRuntimeSeconds() {
 function trackPlaybackPosition(pos) {
     if (typeof pos !== 'number') return;
     const runtime = effectiveRuntimeSeconds();
-    const atEnd = runtime > 0 && pos >= runtime - 0.5;
+    // The clamp lands ON the last frame (within ~0.05s of the runtime end:
+    // 6591.58 vs 6591.6 in the incident, 8679.1 vs 8679.1 in the probe). A
+    // real finish-seek sits just before it (the e2e completion test seeks to
+    // dur-0.4): the window must catch the clamp but pass a deliberate seek.
+    const atEnd = runtime > 0 && pos >= runtime - 0.2;
     const jumped = Math.abs(pos - currentPositionSeconds) > 3;
     if (!(atEnd && jumped)) currentPositionSeconds = pos;
 }

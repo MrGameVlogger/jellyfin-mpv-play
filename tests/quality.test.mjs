@@ -1470,7 +1470,7 @@ test('the EOF end-clamp must never poison the position (#552 incident class)', (
     // 404-EOF probe: 8679.1s three seconds in, marked watched, resume
     // cleared). The tracker must reject exactly that.
     assert(
-        /functiontrackPlaybackPosition\(pos\)\{if\(typeofpos!=='number'\)return;construntime=effectiveRuntimeSeconds\(\);constatEnd=runtime>0&&pos>=runtime-0\.5;constjumped=Math\.abs\(pos-currentPositionSeconds\)>3;if\(!\(atEnd&&jumped\)\)currentPositionSeconds=pos;\}/.test(
+        /functiontrackPlaybackPosition\(pos\)\{if\(typeofpos!=='number'\)return;construntime=effectiveRuntimeSeconds\(\);constatEnd=runtime>0&&pos>=runtime-0\.2;constjumped=Math\.abs\(pos-currentPositionSeconds\)>3;if\(!\(atEnd&&jumped\)\)currentPositionSeconds=pos;\}/.test(
             shim,
         ) && (shim.match(/trackPlaybackPosition\(/g) || []).length >= 3,
         'the position tracker must reject the EOF end-clamp jump (#552 incident)',
