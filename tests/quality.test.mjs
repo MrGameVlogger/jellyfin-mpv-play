@@ -1315,8 +1315,7 @@ test('EOF is not proof of completion, and premature EOF reconnects', () => {
     assert(
         /--stream-lavf-o=reconnect=1,reconnect_on_network_error=1,reconnect_streamed=1,reconnect_delay_max=5,reconnect_delay_total_max=60/.test(
             shim,
-        ) &&
-            /--keep-open-pause=no/.test(shim),
+        ) && /--keep-open-pause=no/.test(shim),
         'mpv must run with the bounded stream-level reconnect and no EOF pause (#553)',
     );
     assert(

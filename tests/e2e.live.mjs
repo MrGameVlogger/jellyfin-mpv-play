@@ -2227,7 +2227,10 @@ t(
                 // visible colour and this check would false-fail.
                 const tl = await mpvCmd('get_property', 'track-list');
                 const srtTrack = (Array.isArray(tl) ? tl : []).find(
-                    (t) => t && t.type === 'sub' && !/ass|ssa/i.test(t.codec || ''),
+                    (t) =>
+                        t &&
+                        t.type === 'sub' &&
+                        !/ass|ssa/i.test(t.codec || ''),
                 );
                 if (srtTrack) {
                     await mpvSet('sid', srtTrack.id);
