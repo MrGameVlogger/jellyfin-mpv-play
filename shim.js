@@ -641,6 +641,10 @@ const STREAM_RECOVER_CAP = 3;
 // Set by the premature-EOF branch while it re-issues playback: playMedia must
 // not report a stop for a session that is only being continued (#553).
 let streamRecoveryInProgress = false;
+// Set alongside it when the user was PLAYING at the drop: the reload must
+// come back playing (the resume seek otherwise leaves mpv paused and the
+// user has to press play - observed live). A user-paused state is respected.
+let streamRecoveryResumePlay = false;
 // Serializes playback reports (progress/stop/start) so they reach the server in
 // CALL ORDER — they travel as fire-and-forget POSTs over separate connections,
 // which otherwise race: a progress report landing after the stop re-stamps the
@@ -2880,7 +2884,7 @@ async function playMedia(itemId, startTicks) {
         // mpv never even sees eof - no window, no recovery, no interruption.
         // The premature-EOF recovery below stays as the backstop for the
         // deaths reconnect cannot help (server restarts, expired URLs).
-        '--demuxer-lavf-o=reconnect=1,reconnect_delay_max=5',
+        '--demuxer-lavf-o=reconnect=1,reconnect_on_network_error=1,reconnect_streamed=1,reconnect_delay_max=5',
     ];
 
     if (CONFIG.fullscreen) {
@@ -3774,6 +3778,19 @@ function handleMpvEvent(event) {
                     `⏩ Automatic seek to saved position: ${seekTo.toFixed(2)}s`,
                 );
                 currentPositionSeconds = seekTo;
+                // A stream recovery must come back PLAYING (#553): the reload
+                // left mpv paused after the resume seek and the user had to
+                // press play. Only the recovery forces it - a genuine
+                // user-paused state before the drop is respected.
+                if (streamRecoveryResumePlay) {
+                    streamRecoveryResumePlay = false;
+                    sendMpvCommand('set_property', ['pause', false]);
+                    log(
+                        'info',
+                        'mpv',
+                        'Resuming playback after the stream recovery',
+                    );
+                }
             }, 500);
         } else {
             currentPositionSeconds = 0;
@@ -4115,6 +4132,7 @@ function handleMpvEvent(event) {
                     'mpv',
                     `Stream ended early at ${posStr}s/${durStr}s (recovery ${attempts + 1}/${STREAM_RECOVER_CAP}) - reconnecting and resuming`,
                 );
+                streamRecoveryResumePlay = !isMpvPaused;
                 streamRecoveryInProgress = true;
                 playMedia(currentItemId, resumeTicks).catch((err) => {
                     streamRecoveryInProgress = false;
