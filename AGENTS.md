@@ -665,6 +665,7 @@ mpv emits a phantom `pause=false` ("Playback resumed") **while exiting** — the
 A finished episode must end `Played=true` with zero `PlaybackPositionTicks`, locally and server-side. Jellyfin's stop handler runs `UpdatePlayState`, which writes `PlaybackPositionTicks` verbatim unless the reported position is past **its** `MaxResumePct` of **its** `RunTimeTicks` — with wrong runtime metadata a 99%-watched episode lands in the resume band, so the stop report re-writes a resume position _after_ `markItemAsWatched`'s `MarkPlayed(resetPosition:true)` cleared it: `Played=true + position>0`, which sticks in Continue Watching forever (jellyfin/jellyfin#17102). Defenses (all four needed):
 
 - `reportPlaybackStop` reports `max(positionTicks, itemRuntimeTicks)` for completed items — i.e. at/over the item's own `RunTimeTicks`. That satisfies `pctIn > MaxResumePct || positionTicks >= RunTimeTicks - 1s` **regardless of whether the metadata matches the file**, so `UpdatePlayState` zeroes the position AND sets `playedToCompletion=true` on the `PlaybackStopped` event. Do NOT report 0 for completed items: `UpdatePlayState` skips every branch at 0 ticks and `playedToCompletion` stays false — scrobblers (jellyfin-ani-sync and friends) gate their entire sync on that flag and would silently never sync
+- **Server-side resume points vanish below 5% of runtime — `UpdatePlayState`'s `MinResumePct` gate** (verified live 2026-12-24: stops at 4% land `PlaybackPositionTicks=0`, at 6% they save; `MinResumePct` default 5). "Ignore progress during the beginning" is deliberate Jellyfin design, so a watch under ~5% of the runtime (7:14 of a 2.4h film) keeps NO server resume point and that is correct behavior, not a bug — the shim's local store is the resume source of truth for short watches (other clients restart such items from 0). Two more branches of the same function: `pctIn > MaxResumePct` (default 90 — some servers raise it) or within 1s of runtime marks completed; and an item whose total runtime is under `MinResumeDurationSeconds` (300s) is marked PLAYED in the middle band (short videos get no resume at all)
 - `isItemCompleted()` uses `markedWatched` OR 90% of the **effective runtime** (`effectiveRuntimeSeconds()`: the LONGER of mpv's measured `currentDuration` and the item's `itemRuntime`) — biased deliberately: false-unwatched leaves the item resumable, false-watched destroys the resume point. The played file decides completion against that ground truth; metadata can only make the bar higher, never lower
 - `eof-reached` marks watched + reports stop for **every** finished file, not just the last in the playlist (the `playlist-pos` transition thresholds now call `isItemCompleted` too)
 - no `savePlaybackPosition` for completed items — the mpv close handler used to re-save locally right after the watched-mark cleared the entry
@@ -861,10 +862,10 @@ Key architectural decisions:
     - Generates release notes from CHANGELOG.md entries
     - Attests every release asset (SLSA build provenance + SPDX SBOM via
       `actions/attest@v4`) - the release round verifies each asset with
-      `gh attestation verify <asset> -R MrGameVlogger/jellyfin-mpv-play`
-      and the same command with `--predicate-type
-https://spdx.dev/Document/v2.3` for the SBOM, keeping the two-source
-      digest record as the second layer
+      `gh attestation verify <asset> -R MrGameVlogger/jellyfin-mpv-play` and
+      the same command with `--predicate-type https://spdx.dev/Document/v2.3`
+      for the SBOM, keeping the two-source digest record as the second layer
+
     - Builds macOS `.app` bundle (runs on `macos-latest`)
     - Builds Linux bundle with bundled Node.js (runs on `ubuntu-latest`)
     - Builds Windows bundle with bundled Node.js (runs on `windows-latest`)

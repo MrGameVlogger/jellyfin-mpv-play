@@ -1487,3 +1487,38 @@ test('the EOF end-clamp must never poison the position (#552 incident class)', (
         'the premature-EOF decision must use the runtime ground truth and never fire at the measured end (#555 follow-up)',
     );
 });
+
+test('every release asset is attested and the attested set is the published set', () => {
+    // #559: the v1.19.2/v1.19.3 assets were silently swapped after publish;
+    // a digest record only helps when someone compares, a signed attestation
+    // makes the swap provable. build.yml only runs on tag/override, so this
+    // cannot exercise before the next release - the SHAPE is pinned pre-tag.
+    const yml = fs.readFileSync('.github/workflows/build.yml', 'utf8');
+    // The attested set IS the published set: assemble and upload must use the
+    // identical find filter - one side drifting is the hole.
+    const finds = yml.match(/find artifacts -type f[^\n]*/g) || [];
+    assert(
+        finds.length === 2 && finds[0] === finds[1],
+        'the attested set must be the published set - assemble and upload need the identical find filter (#559)',
+    );
+    // Both attestations (SLSA provenance + SBOM) cover every release file.
+    assert(
+        (yml.match(/uses: actions\/attest@v4/g) || []).length === 2 &&
+            (yml.match(/subject-path: 'release-files\/\*'/g) || []).length ===
+                2,
+        'both attestations must cover every release file (#559)',
+    );
+    // The SBOM step must not add an 8th release asset (sbom-action defaults
+    // upload-release-assets to TRUE).
+    assert(
+        /upload-release-assets: false/.test(yml),
+        'the SBOM step must not add release assets - the set stays exactly the published files (#559)',
+    );
+    // Attest BEFORE publish: the write-once override re-attests whatever it
+    // uploads and can never leave stale provenance behind.
+    assert(
+        yml.indexOf('uses: actions/attest@v4') <
+            yml.indexOf('- name: Create release'),
+        'attestation must run before the release is created (#559)',
+    );
+});
