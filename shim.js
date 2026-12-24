@@ -4930,12 +4930,18 @@ function effectiveRuntimeSeconds() {
     return Math.max(currentDuration || 0, currentEpisodeInfo?.itemRuntime || 0);
 }
 
-// The single writer for the playback position. mpv clamps time-pos to the file
-// end at EOF (keep-open seeks to the last frame): a value AT the end arriving
-// as a jump is the clamp, not playback. Accepting it made a dead stream look
-// COMPLETED - the 2026-12-23 incident reported 6591.58s (= duration) for a
-// film that died at 1519.6s, and a 404-EOF probe marked the item watched with
-// the resume point cleared three seconds in. Every writer routes through here
+// The single writer for the playback position. At EOF mpv seeks to its last
+// DEMUXED frame - and when the stream dies before playback has moved past the
+// demuxer's end-of-file probe (the tail read that learns the duration), that
+// frame is timestamped at the FULL RUNTIME: time-pos jumps 0 -> duration in
+// one step (raw-verified with a seeking transition; a mid-playback death
+// instead holds the true position). A value AT the end arriving as a jump is
+// that end-of-playback behavior, not playback. Accepting it made a STARTUP
+// death look COMPLETED - the 404-EOF probe reported 8679.10s (= duration)
+// three seconds into a 2.4h film. (The 2026-12-23 incident's 6591.58s came
+// through a different door in the same class: its position was TRUE at
+// 1519.6s and the completed-max report path - #552's fix - wrote the
+// runtime.) Every writer routes through here
 // (the time-pos observer AND the progress tick's direct query - the tick
 // bypassing the observer is how the clamp got in after the first guard) so the
 // completion rule, the near-end checks and the reports all read what actually
