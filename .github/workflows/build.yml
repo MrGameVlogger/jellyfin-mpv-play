@@ -13,6 +13,12 @@ on:
 
 permissions:
   contents: write
+  # Artifact attestations (SLSA build provenance + SBOM): the OIDC token and
+  # the attestation store. Verify in the release round with
+  # `gh attestation verify <asset> -R MrGameVlogger/jellyfin-mpv-play`
+  # (provenance) and --predicate-type https://spdx.dev/Document/v2.3 (SBOM).
+  id-token: write
+  attestations: write
 
 concurrency:
   group: release-${{ github.ref }}
@@ -332,6 +338,38 @@ jobs:
         uses: actions/download-artifact@v8
         with:
           path: artifacts
+
+      # Attestation (both modes, actions/attest@v4): SLSA build provenance is
+      # the default; passing sbom-path attests the SBOM instead. One
+      # attestation covers every release asset (subject-path glob). This runs
+      # on the write-once override path too, so re-uploaded assets are
+      # re-attested and never leave stale provenance behind. The release
+      # asset set stays exactly the 7 files the find filter selects.
+      - name: Assemble release files
+        run: |
+          mkdir -p release-files
+          find artifacts -type f \( -name '*.tar.gz' -o -name '*.zip' -o -name '*.exe' \) -exec cp {} release-files/ \;
+          ls -lh release-files/
+
+      - name: Generate SBOM (SPDX)
+        uses: anchore/sbom-action@v0
+        with:
+          path: release-files
+          format: spdx-json
+          output-file: sbom.spdx.json
+          artifact-name: release-sbom
+          upload-release-assets: false
+
+      - name: Attest build provenance
+        uses: actions/attest@v4
+        with:
+          subject-path: 'release-files/*'
+
+      - name: Attest SBOM
+        uses: actions/attest@v4
+        with:
+          subject-path: 'release-files/*'
+          sbom-path: sbom.spdx.json
 
       - name: Create release
         env:
