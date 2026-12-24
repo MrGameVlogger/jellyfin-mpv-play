@@ -210,6 +210,13 @@ proved all of T02/T04/T15/T19 this way):
 - When UIA providers wedge (seen after modal-invoke timeouts), the vision
   fallback works: screenshot the screen, locate the target, click its
   coordinates.
+- The T19 quit dialog ("Quit while MPV is still playing?") is a classic Win32
+  dialog with two UIA traps (v1.19.5 round): its UIA Name is not its Win32
+  title, so `FindWindow` by that text misses it - locate the window via UIA
+  and read `NativeWindowHandle`. And its buttons enumerate empty through a
+  UIA descendant walk - use `EnumChildWindows` + `BM_CLICK` on the native
+  handle. The button is labeled `OK`, not `Yes`, so prefix-match both. The
+  confirm dialog only appears while mpv is actually playing.
 
 ## Helper script
 
