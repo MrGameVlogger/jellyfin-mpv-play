@@ -859,6 +859,11 @@ Key architectural decisions:
 7. The CI workflow (`.github/workflows/build.yml`) automatically:
     - Reads version from `package.json`
     - Generates release notes from CHANGELOG.md entries
+    - Attests every release asset (SLSA build provenance + SPDX SBOM via
+      `actions/attest@v4`) - the release round verifies each asset with
+      `gh attestation verify <asset> -R MrGameVlogger/jellyfin-mpv-play` and
+      the same command with `--predicate-type https://spdx.dev/Document/v2.3`
+      for the SBOM, keeping the two-source digest record as the second layer
     - Builds macOS `.app` bundle (runs on `macos-latest`)
     - Builds Linux bundle with bundled Node.js (runs on `ubuntu-latest`)
     - Builds Windows bundle with bundled Node.js (runs on `windows-latest`)
